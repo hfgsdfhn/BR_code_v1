@@ -7,7 +7,6 @@
 volatile float m3508_trajectory_max_speed_rad_s = 50.4757f;
 volatile float m3508_trajectory_max_acceleration_rad_s2 = 251.328f;
 
-volatile float m3508_trajectory_time_s = 0.0f;
 #include <string.h>
 
 static int16_t m3508_command_current[M3508_MOTOR_COUNT];
@@ -510,11 +509,11 @@ int16_t M3508_Calc(m3508_t *motor,
         target_speed = M3508_Clamp(target_speed, -speed_limit, speed_limit);
         current = PID_Calc(&motor->speed_pid, target_speed, motor->speed_rad_s, dt_s);
     }
-    else
+    else   
     {
         return 0;
     }
-    current = M3508_Clamp(current, -3.0f, 3.0f);
+    current = M3508_Clamp(current, -5, 5);
 
 m3508_output_current:
     current_raw = motor->direction * current / M3508_CURRENT_SCALE;

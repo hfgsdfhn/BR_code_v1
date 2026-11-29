@@ -423,7 +423,7 @@ static void Cup_ServiceAction(void)
     {
         if (cup_act_step == 2U && suction_feedback_angle[dcup][2U] > 200.0f && suction_feedback_angle[dcup][2U] < 230.0f)
         {
-            Cup_SetTarget(125.0f, 125.0f, 190.0f);
+            Cup_SetTarget(125.0f, 125.0f, 100.0f);
             cup_act_step = 3U;
         }
         return;
@@ -443,7 +443,7 @@ static void Cup_ServiceAction(void)
         if (cup_act_step == 2U && suction_feedback_angle[dcup][2U] > 200.0f &&
                  suction_feedback_angle[dcup][2U] < 230.0f)
         {
-            Cup_SetTarget(125.0f, 125.0f, 190.0f);
+            Cup_SetTarget(125.0f, 125.0f, 100.0f);
             pd13_stp_state = 0U;
             pd13_stp_started[0] = false;
             pd13_stp_started[1] = false;
@@ -589,6 +589,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         bool second_press = (pd14_press_step != 0U);
         pd14_press_step = second_press ? 0U : 1U;
         Cup_ResetAction();
+        pd15_press_step = 0U;
         pa8_press_step = 0U;
         pa12_press_step = 0U;
         gpio_pd3 = second_press ? 0U : 1U;
@@ -613,6 +614,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         bool second_press = (pd15_press_step != 0U);
         pd15_press_step = second_press ? 0U : 1U;
         Cup_ResetAction();
+        pd14_press_step = 0U;
         pa8_press_step = 0U;
         pa12_press_step = 0U;
         gpio_pd3 = second_press ? 0U : 1U;
@@ -662,6 +664,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         pa11_press_step = pa11_first_press ? 1U : 0U;
         Cup_ResetAction();
         k0_press_step = pa11_first_press ? 1U : 0U;
+        pa8_press_step = 0U;
         pa12_press_step = 0U;
         cup_act = CUP_ACT_PA11;
         cup_act_step = pa11_first_press ? 0U : 1U;

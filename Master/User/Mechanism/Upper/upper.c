@@ -8,6 +8,8 @@
 #include <string.h>
 
 extern volatile float arm_target[2][ARM_JOINT_COUNT];
+extern volatile uint8_t arm_debug_online[2];
+extern volatile uint8_t arm_debug_ik_target_valid[2];
 extern volatile float arm_pose_pd11[2][ARM_JOINT_COUNT];
 extern volatile float br_mit_tau[2][ARM_JOINT_COUNT];
 extern float br_joint_velocity[2][ARM_JOINT_COUNT];
@@ -120,17 +122,29 @@ void Upper_RefreshArmIK(uint8_t arm)
 
     if (arm >= 2U)
         return;
+
     for (unsigned joint = 0U; joint < BR_ARM_DOF; ++joint)
         q[joint] = arm_feedback_angle[arm][joint] * ARM_DEG_TO_RAD;
+
     target_world_m[0] = arm_end_target_world[arm][0] * 0.01f;
     target_world_m[1] = arm_end_target_world[arm][1] * 0.01f;
     target_world_m[2] = arm_end_target_world[arm][2] * 0.01f;
-    if (BR_InverseKinematics(&br_gravity_models[arm], target_world_m, q,
+
+    if (BR_InverseKinematics(&br_gravity_models[arm],
+                             target_world_m,
+                             q,
                              target_deg,
                              arm_ik_second_rs00_prefer_small[arm] != 0U))
     {
-        for (unsigned joint = ARM_JOINT_ROOT; joint <= ARM_JOINT_WRIST; ++joint)
-            arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, target_deg[joint]);
+        for (unsigned joint = ARM_JOINT_ROOT;
+             joint <= ARM_JOINT_WRIST;
+             ++joint)
+        {
+            arm_target[arm][joint] =
+                Upper_ClampJointTarget(arm,
+                                       (arm_joint_t)joint,
+                                       target_deg[joint]);
+        }
     }
 }
 static uint32_t last_service_tick;
@@ -237,6 +251,15 @@ static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] =
     {100.0f, 160.0f, 120.0f, 90.0f, 190.0f},
     {100.0f, 160.0f, 120.0f, 90.0f, 190.0f}
 };
+static float Upper_LogicalToMotorAngle(uint8_t arm, arm_joint_t joint, float degrees)
+{
+    if (joint == ARM_JOINT_ROOT && arm == ARM_LARM_INDEX)
+        return ((degrees * 45.0f / 14.0f) * ARM_DEG_TO_RAD - BR_LEFT_ROOT_START_RAD) /
+               BR_LEFT_ROOT_JOINT_PER_OUTPUT * ARM_RAD_TO_DEG;
+    if (joint == ARM_JOINT_SHOULDER)
+        return degrees * 36.0f / 20.0f;
+    return degrees;
+}
 
 static float Upper_ApplyFeedbackLimit(uint8_t arm, arm_joint_t joint, float target)
 {
@@ -254,6 +277,7 @@ static float Upper_ApplyFeedbackLimit(uint8_t arm, arm_joint_t joint, float targ
         return feedback;
     return target;
 }
+
 float Upper_ClampJointTarget(uint8_t arm, arm_joint_t joint, float degrees)
 {
     if (arm >= 2U || joint >= ARM_JOINT_COUNT || !isfinite(degrees))
@@ -269,6 +293,7 @@ float Upper_ClampJointTarget(uint8_t arm, arm_joint_t joint, float degrees)
         return arm_joint_max_deg[arm][joint];
     return degrees;
 }
+
 static void telemetry(upper_board_t *board, unsigned joint, float p, float v, float t, float temp, unsigned fault,
                       uint32_t now)
 {
@@ -442,8 +467,9 @@ bool Upper_IsArmOvertemperature(uint8_t arm)
 static void apply_arm_motor(void *motor, unsigned arm, arm_joint_t joint, float tau)
 {
     arm_mode_t mode = arm_mode[arm][joint];
-    float target = Upper_ClampJointTarget((uint8_t)arm, joint, arm_target[arm][joint]);
-    target = Upper_ApplyFeedbackLimit((uint8_t)arm, joint, target);
+    float logical_target = Upper_ClampJointTarget((uint8_t)arm, joint, arm_target[arm][joint]);
+    logical_target = Upper_ApplyFeedbackLimit((uint8_t)arm, joint, logical_target);
+    float target = Upper_LogicalToMotorAngle((uint8_t)arm, joint, logical_target);
 
     if (joint == ARM_JOINT_ROOT)
     {
@@ -454,8 +480,7 @@ static void apply_arm_motor(void *motor, unsigned arm, arm_joint_t joint, float 
             m2006_t *root = (m2006_t *)motor;
             (void)mode;
             (void)tau;
-            float output_degrees = ((target * 45.0f / 14.0f) * ARM_DEG_TO_RAD - BR_LEFT_ROOT_START_RAD) / BR_LEFT_ROOT_JOINT_PER_OUTPUT * ARM_RAD_TO_DEG;
-            M2006_SetTargetDeferred(root_motor, M2006_MODE_POSITION, output_degrees);
+            M2006_SetTargetDeferred(root_motor, M2006_MODE_POSITION, target);
         }
         else if (arm == ARM_RARM_INDEX)
         {
@@ -472,11 +497,7 @@ static void apply_arm_motor(void *motor, unsigned arm, arm_joint_t joint, float 
     {
         rs00_t *m = (rs00_t *)motor;
         if (joint == ARM_JOINT_SHOULDER)
-        {
-            target *= 36.0f / 20.0f;
-            target = clampf(target, 0.0f, 160.0f);
             tau *= 20.0f / 36.0f;
-        }
         m->tau_ff_nm = tau;
         if (mode == ARM_MODE_MIT) RS00_SetTargetMIT(m, RS_MODE_MIT, tau, target);
 
@@ -533,6 +554,10 @@ void Upper_Service(uint32_t now) {
     bool online = rs00[0].feedback_valid && rs00[1].feedback_valid &&
                   rs05->feedback_valid && j4310->feedback.received &&
                   (a == ARM_LARM_INDEX || rs01_rarm.feedback_valid);
+    arm_debug_online[a] = online ? 1U : 0U;
+    uint8_t ik_success = 0U;
+    uint8_t ik_target_valid = 0U;
+    uint8_t ik_target_source = 0U;
     for (unsigned joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
     {
       bool feedback_valid = false;
@@ -570,10 +595,16 @@ void Upper_Service(uint32_t now) {
                                ik_target_deg,
                                arm_ik_second_rs00_prefer_small[a] != 0U))
       {
+        ik_success = 1U;
+        ik_target_valid = 1U;
+        ik_target_source = 2U;
         for (unsigned joint = ARM_JOINT_ROOT; joint <= ARM_JOINT_WRIST; ++joint)
           arm_target[a][joint] = ik_target_deg[joint];
       }
     }
+    arm_debug_ik_success[a] = ik_success;
+    arm_debug_ik_target_valid[a] = ik_target_valid;
+    arm_debug_target_source[a] = ik_target_source;
     if (arm_overtemp_latched[a])
       Upper_ApplyRecoveryState(a, true);
     upper_state.board[a].online = online;

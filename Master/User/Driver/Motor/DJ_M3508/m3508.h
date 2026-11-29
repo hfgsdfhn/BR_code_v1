@@ -82,7 +82,6 @@ typedef struct
 
 extern volatile float m3508_trajectory_max_speed_rad_s;
 extern volatile float m3508_trajectory_max_acceleration_rad_s2;
-extern volatile float m3508_trajectory_time_s;
 
 HAL_StatusTypeDef M3508_Init(m3508_t *motor,
                              FDCAN_HandleTypeDef *hcan,
@@ -136,7 +135,7 @@ void M3508_SetTargetDeferred(m3508_t *motor, m3508_mode_t mode, float target);
 #define M3508_SPEED_KP 2.3988f
 #define M3508_SPEED_KI 0.9325f
 #define M3508_SPEED_KD 0.0f
-#define M3508_SPEED_OUTPUT_LIMIT 3.0f
+#define M3508_SPEED_OUTPUT_LIMIT M3508_CUR_MAX_A
 #define M3508_SPEED_INTEGRAL_LIMIT 6.0f
 #define M3508_POSITION_I_FULL 0.01f
 #define M3508_POSITION_I_SEPARATION 0.25f

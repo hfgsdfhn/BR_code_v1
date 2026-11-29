@@ -1,4 +1,4 @@
-﻿#include "arm_task.h"
+#include "arm_task.h"
 #include "../Peripheral/CAN/bsp_can.h"
 #include "cmsis_os2.h"
 #include "cup_task.h"
@@ -14,6 +14,10 @@ volatile float br_mit_tau[2][ARM_JOINT_COUNT];
 volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT];
 volatile uint8_t arm_remote_select;
 volatile uint8_t arm_low_low_mode_enable;
+volatile uint8_t arm_debug_ik_success[2];
+volatile uint8_t arm_debug_target_source[2];
+volatile uint8_t arm_debug_online[2];
+volatile uint8_t arm_debug_ik_target_valid[2];
 volatile bool startup_hold_latched[2][ARM_JOINT_COUNT];
 #define ARM_IK_X_MIN_CM (-100.0f)
 #define ARM_IK_X_MAX_CM (100.0f)
@@ -21,6 +25,7 @@ volatile bool startup_hold_latched[2][ARM_JOINT_COUNT];
 #define ARM_IK_Y_MAX_CM (100.0f)
 #define ARM_IK_Z_MIN_CM (-100.0f)
 #define ARM_IK_Z_MAX_CM (100.0f)
+#define ARM_IK_TARGET_STEP_PER_MS (1.0f / 2000.0f)
 
 static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
 static uint8_t dual_pose_sequence;
@@ -46,7 +51,7 @@ static void Arm_AdjustIKTarget(uint8_t arm, uint8_t axis, float delta_ms)
 {
     if (arm >= 2U || axis >= 3U || delta_ms <= 0.0f)
         return;
-    arm_end_target_world[arm][axis] += 0.01f * delta_ms * (float)arm_ik_target_direction[arm][axis];
+    arm_end_target_world[arm][axis] += ARM_IK_TARGET_STEP_PER_MS * delta_ms * (float)arm_ik_target_direction[arm][axis];
     if (axis == 1U && arm_end_target_world[arm][axis] < ARM_IK_Y_MIN_CM)
         arm_end_target_world[arm][axis] = ARM_IK_Y_MIN_CM;
 }
@@ -182,6 +187,7 @@ static void Arm_ApplyRemotePose(const volatile float pose[2][ARM_JOINT_COUNT], b
     uint8_t arm = arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
     if (pose == NULL || br_mutex == NULL)
         return;
+    arm_debug_target_source[arm] = 1U;
     osMutexAcquire(br_mutex, osWaitForever);
     for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; joint++)
     {
@@ -377,9 +383,10 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     /* IK is available only while both PA6 and PA5 are low. */
     if (previous_mode_valid && previous_pa6_low_mode && previous_pa5_low_mode && !(pa6_low_mode && pa5_low_mode))
         Arm_DisableRemoteIK();
-    if (arm_low_low_mode_enable != 0U && pa6_low_mode && pa5_low_mode &&
+    if (pa6_low_mode && pa5_low_mode &&
         (!previous_mode_valid || !previous_pa6_low_mode || !previous_pa5_low_mode))
     {
+        arm_low_low_mode_enable = 1U;
         Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
         Arm_EnableRemoteIK();
         previous_ik_tick_valid = false;
@@ -407,15 +414,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         pd14_10_index = 0U;
         pd15_10_index = 0U;
         pa11_rotation_index = 0U;
-    }
-    if (pa6_low_mode && pa5_low_mode && arm_low_low_mode_enable == 0U)
-    {
-        Arm_DisableRemoteIK();
-        if (pressed_keys & (1U << 1))
-            arm_low_low_mode_enable ^= 1U;
-        previous_ik_tick_valid = false;
-        previous_keys = current_keys;
-        return;
     }
     if (pa6_low_mode && pa5_low_mode)
     {
@@ -593,12 +591,19 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
 void Arm_Task(void *argument)
 {
     uint32_t next = osKernelGetTickCount();
+    send_to_arm_t latest_status;
+    bool latest_status_valid = false;
     (void)argument;
     for (;;)
     {
-        send_to_arm_t status;
-        if (osMessageQueueGet(Arm_QueueHandle, &status, NULL, 0U) == osOK)
-            Arm_ProcessRemote(&status);
+        send_to_arm_t received_status;
+        if (osMessageQueueGet(Arm_QueueHandle, &received_status, NULL, 0U) == osOK)
+        {
+            latest_status = received_status;
+            latest_status_valid = true;
+        }
+        if (latest_status_valid)
+            Arm_ProcessRemote(&latest_status);
         Arm_UpdateDualPoseSequence();
         next += (osKernelGetTickFreq() * 2U + 999U) / 1000U;
         if (osDelayUntil(next) != osOK)
