@@ -1,10 +1,15 @@
 
 #include "path_follow.h"
+#include "mins_imu.h"
+#include "chassis.h"
 #include <math.h>
 #include "stddef.h"
 
 path_follow_t path_to_xiepo;
-
+pid_t path_yaw = {
+    .kp = 5,
+    .output_limit = 6,
+};
 int path_index;
 
 typedef struct
@@ -203,8 +208,8 @@ bool PathFollow_Calc(path_follow_t *follow,
     tangent_y = -sinf(target->theta);
 
     /* 计算路径法线方向 */
-    normal_x = -tangent_y;
-    normal_y = tangent_x;
+    normal_x = sinf(nearest->theta);
+    normal_y = cosf(nearest->theta);
 
     /* 计算机器人相对于最近路径点的法向误差 */
     dx = x_m - nearest->x;
@@ -213,7 +218,7 @@ bool PathFollow_Calc(path_follow_t *follow,
     normal_error = dx * normal_x + dy * normal_y;
 
     /* 法向纠偏速度 */
-    normal_speed = PathFollow_Clamp(
+    normal_speed = -PathFollow_Clamp(
         follow->normal_gain * normal_error,
         follow->normal_speed_limit);
 
@@ -224,9 +229,9 @@ bool PathFollow_Calc(path_follow_t *follow,
     speed->vx = tangent_speed * tangent_x +
                 normal_speed * normal_x;
 
-    speed->vy = -tangent_speed * tangent_y +
-                normal_speed * normal_y;
-
+    speed->vy = -(tangent_speed * tangent_y +
+                normal_speed * normal_y);
+    speed->vw = PID_Calc(&path_yaw,-target->theta,(g_imu.euler.yaw / CHASSIS_RAD_TO_DEG),0.002f);
     return true;
 }
 

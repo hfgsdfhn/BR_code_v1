@@ -24,18 +24,6 @@ typedef struct
     uint32_t sequence;
 } status_common_t;
 
-typedef struct
-{
-    int16_t vx;
-    int16_t vy;
-    int16_t vw;
-    int16_t yaw;
-    int16_t dt35_left;
-    int16_t dt35_front;
-    uint8_t action_task;       //用来下任务 暂时先空发
-    uint8_t remote_state;      //遥控器是否在线
-}send_to_ethernet_t;
-
 struct send_to_chassis_t
 {
     float dt35_right;
