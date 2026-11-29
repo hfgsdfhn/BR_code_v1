@@ -1,12 +1,11 @@
-
 #include "ethernet.h"
+#include "br_protocol.h"
 #include "spi.h"
 #include "wizchip_conf.h"
 #include "socket.h"
 #include "main.h"
 #include "cmsis_os2.h"
 #include <stdint.h>
-#include <string.h>
 
 /* W5500 硬件配置 */
 #define W5500_CS_LOW()       HAL_GPIO_WritePin(GPIOA, GPIO_PIN_15, GPIO_PIN_RESET)
@@ -19,24 +18,14 @@
 #define W5500_MAC4           0x34U
 #define W5500_MAC5           0x56U
 
+/* 单 socket 单任务，端口 5000 是 BR 侧 MCU_ETHERNET.md 约定的固定端口，不另开 socket。 */
 #define W5500_UDP_SOCKET     0U
 #define W5500_UDP_PORT       5000U
 
-#define STATUS_HEADER_FIRST  0xA5U
-#define STATUS_HEADER_SECOND 0x5AU
-#define STATUS_HEADER_SIZE   2U
-#define STATUS_CRC_OFFSET    (STATUS_HEADER_SIZE + 14U)
-#define STATUS_FRAME_SIZE    (STATUS_CRC_OFFSET + 2U)
-
-typedef struct
-{
-    send_to_ethernet_t status;
-    uint8_t ip[4];
-    uint16_t port;
-} status_datagram_t;
-
-static osMessageQueueId_t s_status_tx;
-static osMessageQueueId_t s_status_rx;
+/* 收包轮询周期 2ms = 500Hz：BR 侧最高 100Hz，超时判定滞后不超过 2ms。 */
+#define W5500_UDP_POLL_MS    2U
+/* socket 重建失败时歇 100ms 再试，避免 close/socket 在坏网线上打满 CPU。 */
+#define W5500_UDP_RETRY_MS   100U
 
 static uint8_t s_udp_receive_buffer[2048];
 static osThreadId_t s_udp_task_handle = NULL;
@@ -130,7 +119,7 @@ static void SPI_BusWrite(uint8_t *pBuf, uint16_t len)
 
     while (len > 0U)
     {
-        uint16_t chunk = (len > sizeof(rx_data)) ? sizeof(rx_data) : len;
+        uint16_t chunk = (len > sizeof(rx_data)) ? (uint16_t)sizeof(rx_data) : len;
 
         if (HAL_SPI_TransmitReceive(&hspi6, pBuf, rx_data, chunk, 100U) != HAL_OK)
         {
@@ -173,10 +162,12 @@ void W5500_Port_Init(void)
     net_info.mac[4] = W5500_MAC4;
     net_info.mac[5] = W5500_MAC5;
 
-    /* 配置静态 IP */
+    /* 静态 IP 换成 192.168.7.100/24：BR 的 eno1 已经用 192.168.1.0/24 接 MID-360
+     * （BR 192.168.1.50、雷达 192.168.1.175），旧的 192.168.1.100 与雷达同网段冲突。
+     * BR 侧对接网口 enp4s0 配 192.168.7.10/24，本板卡是这个网段里的 .100。 */
     net_info.ip[0] = 192U;
     net_info.ip[1] = 168U;
-    net_info.ip[2] = 1U;
+    net_info.ip[2] = 7U;
     net_info.ip[3] = 100U;
 
     /* 配置子网掩码 */
@@ -185,17 +176,17 @@ void W5500_Port_Init(void)
     net_info.sn[2] = 255U;
     net_info.sn[3] = 0U;
 
-    /* 配置网关 */
-    net_info.gw[0] = 192U;
-    net_info.gw[1] = 168U;
-    net_info.gw[2] = 1U;
-    net_info.gw[3] = 1U;
+    /* 网关和 DNS 都填 0.0.0.0：本板只做同网段点对点，不路由、不解析域名；
+     * 填一个不存在的网关会让 W5500 把跨网段包发进空口。 */
+    net_info.gw[0] = 0U;
+    net_info.gw[1] = 0U;
+    net_info.gw[2] = 0U;
+    net_info.gw[3] = 0U;
 
-    /* 配置 DNS */
-    net_info.dns[0] = 192U;
-    net_info.dns[1] = 168U;
-    net_info.dns[2] = 1U;
-    net_info.dns[3] = 1U;
+    net_info.dns[0] = 0U;
+    net_info.dns[1] = 0U;
+    net_info.dns[2] = 0U;
+    net_info.dns[3] = 0U;
 
     net_info.dhcp = NETINFO_STATIC;
 
@@ -212,16 +203,7 @@ void W5500_UdpInit(void)
         .priority = osPriorityNormal
     };
 
-    if (s_status_tx == NULL)
-    {
-        s_status_tx = osMessageQueueNew(1U, sizeof(status_datagram_t), NULL);
-    }
-    if (s_status_rx == NULL)
-    {
-        s_status_rx = osMessageQueueNew(1U, sizeof(status_datagram_t), NULL);
-    }
-
-    if (s_udp_task_handle == NULL && s_status_tx != NULL && s_status_rx != NULL)
+    if (s_udp_task_handle == NULL)
     {
         s_udp_task_handle = osThreadNew(
             W5500_UdpTask,
@@ -231,154 +213,69 @@ void W5500_UdpInit(void)
     }
 }
 
-osStatus_t W5500_SendStatus(const send_to_ethernet_t *status, const uint8_t ip[4], uint16_t port)
+/* 返回 1 表示 socket 已处于 UDP 打开状态，可以收包。 */
+static uint8_t W5500_UdpSocketEnsure(void)
 {
-    status_datagram_t packet;
+    uint8_t socket_status = getSn_SR(W5500_UDP_SOCKET);
 
-    if (status == NULL || ip == NULL || port == 0U)
+    if (socket_status == SOCK_UDP)
     {
-        return osErrorParameter;
+        return 1U;
     }
-    if (s_udp_task_handle == NULL)
+    if (socket_status != SOCK_CLOSED)
     {
-        return osErrorResource;
+        (void)close(W5500_UDP_SOCKET);
+        return 0U;
     }
-
-    memcpy(&packet.status, status, sizeof(packet.status));
-    memcpy(packet.ip, ip, sizeof(packet.ip));
-    packet.port = port;
-    return osMessageQueuePut(s_status_tx, &packet, 0U, 0U);
+    if (socket(W5500_UDP_SOCKET, Sn_MR_UDP, W5500_UDP_PORT, SF_IO_NONBLOCK) < 0)
+    {
+        return 0U;
+    }
+    return 1U;
 }
 
-
-static void Status_WriteInt16(uint8_t *data, int16_t value)
-{
-    uint16_t bits = (uint16_t)value;
-    data[0] = (uint8_t)bits;
-    data[1] = (uint8_t)(bits >> 8);
-}
-
-static int16_t Status_ReadInt16(const uint8_t *data)
-{
-    int32_t value = (int32_t)data[0] | ((int32_t)data[1] << 8);
-    if (value > INT16_MAX)
-    {
-        value -= 65536;
-    }
-    return (int16_t)value;
-}
-
-/* CRC-16/MODBUS*/
-static uint16_t Status_Crc16(const uint8_t *data, size_t length)
-{
-    uint16_t crc = 0xFFFFU;
-
-    for (size_t i = 0U; i < length; i++)
-    {
-        crc ^= data[i];
-        for (uint8_t bit = 0U; bit < 8U; bit++)
-        {
-            uint16_t low_bit = crc & 1U;
-            crc >>= 1;
-            if (low_bit != 0U)
-            {
-                crc ^= 0xA001U;
-            }
-        }
-    }
-    return crc;
-}
-
-/* UDP 回环任务 */
+/* UDP 收包任务：只收不发。协议要求 0x01 链路测试不自动回包，
+ * 所以整条发送路径（A5 5A 状态帧、tx 队列、s_status_rx）随旧应用层帧一起删掉，不留兼容分支。 */
 static void W5500_UdpTask(void *argument)
 {
     (void)argument;
 
-    uint8_t socket_status;
     uint8_t remote_ip[4];
     uint16_t remote_port;
+    uint32_t now_ms;
 
-    status_datagram_t packet;
+    BR_PoseState_Init(osKernelGetTickCount());
 
     for (;;)
     {
-        socket_status = getSn_SR(W5500_UDP_SOCKET);
-
-        if (socket_status != SOCK_UDP)
+        if (W5500_UdpSocketEnsure() != 0U)
         {
-            if ((socket_status != SOCK_CLOSED) &&
-                (close(W5500_UDP_SOCKET) < 0))
-            {
-                osDelay(100U);
-                continue;
-            }
+            int32_t received;
 
-            if (socket(
+            now_ms = osKernelGetTickCount();
+            received = recvfrom(
                 W5500_UDP_SOCKET,
-                Sn_MR_UDP,
-                W5500_UDP_PORT,
-                SF_IO_NONBLOCK
-            ) < 0)
+                s_udp_receive_buffer,
+                sizeof(s_udp_receive_buffer),
+                remote_ip,
+                &remote_port
+            );
+
+            /* recvfrom 非阻塞：SOCK_BUSY(<0) 就是这一轮没包，>0 才是真实数据报。
+             * 收到的每一包都过一遍解码，合法 0x03 更新位姿，其余按类别计数丢弃。 */
+            if (received > 0)
             {
-                osDelay(100U);
-                continue;
+                (void)BR_PoseState_Receive(now_ms, s_udp_receive_buffer, (uint32_t)received,
+                                           remote_ip, remote_port);
             }
         }
-
-        if (osMessageQueueGet(s_status_tx, &packet, NULL, 0U) == osOK)
+        else
         {
-            uint8_t frame[STATUS_FRAME_SIZE];
-
-            frame[0] = STATUS_HEADER_FIRST;
-            frame[1] = STATUS_HEADER_SECOND;
-            uint8_t *payload = &frame[STATUS_HEADER_SIZE];
-            Status_WriteInt16(&payload[0], packet.status.vx);
-            Status_WriteInt16(&payload[2], packet.status.vy);
-            Status_WriteInt16(&payload[4], packet.status.vw);
-            Status_WriteInt16(&payload[6], packet.status.yaw);
-            Status_WriteInt16(&payload[8], packet.status.dt35_left);
-            Status_WriteInt16(&payload[10], packet.status.dt35_front);
-            payload[12] = 0U;
-            payload[13] = packet.status.remote_state;
-
-            uint16_t crc = Status_Crc16(frame, STATUS_CRC_OFFSET);
-            frame[STATUS_CRC_OFFSET] = (uint8_t)crc;
-            frame[STATUS_CRC_OFFSET + 1U] = (uint8_t)(crc >> 8);
-            sendto(W5500_UDP_SOCKET, frame, sizeof(frame), packet.ip, packet.port);
+            osDelay(W5500_UDP_RETRY_MS);
         }
 
-        /* 接收 UDP 数据 */
-        int32_t received = recvfrom(
-            W5500_UDP_SOCKET,
-            s_udp_receive_buffer,
-            sizeof(s_udp_receive_buffer),
-            remote_ip,
-            &remote_port
-        );
-
-        if (received == (int32_t)STATUS_FRAME_SIZE &&
-            s_udp_receive_buffer[0] == STATUS_HEADER_FIRST &&
-            s_udp_receive_buffer[1] == STATUS_HEADER_SECOND)
-        {
-            uint16_t crc = (uint16_t)s_udp_receive_buffer[STATUS_CRC_OFFSET] |
-                           ((uint16_t)s_udp_receive_buffer[STATUS_CRC_OFFSET + 1U] << 8);
-            if (Status_Crc16(s_udp_receive_buffer, STATUS_CRC_OFFSET) == crc)
-            {
-                const uint8_t *payload = &s_udp_receive_buffer[STATUS_HEADER_SIZE];
-                packet.status.vx = Status_ReadInt16(&payload[0]);
-                packet.status.vy = Status_ReadInt16(&payload[2]);
-                packet.status.vw = Status_ReadInt16(&payload[4]);
-                packet.status.yaw = Status_ReadInt16(&payload[6]);
-                packet.status.dt35_left = Status_ReadInt16(&payload[8]);
-                packet.status.dt35_front = Status_ReadInt16(&payload[10]);
-                packet.status.action_task = payload[12];
-                packet.status.remote_state = payload[13];
-                memcpy(packet.ip, remote_ip, sizeof(packet.ip));
-                packet.port = remote_port;
-                osMessageQueuePut(s_status_rx, &packet, 0U, 0U);
-            }
-        }
-        osDelay(2U);
+        /* 超时与频率统计不能挂在收包上：BR 停发时就靠这里把 valid 拉回 0。 */
+        BR_PoseState_Poll(osKernelGetTickCount());
+        osDelay(W5500_UDP_POLL_MS);
     }
 }
-

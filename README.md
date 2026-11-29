@@ -2,6 +2,12 @@
 
 BR的B3和B5分别控制12V开关和5V开关，B7和B8分别控制两个缓启动电机电源开关
 
+# 网口通信（W5500）
+
+MCU 地址 `192.168.7.100/24`，UDP 端口 5000；BR 侧对应网口 `enp4s0 = 192.168.7.10/24`。
+MCU 只收 BR 发来的 `0x03` 车体位姿帧（38 字节），按 `pose_time_us` 拒重/拒乱序，500 ms 没有新帧就置无效。
+帧格式、地址与板端状态字段见 [status_udp_protocol.md](Master/User/Communication/ethernet/status_udp_protocol.md)。
+
 # 底盘can小板通信协议
 
 小板间的通信都用CAN1
