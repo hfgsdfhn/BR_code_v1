@@ -1,4 +1,4 @@
-﻿#include "status_task.h"
+#include "status_task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -153,15 +153,6 @@ void Send_to_Chassis(void)
     planned_speed = chassis.target_speed;
     planned_yaw = chassis.target_yaw;
     Queue_PublishLatest(Chassis_QueueHandle, &chassis);
-}
-
-void Send_To_Enthernet()
-{
-    send_to_ethernet_t ethernet;
-    ethernet.vx  = (int16_t)(common.current_speed.vx * 1000.0f);
-    ethernet.vy  = (int16_t)(common.current_speed.vy * 1000.0f);
-    ethernet.vw  = (int16_t)(common.current_speed.vw * 1000.0f);
-    ethernet.yaw = (int16_t)(common.current_yaw * 1000.0f);
 }
 
 void Send_to_Arm(void)
