@@ -403,18 +403,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     previous_pa6_low_mode = pa6_low_mode;
     previous_pa5_low_mode = pa5_low_mode;
     previous_pose_mode_valid = true;
-    if (pa6_low_mode && !pa5_low_mode && (pressed_keys & (1U << 6)) != 0U)
-    {
-        memset(pd13_11_by_arm, 0, sizeof(pd13_11_by_arm));
-        pd14_11_index = 0U;
-        pd15_11_index = 0U;
-        memset(pd14_11_by_arm, 0, sizeof(pd14_11_by_arm));
-        memset(pd15_11_by_arm, 0, sizeof(pd15_11_by_arm));
-        pd13_10_index = 0U;
-        pd14_10_index = 0U;
-        pd15_10_index = 0U;
-        pa11_rotation_index = 0U;
-    }
     if (pa6_low_mode && pa5_low_mode)
     {
         uint8_t arm = Arm_SelectedRemoteArm();
