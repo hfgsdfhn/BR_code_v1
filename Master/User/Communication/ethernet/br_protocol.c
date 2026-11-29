@@ -41,6 +41,11 @@ typedef char br_check_src_port[(offsetof(br_pose_state_t, src_port) == 80) ? 1 :
 typedef char br_check_yaw_wrap[(offsetof(br_pose_state_t, yaw_wrap_count) == 84) ? 1 : -1];
 typedef char br_check_reserved0[(offsetof(br_pose_state_t, reserved0) == 88) ? 1 : -1];
 typedef char br_check_reserved1[(offsetof(br_pose_state_t, reserved1) == 92) ? 1 : -1];
+typedef char br_check_x_m[(offsetof(br_pose_state_t, x_m) == 96) ? 1 : -1];
+typedef char br_check_y_m[(offsetof(br_pose_state_t, y_m) == 100) ? 1 : -1];
+typedef char br_check_z_m[(offsetof(br_pose_state_t, z_m) == 104) ? 1 : -1];
+typedef char br_check_yaw_rad[(offsetof(br_pose_state_t, yaw_rad) == 108) ? 1 : -1];
+typedef char br_check_size[(sizeof(br_pose_state_t) == BR_POSE_STATE_SIZE) ? 1 : -1];
 
 /* 跨 +-pi 判圈的窗口：跳变 4/3pi 以下只是正常转弯，8/3pi 以上是位姿被重置，都不算圈。 */
 #define BR_YAW_WRAP_MIN_URAD    4188790L     /* 4/3 * pi * 1e6 */
@@ -253,6 +258,10 @@ void BR_PoseState_Init(uint32_t now_ms)
     g_br_pose.yaw_wrap_count = 0;
     g_br_pose.reserved0 = 0U;
     g_br_pose.reserved1 = 0U;
+    g_br_pose.x_m = 0.0f;
+    g_br_pose.y_m = 0.0f;
+    g_br_pose.z_m = 0.0f;
+    g_br_pose.yaw_rad = 0.0f;
 
     for (i = 0U; i < BR_RATE_BUCKET_COUNT; i++)
     {
@@ -325,6 +334,11 @@ br_result_t BR_PoseState_Receive(uint32_t now_ms, const uint8_t *frame, uint32_t
     g_br_pose.y_mm = pose.y_mm;
     g_br_pose.z_mm = pose.z_mm;
     g_br_pose.yaw_urad = pose.yaw_urad;
+    /* 协议要求解码后换成米和弧度；乘 0.001/1e-6 是精确的十进制换算，不引入额外误差。 */
+    g_br_pose.x_m = (float)pose.x_mm * 0.001f;
+    g_br_pose.y_m = (float)pose.y_mm * 0.001f;
+    g_br_pose.z_m = (float)pose.z_mm * 0.001f;
+    g_br_pose.yaw_rad = (float)pose.yaw_urad * 0.000001f;
     g_br_pose.pose_time_us = pose.pose_time_us;
     g_br_pose.seq = pose.sequence;
     g_br_pose.valid = 1U;

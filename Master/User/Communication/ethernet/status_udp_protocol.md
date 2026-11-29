@@ -33,6 +33,7 @@ BR 侧对应网口 `enp4s0 = 192.168.7.10/24`。不要和 `eno1` 上 MID-360 的
 
 ## 接收状态
 
-在全局 `g_br_pose`（96 字节，字段见 `br_protocol.h`）里，用 SWD 读，不看任何回传协议。
-常用字段：`valid`、`x_mm/y_mm/z_mm/yaw_urad`、`accepted`、`drop_crc`、`drop_order`、
-`rate_mhz`（Hz×1000）、`stale_ms`。
+在全局 `g_br_pose`（112 字节，布局版本 2，字段见 `br_protocol.h`）里，用 SWD 读，不看任何回传协议。
+解码时按上面的约定把位置和角度换算成米、弧度存进 `x_m/y_m/z_m/yaw_rad`，使用方直接读这四个；
+原始整数 `x_mm/y_mm/z_mm/yaw_urad` 保留，用来和线上值逐位对照。
+常用状态字段：`valid`、`accepted`、`drop_crc`、`drop_order`、`rate_mhz`（Hz×1000）、`stale_ms`。
