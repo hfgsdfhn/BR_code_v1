@@ -1,13 +1,9 @@
-﻿
 #ifndef __ETHERNET_H
 #define __ETHERNET_H
 
-#include "status_task.h"
-
-/* W5500 初始化和 UDP 任务 */
+/* W5500 初始化，以及只收不发的 UDP 收包任务。
+ * 收包任务在 osDelay(2) 里以 500Hz 轮询 socket，把 BR 帧解进 g_br_pose（br_protocol.c）。 */
 void W5500_Port_Init(void);
 void W5500_UdpInit(void);
-
-osStatus_t W5500_SendStatus(const send_to_ethernet_t *status, const uint8_t ip[4], uint16_t port);
 
 #endif
