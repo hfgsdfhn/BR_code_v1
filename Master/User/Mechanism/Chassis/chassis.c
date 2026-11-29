@@ -24,11 +24,10 @@ static uint8_t l2_down_flag;
 static uint8_t leg_up_flag;
 static uint8_t leg_down_flag;
 static uint8_t chassis_emmergency_stop;
-volatile uint8_t leg_moving_flag = 0;
 float chassis_pid[3][4] = {
-    {3.0f, 0.0f, 0.0f,6.0f},
-    {1.5f, 0.0f, 0.0f, 6.0f},
-    {5.0f, 0.0f, 0.0f, 1.0f},
+    {3.0f, 0.0f, 0.0f,6.0f},        //3508位置环
+    {1.5f, 0.0f, 0.0f, 6.0f},       //3508速度环
+    {5.0f, 0.0f, 0.0f, 1.0f},       //2006速度环
 	};
 static float joystick_axis_to_unit(int16_t value)
 {
@@ -67,7 +66,7 @@ void chassis_init()
     PID_Init(&yaw_pid, chassis_pid[0][0], chassis_pid[0][1], chassis_pid[0][2],chassis_pid[0][3], 1.0f);
     PID_Init(&turn_pid, chassis_pid[1][0], chassis_pid[1][1],chassis_pid[1][2],chassis_pid[1][3], 1.0f);
     PID_Init(&dt35_pid, chassis_pid[2][0], chassis_pid[2][1],chassis_pid[2][2], chassis_pid[2][3], 0.0f);
-    PathFollow_Init(&path_to_xiepo,&path,PATH_SIZE, 0.0f,1.0f,2.0f,0.0f);
+    PathFollow_Init(&path_to_xiepo,&path,PATH_SIZE, 0.005f,1.0f,1.0f,0.0f);
 }
 
 void joy_to_mps(send_to_chassis_t *send)
@@ -145,7 +144,7 @@ void joy_to_mps(send_to_chassis_t *send)
                                              CHASSIS_LINEAR_SPEED_STEP_MPS);
 }
 
-void                             key_to_chassis(send_to_chassis_t *send)
+void key_to_chassis(send_to_chassis_t *send)
 {
     uint8_t pe0_pressed;
     uint8_t pe1_pressed;
@@ -200,7 +199,7 @@ void                             key_to_chassis(send_to_chassis_t *send)
     }
     if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_2))
     {
-        send->target_yaw += 3.1415f;
+        send->target_yaw += 3.1416f;
     }
     if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_3))
     {  
@@ -283,12 +282,9 @@ static uint8_t L2_LEG_MOVING()
     {
         if(DJI_Board_FeedBack.leg_height_mm[i] >1.0f && DJI_Board_FeedBack.leg_height_mm[i] < 300.0f)    //上下L2时腿只有动的时候才会在这个范围
         {
-            leg_moving_flag = 1;
             return 1;
         }
     }
-    
-    leg_moving_flag = 2;
     return 0;
 }
 
@@ -310,7 +306,6 @@ void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed)
     {
         chassis_speed->vy = 0.0f;
         *leg_wheel_speed = 0.0f;
-        
     }
 
     leg_up_down();

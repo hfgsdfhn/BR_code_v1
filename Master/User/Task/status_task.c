@@ -33,7 +33,9 @@ static float planned_yaw;
 static bool planned_yaw_initialized;
 
 static status_common_t common;
-chassis_walk_t chassis_walk;
+chassis_walk_t chassis_walk = {
+    .x = 0.35f, .y = 0.35f
+};
 
 uint8_t gpio_pa8_flag;
 uint8_t gpio_pc8_flag;
@@ -95,8 +97,8 @@ void motor_to_world_speed(DJI_Board *real, status_common_t * common)
     /* 使用发送速度旋转的逆变换，将车体速度转换到路径坐标系 */
     float sin_yaw = sinf(common->current_yaw);
     float cos_yaw = cosf(common->current_yaw);
-    float world_vx = common->current_speed.vx * cos_yaw + common->current_speed.vy * sin_yaw;
-    float world_vy = -common->current_speed.vx * sin_yaw + common->current_speed.vy * cos_yaw;
+    float world_vx = common->current_speed.vx * cos_yaw - common->current_speed.vy * sin_yaw;
+    float world_vy = common->current_speed.vx * sin_yaw + common->current_speed.vy * cos_yaw;
     chassis_walk.x += CHASSIS_CONTROL_PERIOD_S * world_vx;
     chassis_walk.y += CHASSIS_CONTROL_PERIOD_S * world_vy;
     chassis_walk.z += CHASSIS_CONTROL_PERIOD_S * common->current_speed.vw;
@@ -110,7 +112,6 @@ static void Status_ReadAll(void)
     common.current_speed = (chassis_speed_t){0};
     common.target_speed = (chassis_speed_t){0};
     common.target_yaw = 0.0f;
-    common.current_yaw = 0.0f;
     common.chassis_walk.x = chassis_walk.x;
     common.chassis_walk.y = chassis_walk.y;
     common.stp23l_up_distance_cm = 0.0f;

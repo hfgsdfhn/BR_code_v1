@@ -852,6 +852,11 @@
               <FileType>5</FileType>
               <FilePath>..\User\Algorithm\Trapezoid\trapezoid_planner.h</FilePath>
             </File>
+            <File>
+              <FileName>path.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\Algorithm\path.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
