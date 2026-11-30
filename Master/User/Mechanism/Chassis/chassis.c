@@ -180,19 +180,23 @@ void key_to_chassis(send_to_chassis_t *send)
     {
         leg_up_flag = 1;
     }
+
     if (key_is_pressed(REMOTE_KEY_PE5))
     {
         leg_down_flag = 1;       
     }
+
     if (key_is_pressed(REMOTE_KEY_PE4))
     {
         chassis_emmergency_stop = !chassis_emmergency_stop;
     }
+
     send->chassis_emmergency_stop = chassis_emmergency_stop;
     if (key_is_pressed(REMOTE_KEY_PE2))
     {
         l2_down_flag = 1;
     }
+    
     if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_1))
     {
         send->target_yaw += 1.5708f;

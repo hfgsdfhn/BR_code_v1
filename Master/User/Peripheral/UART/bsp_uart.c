@@ -1,6 +1,7 @@
 #include "bsp_uart.h"
 #include <string.h>
 #include "cmsis_os2.h"
+#include "guangdian.h"
 #include "mins_imu.h"
 #include "remote.h"
 #include "usart.h"
@@ -10,17 +11,19 @@
 #include "remote.h"
 
 __ALIGNED(CACHE_LINE_SIZE) static uint8_t imu_rx[UART_RX_BUFFER_SIZE];
-__ALIGNED(CACHE_LINE_SIZE)  uint8_t dt35_rx[UART_RX_BUFFER_SIZE];
+__ALIGNED(CACHE_LINE_SIZE) static uint8_t dt35_rx[UART_RX_BUFFER_SIZE];
 __ALIGNED(CACHE_LINE_SIZE) static uint8_t ustp23l_rx[UART_RX_BUFFER_SIZE];
 __ALIGNED(CACHE_LINE_SIZE) static uint8_t dstp23l_rx[UART_RX_BUFFER_SIZE];
 __ALIGNED(CACHE_LINE_SIZE) static uint8_t remote_rx[UART_RX_BUFFER_SIZE];
+__ALIGNED(CACHE_LINE_SIZE) static uint8_t guangdian[UART_RX_BUFFER_SIZE];
 
 bsp_uart_t uart_list[BSP_UART_COUNT] = {                                                                                                    
     [BSP_UART_IMU] = {&huart3, imu_rx, 0U, Mins_Imu_OnRx},                                                                                                  
     [BSP_UART_DT35] = {&huart7, dt35_rx, 0U, DT35_RxBytes},                                                                                                 
     [BSP_UART_DOWN_STP23L] = {&huart5, dstp23l_rx, 0U, DStp23lRx},                                                                                                  
     [BSP_UART_UP_STP23L] = {&huart6, ustp23l_rx, 0U, UStp23lRx},
-    [BSP_UART_REMOTE] = {&huart9, remote_rx, 0U, Remote_RxBytes}                                                                                                    
+    [BSP_UART_REMOTE] = {&huart9, remote_rx, 0U, Remote_RxBytes},
+    [BSP_UART_GUANGDIAN] = {&huart2,guangdian, 0, guangdian_rx},                                                                                              
 };                                                                                                  
                                                                                                     
 static osThreadId_t uart_task_handle;                                                                                                   
@@ -41,7 +44,7 @@ static void BspUart_GetAlignedCacheRange(const uint8_t *buffer, uint32_t size,
     *aligned_buffer = (uint8_t *)start;                                                                                                 
     *aligned_size = (size + offset + CACHE_LINE_SIZE - 1U) & ~(CACHE_LINE_SIZE - 1U);                                                                                                   
 }                                                                                                   
-                                                                                                    
+
 static void BspUart_Invalidate(uint8_t *buffer)                                                                                                 
 {                                                                                                   
     uint8_t *aligned_buffer;                                                                                                    
@@ -71,9 +74,9 @@ static HAL_StatusTypeDef BspUart_StartReceive(bsp_uart_t *uart)
         SCB_CleanInvalidateDCache_by_Addr(aligned_buffer, (int32_t)aligned_size);                                                                                                   
     }                                                                                                   
     status = HAL_UART_Receive_DMA(uart->handle, uart->buffer, UART_RX_BUFFER_SIZE);                                                                                                 
-    /* 关掉 UART 错误中断：NE/FE/ORE 一旦触发，HAL 会调�?UART_EndRxTransfer �?DMA 接收整个拆掉�?
-       丢掉的正是正在收的半帧。改成在任务里轮询错误标志（�?BspUart_Task），只清标志、不打断接收�?
-       坏字节最多毁掉当帧，解析器靠 0xAA 0xAA 0xAA 0xAA 自己重同�?*/
+    /* 关掉 UART 错误中断：NE/FE/ORE 一旦触发，HAL 会调�?UART_EndRxTransfer �?DMA 接收整个拆掉�?
+       丢掉的正是正在收的半帧。改成在任务里轮询错误标志（�?BspUart_Task），只清标志、不打断接收�?
+       坏字节最多毁掉当帧，解析器靠 0xAA 0xAA 0xAA 0xAA 自己重同�?*/
     __HAL_UART_DISABLE_IT(uart->handle, UART_IT_ERR);
     if (status == HAL_OK) __HAL_DMA_DISABLE_IT(uart->handle->hdmarx, DMA_IT_HT);                                                                                                    
     return status;                                                                                                  
@@ -118,7 +121,7 @@ void BspUart_Task(void *argument)
                 continue;                                                                                                   
             }                                                                                                   
                                                                                                             
-            /* 轮询并清除噪�?帧错�?溢出标志：只统计，不重启接收（错误中断已关，�?BspUart_StartReceive�?*/
+            /* 轮询并清除噪�?帧错�?溢出标志：只统计，不重启接收（错误中断已关，�?BspUart_StartReceive�?*/
             {
                 uint32_t isr = uart->handle->Instance->ISR;
                 uint32_t err = 0U;

@@ -5,6 +5,7 @@
 #include "cmsis_os2.h"
 #include "dt35.h"
 #include "chassis.h"
+#include "chassis_task.h"
 #include <stdint.h>
 
 #define GPIO_INPUT_COUNT 5
@@ -17,6 +18,8 @@ typedef struct
     chassis_speed_t target_speed;
     chassis_speed_t current_speed;
     chassis_walk_t chassis_walk;
+    chassis_walk_t leida;
+    chassis_to_status_t chassis_status;
     float target_yaw;
     float current_yaw;
     float stp23l_up_distance_cm;
@@ -31,6 +34,7 @@ struct send_to_chassis_t
     remote_t remote;
     chassis_speed_t target_speed;
     chassis_walk_t chassis_walk;
+    chassis_walk_t leida;
     chassis_speed_t current_speed;
     float leg_wheel_speed;
     float target_yaw;
@@ -39,7 +43,6 @@ struct send_to_chassis_t
     uint8_t leg_back_flag;
     uint8_t chassis_emmergency_stop;
 };
-
 
 typedef struct
 {

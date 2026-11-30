@@ -8,7 +8,7 @@
 #define UART_TX_MAX_SIZE 160U
 #define UART_RESTART_FLAG(index) (1UL << (index))
 #define UART_RESTART_ALL_FLAGS ((1UL << BSP_UART_COUNT) - 1UL)
-#define UART_RX_BUFFER_SIZE 256U
+#define UART_RX_BUFFER_SIZE 128U
 #define CACHE_LINE_SIZE 32U
 typedef void (*bsp_uart_rx_callback_t)(const uint8_t *data, uint16_t size);
 typedef struct
@@ -40,6 +40,7 @@ typedef enum
     BSP_UART_UP_STP23L,
     BSP_UART_DOWN_STP23L,
     BSP_UART_REMOTE,
+    BSP_UART_GUANGDIAN,
     BSP_UART_COUNT
 } bsp_uart_channel_t;
 

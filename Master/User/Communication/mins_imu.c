@@ -15,6 +15,8 @@
 #define MINS_IMU_COMMAND_OUTPUT_TYPE    0x56U   //设置自动输出数据模式 发送/接收
 #define MINS_IMU_COMMAND_OUTPUT_RATE    0x0CU   //设置自动输出频率 发送
 
+
+#define YAW_BIAS 180.0f
 mins_imu_t g_imu;
 
 static uint8_t Mins_Imu_RxFrame[MINS_IMU_FRAME_EULER_SIZE];
@@ -85,7 +87,7 @@ static float Mins_Imu_WrapYawDelta(float yaw_delta)
 
 float Mins_Imu_GetContinuousYaw(void)
 {
-    return g_imu.yaw_total * ERROR_K;
+    return g_imu.yaw_total * ERROR_K - YAW_BIAS;
 }
 
 static void Mins_Imu_ProcessEulerFrame(const uint8_t *frame)
