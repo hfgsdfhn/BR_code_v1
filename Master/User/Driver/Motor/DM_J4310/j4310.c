@@ -620,7 +620,18 @@ bool J4310_BuildControlFrame(j4310_t *motor,
 
     if (motor->set_zero_position_request != 0U)
     {
-        J4310_BuildSpecial(motor, J4310_SET_ZERO, frame);
+        if (!motor->zero_disable_sent)
+        {
+            J4310_BuildDisable(motor, frame);
+            motor->zero_disable_sent = true;
+            return true;
+        }
+        if (!motor->zero_command_sent)
+        {
+            J4310_BuildSpecial(motor, J4310_SET_ZERO, frame);
+            motor->zero_command_sent = true;
+            return true;
+        }
         if (motor->feedback.received &&
             fabsf(motor->last_raw_position_rad) <= J4310_ZERO_POSITION_TOLERANCE_RAD)
         {
@@ -633,6 +644,8 @@ bool J4310_BuildControlFrame(j4310_t *motor,
             motor->trajectory_pending = false;
             motor->trajectory_active = false;
             motor->set_zero_position_request = 0U;
+            motor->zero_disable_sent = false;
+            motor->zero_command_sent = false;
         }
         return true;
     }
@@ -778,7 +791,8 @@ void J4310_SetTargetMIT(j4310_t *motor, j4310_mode_t mode, float tau_nm, float o
     if (fabsf(output_degrees * J4310_DEG_TO_RAD) > J4310_POSITION_MAX)
         return;
     float position_target = output_degrees * J4310_DEG_TO_RAD;
-    if (motor->mode != J4310_MODE_MIT || motor->recovery_trajectory ||
+    bool mode_changed = motor->mode != J4310_MODE_MIT;
+    if (mode_changed || motor->recovery_trajectory ||
         fabsf(position_target - motor->target_position_rad) > J4310_TRAJECTORY_EPSILON_RAD)
     {
         motor->target_position_rad = position_target;
@@ -787,9 +801,12 @@ void J4310_SetTargetMIT(j4310_t *motor, j4310_mode_t mode, float tau_nm, float o
     }
     motor->target_torque_nm = tau_nm;
     motor->mode = J4310_MODE_MIT;
-    motor->startup_hold_active = true;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
+    if (mode_changed)
+    {
+        motor->startup_hold_active = true;
+        PID_Reset(&motor->cascade_position_pid);
+        PID_Reset(&motor->cascade_speed_pid);
+    }
 }
 
 void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now)
@@ -809,4 +826,5 @@ void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now)
         motor->startup_enable_countdown = enable_countdown;
     }
 }
+
 

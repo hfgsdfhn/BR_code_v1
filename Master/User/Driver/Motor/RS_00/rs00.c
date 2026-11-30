@@ -531,25 +531,37 @@ void RS00_Service(rs00_t *m)
 
     if ((uint32_t)(now - m->last_feedback_tick) > 50U)
     {
+        bool feedback_lost = m->feedback_valid;
         m->feedback_valid = false;
         m->offline_latched = true;
         m->feedback_recovery_pending = true;
+        m->enabled = false;
+        if (feedback_lost)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS00_BuildSpecial(m, RS00_ENABLE);
+        }
         m->fault = 0U;
         m->feedback_state = 0U;
     }
 
-    if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
-    {
-        m->reconnect_retry_tick = now;
-        (void)RS00_BuildSpecial(m, RS00_ENABLE);
-    }
     if (m->set_zero_position_request != 0U)
     {
         if ((uint32_t)(now - m->last_control_tick) >= 5U)
         {
             m->last_control_tick = now;
-            (void)RS00_SendSetZero(m);
-            (void)RS00_PollFeedback(m);
+            if (!m->zero_disable_sent)
+            {
+                (void)RS00_BuildSpecial(m, RS00_FALSE);
+                m->zero_disable_sent = true;
+            }
+            else if (!m->zero_command_sent)
+            {
+                (void)RS00_SendSetZero(m);
+                m->zero_command_sent = true;
+            }
+            else
+                (void)RS00_PollFeedback(m);
         }
         if (m->feedback_valid && fabsf(m->single_position) <= RS00_ZERO_POSITION_TOLERANCE_RAD)
         {
@@ -562,10 +574,17 @@ void RS00_Service(rs00_t *m)
             m->trajectory_pending = false;
             m->trajectory_active = false;
             m->set_zero_position_request = 0U;
+            m->zero_disable_sent = false;
+            m->zero_command_sent = false;
         }
         return;
     }
 
+    if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+    {
+        m->reconnect_retry_tick = now;
+        (void)RS00_BuildSpecial(m, RS00_ENABLE);
+    }
     if (m->mode == RS_MODE_STOP || !m->enabled)
     {
         if ((uint32_t)(now - m->last_control_tick) >= 2U)
@@ -602,7 +621,8 @@ void RS00_SetTargetMIT(rs00_t *motor, rs_mode_t mode, float tau_nm, float output
     if (fabsf(output_degrees * RS00_DEG_TO_RAD) > RS00_POSITION_MAX)
         return;
     float position_target = output_degrees * RS00_DEG_TO_RAD;
-    if (motor->mode != RS_MODE_MIT || motor->recovery_trajectory ||
+    bool mode_changed = motor->mode != RS_MODE_MIT;
+    if (mode_changed || motor->recovery_trajectory ||
         fabsf(position_target - motor->target) > RS00_TRAJECTORY_EPSILON_RAD)
     {
         motor->target = position_target;
@@ -611,9 +631,13 @@ void RS00_SetTargetMIT(rs00_t *motor, rs_mode_t mode, float tau_nm, float output
     }
     motor->mode = RS_MODE_MIT;
     motor->tau_ff_nm = tau_nm;
-    motor->startup_hold_active = true;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
+    if (mode_changed)
+    {
+        motor->startup_hold_active = true;
+        PID_Reset(&motor->cascade_position_pid);
+        PID_Reset(&motor->cascade_speed_pid);
+    }
 }
+
 
 

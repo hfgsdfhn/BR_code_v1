@@ -1,4 +1,6 @@
-﻿{
+{
     "C_Cpp.errorSquiggles":  "disabled",
-    "files.autoSave":  "afterDelay"
+    "files.autoSave":  "afterDelay",
+    "files.encoding":  "utf8",
+    "files.autoGuessEncoding":  false
 }

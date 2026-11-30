@@ -4,6 +4,7 @@
 #include "board_can.h"
 #include "my_main.h"
 #include "cup_task.h"
+#include "WS2812B.h"
 #include <math.h>
 #include <stdbool.h>
 #include <string.h>
@@ -57,12 +58,11 @@ void Status_ApplyGpio(void)
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_3, gpio_pd3 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_4, gpio_pd4 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_5, gpio_pd5 ? GPIO_PIN_SET : GPIO_PIN_RESET);
- 
-
-    if (HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_8) && gpio_pa8_flag < GPIO_INPUT_COUNT)gpio_pa8_flag++;
-    else if(!HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_8) && gpio_pa8_flag >0)gpio_pa8_flag--;
-    if(gpio_pa8_flag >= GPIO_INPUT_COUNT)   gpio_pa8 = 1;
-    else gpio_pa8 = 0;
+    if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_8) && gpio_pa8_flag < GPIO_INPUT_COUNT)
+        gpio_pa8_flag++;
+    else if (!HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_8) && gpio_pa8_flag > 0U)
+        gpio_pa8_flag--;
+    gpio_pa8 = (gpio_pa8_flag >= GPIO_INPUT_COUNT) ? 1U : 0U;
 
     if (HAL_GPIO_ReadPin(GPIOC,GPIO_PIN_8) && gpio_pc8_flag < GPIO_INPUT_COUNT)gpio_pc8_flag++;
     else if(!HAL_GPIO_ReadPin(GPIOC,GPIO_PIN_8) && gpio_pc8_flag >0)gpio_pc8_flag--;
@@ -94,7 +94,6 @@ void motor_to_world_speed(DJI_Board *real, status_common_t * common)
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vw = (w0 + w1 - w2 - w3) / (4.0f * 0.28853451f);
 
-    /* 使用发送速度旋转的逆变换，将车体速度转换到路径坐标系 */
     float sin_yaw = sinf(common->current_yaw);
     float cos_yaw = cosf(common->current_yaw);
     float world_vx = common->current_speed.vx * cos_yaw - common->current_speed.vy * sin_yaw;
@@ -132,7 +131,7 @@ static void Status_ReadAll(void)
 
 static void Queue_PublishLatest(osMessageQueueId_t queue, const void *message)
 {
-    uint8_t discarded[sizeof(send_to_chassis_t)];
+    uint8_t discarded[sizeof(send_to_chassis_t) > sizeof(send_to_arm_t) ? sizeof(send_to_chassis_t) : sizeof(send_to_arm_t)];
     if (queue == NULL || message == NULL)
         return;
     if (osMessageQueuePut(queue, message, 0U, 0U) != osOK &&
@@ -196,6 +195,8 @@ void Status_Task(void *argument)
     static bool can3_bus_off_prev;
 
     Status_InitGpio();
+    WS2812B_Init(&LEDStrip, &htim1, TIM_CHANNEL_2, 20U);
+    LEDStrip_setcolor(&LEDStrip, 1U, 20U, 255U, 255U, 255U);
     tick = osKernelGetTickCount();
 
     for (;;)
@@ -222,3 +223,8 @@ void Status_Task(void *argument)
         osDelayUntil(tick);
     }
 }
+
+
+
+
+

@@ -41,7 +41,7 @@ extern volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT];
 typedef struct { float RS05, J4310, RS00_2, RS00_1, Root; } Arm_Pos;
 typedef struct { rs05_t *rotation; j4310_t *wrist; rs00_t *elbow; rs00_t *shoulder; m2006_t *left_root; rs01_t *right_root; } arm_group_t;
 typedef struct { volatile uint8_t online; volatile uint32_t last_tick; volatile int16_t joint_mrad[ARM_JOINT_COUNT], speed_centi_rad_s[ARM_JOINT_COUNT], torque_centi_nm[ARM_JOINT_COUNT], temperature_c[ARM_JOINT_COUNT]; volatile uint16_t fault[ARM_JOINT_COUNT], frame_count; volatile bool gravity_ready; volatile float gravity_tau_nm[ARM_JOINT_COUNT]; } upper_board_t;
-typedef struct { arm_group_t arm[2]; upper_board_t board[2]; volatile uint8_t enable; } upper_t;
+typedef struct { arm_group_t arm[2]; upper_board_t board[2]; } upper_t;
 
 extern volatile float arm_feedback_angle[2][ARM_JOINT_COUNT];
 extern volatile float arm_end_position_world[2][3];

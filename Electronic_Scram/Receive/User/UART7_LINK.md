@@ -1,4 +1,4 @@
-﻿# Receive 与 Send 的通信
+# Receive 与 Send 的通信
 
 Receive 只通过 USART3（PB10/PB11）连接 LoRa 模块，并接收 Send 发出的状态帧。
 

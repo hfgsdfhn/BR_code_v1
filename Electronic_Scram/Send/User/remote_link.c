@@ -1,4 +1,4 @@
-﻿#include "remote_link.h"
+#include "remote_link.h"
 #include "usart.h"
 
 static uint8_t sw_bits;

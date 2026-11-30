@@ -1,4 +1,4 @@
-#include "arm_task.h"
+﻿#include "arm_task.h"
 #include "../Peripheral/CAN/bsp_can.h"
 #include "cmsis_os2.h"
 #include "cup_task.h"
@@ -14,6 +14,7 @@ volatile float br_mit_tau[2][ARM_JOINT_COUNT];
 volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT];
 volatile uint8_t arm_remote_select;
 volatile uint8_t arm_low_low_mode_enable;
+volatile uint8_t arm_enable = 1U;
 volatile uint8_t arm_debug_ik_success[2];
 volatile uint8_t arm_debug_target_source[2];
 volatile uint8_t arm_debug_online[2];
@@ -25,12 +26,15 @@ volatile bool startup_hold_latched[2][ARM_JOINT_COUNT];
 #define ARM_IK_Y_MAX_CM (100.0f)
 #define ARM_IK_Z_MIN_CM (-100.0f)
 #define ARM_IK_Z_MAX_CM (100.0f)
-#define ARM_IK_TARGET_STEP_PER_MS (1.0f / 2000.0f)
+#define ARM_IK_TARGET_STEP_PER_MS (2.0f / 1000.0f)
 
 static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
 static uint8_t dual_pose_sequence;
 static uint8_t dual_pose_sequence_stage;
 static bool pd13_pd5_high_seen;
+
+static void Arm_ResetSoftwareZeros(void);
+static void Arm_RequestAllJointMechanicalZeros(void);
 
 static uint8_t Arm_SelectedRemoteArm(void)
 {
@@ -58,17 +62,17 @@ static void Arm_AdjustIKTarget(uint8_t arm, uint8_t axis, float delta_ms)
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, -1.43f, 24.09f, 0.0f}, 
                                                     {0.0f, 0.0f, -1.28f, 25.1f, 0.0f}};
-volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 80.0f, 78.57f, 24.09f, 0.0f}, 
-                                                    {0.0f, 80.0f, 78.72f, 25.1f, 0.0f}};
-volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 130.0f, 98.57f, 9.09f, 0.0f},
+volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 130.0f, 98.57f, 9.09f, 0.0f},
                                                       {0.0f, 130.0f, 98.72f, 10.1f, 0.0f}};
-volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 155.0f, 110.57f, 14.09f, 0.0f},
+volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 155.0f, 110.57f, 14.09f, 0.0f},
                                                       {0.0f, 155.0f, 110.72f, 15.1f, 0.0f}};
+volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.09f, 0.0f},
+                                                    {0.0f, 10.0f, 28.72f, 55.1f, 0.0f}};
 volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.09f, 0.0f},
                                                     {0.0f, 10.0f, 28.72f, 55.1f, 0.0f}};
 volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 61.57f, 82.09f, 0.0f},
                                                     {0.0f, 70.0f, 61.72f, 83.1f, 0.0f}};
-volatile float arm_pose_pd15_2[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 88.57f, 94.09f, 0.0f},
+volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 88.57f, 94.09f, 0.0f},
                                                       {0.0f, 70.0f, 88.72f, 95.1f, 0.0f}};
 volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{-85.0f, 30.0f, 38.57f, 19.09f, 0.0f},
                                                      {0.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
@@ -82,8 +86,8 @@ volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 98.57f, 34.
                                                        {0.0f, 0.0f, -1.28f, 25.1f, 0.0f}};
 volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT] = {{20.0f, 0.0f, 28.57f, 74.09f, 90.0f},
                                                      {20.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
-volatile float xarm_pose_pd15_2[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 28.57f, 74.09f, 90.0f},
-                                                       {0.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
+volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, -1.43f, 24.09f, 0.0f}, 
+                                                        {0.0f, 0.0f, -1.28f, 25.1f, 0.0f}};
 float br_joint_velocity[2][ARM_JOINT_COUNT];
 bool br_grip[2];
 volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT];
@@ -99,7 +103,6 @@ void Arm_OnFrame(const can_frame_t *frame)
 void Arm_TaskInit(void)
 {
     memset(&upper_state, 0, sizeof(upper_state));
-    upper_state.enable = 1U;
     memset((void *)arm_target, 0, sizeof(arm_target));
     memset((void *)br_mit_tau, 0, sizeof(br_mit_tau));
     memset(br_joint_velocity, 0, sizeof(br_joint_velocity));
@@ -107,6 +110,7 @@ void Arm_TaskInit(void)
     arm_remote_select = 0U;
     arm_low_low_mode_enable = 0U;
     memset((void *)arm_joint_zero_calibration, 0, sizeof(arm_joint_zero_calibration));
+    memset((void *)arm_zero_calibration_started, 0, sizeof(arm_zero_calibration_started));
     memset((void *)startup_hold_latched, 0, sizeof(startup_hold_latched));
     memset((void *)arm_end_target_world, 0, sizeof(arm_end_target_world));
     memset((void *)arm_ik_enable, 0, sizeof(arm_ik_enable));
@@ -120,11 +124,14 @@ void Arm_TaskInit(void)
         for (unsigned joint = 0; joint < ARM_JOINT_COUNT; joint++)
             arm_mode[arm][joint] =
                 (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT) ? ARM_MODE_POSITION : ARM_MODE_MIT;
+
+    Arm_ResetSoftwareZeros();
+    Arm_RequestAllJointMechanicalZeros();
 }
 
 void Arm_TaskStop(void)
 {
-    upper_state.enable = 0U;
+    arm_enable = 0U;
 }
 
 bool Arm_TxQueueInit(void)
@@ -176,7 +183,7 @@ bool Upper_SetJointDegrees(uint8_t arm, arm_joint_t joint, float degrees)
 
 void Upper_QueueArmPositions(bool enable)
 {
-    upper_state.enable = enable ? 1U : 0U;
+    arm_enable = enable ? 1U : 0U;
     suction_enable = enable ? 1U : 0U;
     if (!enable)
         Arm_TaskStop();
@@ -211,13 +218,36 @@ static void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
     }
     osMutexRelease(br_mutex);
 }
+static void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
+                                               const volatile float right_pose[ARM_JOINT_COUNT])
+{
+    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+    {
+        if (joint == ARM_JOINT_ROTATION)
+            continue;
+        arm_target[ARM_LARM_INDEX][joint] = left_pose[joint];
+        arm_target[ARM_RARM_INDEX][joint] = right_pose[joint];
+    }
+    osMutexRelease(br_mutex);
+}
+
+static void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation)
+{
+    if (br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    arm_target[ARM_LARM_INDEX][ARM_JOINT_ROTATION] = left_rotation;
+    arm_target[ARM_RARM_INDEX][ARM_JOINT_ROTATION] = right_rotation;
+    osMutexRelease(br_mutex);
+}
+
 static void Arm_ResetSoftwareZeros(void)
 {
     M2006_ResetSoftwareZero(&m2006_larm);
-    RS01_ResetSoftwareZero(&rs01_rarm);
-    RS05_ResetSoftwareZero(&rs05_larm);
-    RS05_ResetSoftwareZero(&rs05_rarm);
-    /* The cup M2006 travel limits stay relative to the power-on calibration. */
+
     M3508_ResetSoftwareZero(&m3508_dcup[0]);
 }
 
@@ -228,7 +258,9 @@ static void Arm_RequestAllJointMechanicalZeros(void)
     for (arm = 0U; arm < 2U; ++arm)
     {
         arm_zero_calibration_started[arm] = true;
-        for (joint = ARM_JOINT_SHOULDER; joint < ARM_JOINT_ROTATION; ++joint)
+        if (arm == ARM_RARM_INDEX)
+            arm_joint_zero_calibration[arm][ARM_JOINT_ROOT] = 1U;
+        for (joint = ARM_JOINT_SHOULDER; joint <= ARM_JOINT_ROTATION; ++joint)
             arm_joint_zero_calibration[arm][joint] = 1U;
     }
 }
@@ -258,8 +290,8 @@ static void Arm_DisableRemoteIK(void)
 }
 static void Arm_EnableRemoteIK(void)
 {
-    Upper_SetArmIKEnabled(0U, upper_state.enable != 0U);
-    Upper_SetArmIKEnabled(1U, upper_state.enable != 0U);
+    Upper_SetArmIKEnabled(0U, arm_enable != 0U);
+    Upper_SetArmIKEnabled(1U, arm_enable != 0U);
 }
 
 static bool Arm_DualPoseReached(const volatile float pose[2][ARM_JOINT_COUNT])
@@ -314,6 +346,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     static uint8_t pd14_10_index;
     static uint8_t pd15_11_index;
     static uint8_t pd13_11_by_arm[2];
+    static uint8_t pd13_wait_gpio_low[2];
     static uint8_t pd14_11_by_arm[2] = {1U, 1U};
     static uint8_t pd15_11_by_arm[2];
     static uint8_t pd15_10_index;
@@ -327,6 +360,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     static bool previous_mode_valid;
     static uint32_t previous_ik_tick;
     static bool previous_ik_tick_valid;
+    static bool xarm_pd15_rotation_pending;
+    static uint32_t xarm_pd15_rotation_deadline;
     uint16_t current_keys, pressed_keys;
     uint8_t current_pa4;
     bool pa5_low_mode;
@@ -341,6 +376,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         previous_mode_valid = false;
         previous_pose_mode_valid = false;
         memset(pd13_11_by_arm, 0, sizeof(pd13_11_by_arm));
+        memset(pd13_wait_gpio_low, 0, sizeof(pd13_wait_gpio_low));
         dual_pose_sequence = 0U;
         dual_pose_sequence_stage = 0U;
         previous_ik_tick_valid = false;
@@ -377,26 +413,34 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         pd14_10_index = 0U;
         pd15_10_index = 0U;
         pa11_rotation_index = 0U;
+        xarm_pd15_rotation_pending = false;
         dual_pose_sequence = 0U;
         dual_pose_sequence_stage = 0U;
     }
-    /* IK is available only while both PA6 and PA5 are low. */
+
     if (previous_mode_valid && previous_pa6_low_mode && previous_pa5_low_mode && !(pa6_low_mode && pa5_low_mode))
         Arm_DisableRemoteIK();
     if (pa6_low_mode && pa5_low_mode &&
         (!previous_mode_valid || !previous_pa6_low_mode || !previous_pa5_low_mode))
     {
-        arm_low_low_mode_enable = 1U;
+        arm_low_low_mode_enable = 0U;
         Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
         Arm_EnableRemoteIK();
         previous_ik_tick_valid = false;
     }
     previous_mode_valid = true;
 
+    if (xarm_pd15_rotation_pending && (int32_t)(HAL_GetTick() - xarm_pd15_rotation_deadline) >= 0)
+    {
+        Arm_ApplyDualPoseRotation(90.0f, 90.0f);
+        xarm_pd15_rotation_pending = false;
+    }
+
     if (!pa6_low_mode && !pa5_low_mode &&
         (!previous_pose_mode_valid || previous_pa6_low_mode != pa6_low_mode || previous_pa5_low_mode != pa5_low_mode))
     {
         memset(pd13_11_by_arm, 0, sizeof(pd13_11_by_arm));
+        memset(pd13_wait_gpio_low, 0, sizeof(pd13_wait_gpio_low));
         pd14_11_index = 0U;
         pd15_11_index = 0U;
     }
@@ -422,7 +466,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
          */
         if (pressed_keys & (1U << 2))
         {
-            upper_state.enable ^= 1U;
+            arm_enable ^= 1U;
             Arm_EnableRemoteIK();
         }
         uint32_t now_ik_tick = HAL_GetTick();
@@ -480,27 +524,52 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         arm_remote_select ^= 1U;
         pd14_11_index = 0U;
         pd15_11_index = 0U;
+        if (!pa5_low_mode)
+            pa11_rotation_index = 0U;
     }
     if (!pa6_low_mode && (pressed_keys & (1U << 2)) != 0U)
-        upper_state.enable ^= 1U;
+    {
+        arm_enable ^= 1U;
+    }
     if (!pa6_low_mode && !pa5_low_mode)
     {
         uint8_t arm = Arm_SelectedRemoteArm();
-        if ((pressed_keys & (1U << 3)) != 0U)
+        if ((pressed_keys & (1U << 3)) != 0U && pd13_wait_gpio_low[arm] == 0U)
         {
-            const volatile float (*pose)[ARM_JOINT_COUNT] =
-                pd13_11_by_arm[arm] == 0U ? arm_pose_pd13_1 : arm_pose_pd13_2;
-            Arm_ApplyRemotePose(pose, true);
-            pd13_11_by_arm[arm] ^= 1U;
-            pd14_11_by_arm[arm] = 0U;
+            if (pd13_11_by_arm[arm] == 0U)
+            {
+                if (arm == ARM_LARM_INDEX)
+                    gpio_pd5 = 1U;
+                else
+                    gpio_pd6 = 1U;
+                Arm_ApplyRemotePose(arm_pose_pd13, false);
+            }
+            else if (pd13_11_by_arm[arm] == 1U)
+            {
+                Arm_ApplyRemotePose(arm_pose_pd13_1, false);
+                pd13_wait_gpio_low[arm] = 1U;
+            }
+            else
+            {
+                Arm_ApplyRemotePose(arm_pose_pd13_2, false);
+            }
+            pd13_11_by_arm[arm] = (uint8_t)((pd13_11_by_arm[arm] + 1U) % 3U);
             pd15_11_by_arm[arm] = 0U;
         }
         if ((pressed_keys & (1U << 4)) != 0U)
         {
-            Arm_ApplyRemotePose(arm_pose_pd14, true);
-            pd14_11_by_arm[arm] = (uint8_t)((pd14_11_by_arm[arm] + 1U) % 2U);
+            Arm_ApplyRemotePose(arm_pose_pd14, false);
             pd13_11_by_arm[arm] = 0U;
             pd15_11_by_arm[arm] = 0U;
+        }
+        if (pd13_wait_gpio_low[arm] != 0U)
+        {
+            bool gpio_low = (arm == ARM_LARM_INDEX) ? (gpio_pd5 == 0U) : (gpio_pd6 == 0U);
+            if (gpio_low)
+            {
+                Arm_ApplyRemotePose(arm_pose_pd14, false);
+                pd13_wait_gpio_low[arm] = 0U;
+            }
         }
         if ((pressed_keys & (1U << 5)) != 0U)
         {
@@ -510,7 +579,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             }
             else
             {
-                Arm_ApplyRemotePose(arm_pose_pd15_2, true);
+                Arm_ApplyRemotePose(arm_pose_pd15_1, true);
             }
             pd15_11_by_arm[arm] = (uint8_t)((pd15_11_by_arm[arm] + 1U) % 2U);
             pd13_11_by_arm[arm] = 0U;
@@ -542,8 +611,17 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         if ((pressed_keys & (1U << 5)) != 0U)
         {
-            const volatile float (*pose)[ARM_JOINT_COUNT] = pd15_10_index == 0U ? xarm_pose_pd15 : xarm_pose_pd15_2;
-            Arm_ApplyDualPose(pose[ARM_LARM_INDEX], pose[ARM_RARM_INDEX]);
+            if (pd15_10_index == 0U)
+            {
+                Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
+                xarm_pd15_rotation_deadline = HAL_GetTick() + 500U;
+                xarm_pd15_rotation_pending = true;
+            }
+            else
+            {
+                Arm_ApplyDualPose(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]);
+                xarm_pd15_rotation_pending = false;
+            }
             pd15_10_index = (uint8_t)((pd15_10_index + 1U) % 2U);
             pd13_10_index = 0U;
             pd14_10_index = 0U;
@@ -598,3 +676,5 @@ void Arm_Task(void *argument)
             next = osKernelGetTickCount();
     }
 }
+
+

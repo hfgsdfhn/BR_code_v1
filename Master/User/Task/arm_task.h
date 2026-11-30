@@ -1,4 +1,4 @@
-
+﻿
 #ifndef ARM_TASK_H
 #define ARM_TASK_H
 #include "../Mechanism/Upper/upper.h"
@@ -15,6 +15,7 @@ extern volatile uint8_t gpio_pd3;
 extern volatile uint8_t gpio_pd4;
 extern volatile uint8_t gpio_pd5;
 extern volatile uint8_t arm_low_low_mode_enable;
+extern volatile uint8_t arm_enable;
 extern volatile uint8_t arm_debug_ik_success[2];
 extern volatile uint8_t arm_debug_target_source[2];
 extern volatile uint8_t arm_debug_online[2];
@@ -26,27 +27,15 @@ extern volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT];
 extern volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT];
 extern volatile float arm_pose_pd14[2][ARM_JOINT_COUNT];
 extern volatile float arm_pose_pd15[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd15_2[2][ARM_JOINT_COUNT];
+extern volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd11[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd13[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd14[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd15[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd15_2[2][ARM_JOINT_COUNT];
+extern volatile float xarm_pose_pd13_1[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd13_2[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd11[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd13[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd14[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd15[2][ARM_JOINT_COUNT];
-extern volatile float arm_pose_pd15_2[2][ARM_JOINT_COUNT];
-extern volatile float xarm_pose_pd14[2][ARM_JOINT_COUNT];
-extern volatile float xarm_pose_pd14_1[2][ARM_JOINT_COUNT];
-extern volatile float xarm_pose_pd14_2[2][ARM_JOINT_COUNT];
+extern volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT];
+extern volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT];
+extern volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT];
+
 
 extern volatile uint8_t arm_joint_zero_calibration[2][5];
 

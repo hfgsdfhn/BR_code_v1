@@ -17,6 +17,7 @@ extern bool br_grip[2];
 extern volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT];
 extern volatile bool arm_zero_calibration_started[2];
 extern volatile bool startup_hold_latched[2][ARM_JOINT_COUNT];
+extern volatile uint8_t arm_enable;
 static uint8_t zero_calibration_previous[2][ARM_JOINT_COUNT];
 __ALIGNED(32) volatile float arm_feedback_angle[2][ARM_JOINT_COUNT];
 volatile float arm_end_position_world[2][3];
@@ -32,6 +33,12 @@ volatile float br_big_arm_rs00_trajectory_time_s = 1.4f;
 volatile float br_small_arm_rs00_trajectory_time_s = 1.0f;
 volatile float br_j4310_trajectory_time_s = 0.5f;
 volatile float br_rs05_trajectory_time_s = 0.0f;
+volatile float br_ik_root_m2006_trajectory_time_s = 0.20f;
+volatile float br_ik_root_rs01_trajectory_time_s = 0.20f;
+volatile float br_ik_big_arm_rs00_trajectory_time_s = 0.18f;
+volatile float br_ik_small_arm_rs00_trajectory_time_s = 0.16f;
+volatile float br_ik_j4310_trajectory_time_s = 0.12f;
+volatile float br_ik_rs05_trajectory_time_s = 0.0f;
 
 volatile float br_root_rs01_kp = 500.0f;
 volatile float br_root_rs01_kd = 200.0f;
@@ -87,16 +94,17 @@ volatile float rarm_mass_006_kg = 1.2f;
 
 static void Upper_ApplyTrajectoryTimes(void)
 {
-    m2006_larm.trajectory_time_s = br_root_m2006_trajectory_time_s;
-    rs01_rarm.trajectory_time_s = br_root_rs01_trajectory_time_s;
-    rs00_larm[0].trajectory_time_s = br_big_arm_rs00_trajectory_time_s;
-    rs00_rarm[0].trajectory_time_s = br_big_arm_rs00_trajectory_time_s;
-    rs00_larm[1].trajectory_time_s = br_small_arm_rs00_trajectory_time_s;
-    rs00_rarm[1].trajectory_time_s = br_small_arm_rs00_trajectory_time_s;
-    j4310_larm.trajectory_time_s = br_j4310_trajectory_time_s;
-    j4310_rarm.trajectory_time_s = br_j4310_trajectory_time_s;
-    rs05_larm.trajectory_time_s = br_rs05_trajectory_time_s;
-    rs05_rarm.trajectory_time_s = br_rs05_trajectory_time_s;
+    bool ik_active = arm_ik_enable[ARM_LARM_INDEX] != 0U || arm_ik_enable[ARM_RARM_INDEX] != 0U;
+    m2006_larm.trajectory_time_s = ik_active ? br_ik_root_m2006_trajectory_time_s : br_root_m2006_trajectory_time_s;
+    rs01_rarm.trajectory_time_s = ik_active ? br_ik_root_rs01_trajectory_time_s : br_root_rs01_trajectory_time_s;
+    rs00_larm[0].trajectory_time_s = ik_active ? br_ik_big_arm_rs00_trajectory_time_s : br_big_arm_rs00_trajectory_time_s;
+    rs00_rarm[0].trajectory_time_s = ik_active ? br_ik_big_arm_rs00_trajectory_time_s : br_big_arm_rs00_trajectory_time_s;
+    rs00_larm[1].trajectory_time_s = ik_active ? br_ik_small_arm_rs00_trajectory_time_s : br_small_arm_rs00_trajectory_time_s;
+    rs00_rarm[1].trajectory_time_s = ik_active ? br_ik_small_arm_rs00_trajectory_time_s : br_small_arm_rs00_trajectory_time_s;
+    j4310_larm.trajectory_time_s = ik_active ? br_ik_j4310_trajectory_time_s : br_j4310_trajectory_time_s;
+    j4310_rarm.trajectory_time_s = ik_active ? br_ik_j4310_trajectory_time_s : br_j4310_trajectory_time_s;
+    rs05_larm.trajectory_time_s = ik_active ? br_ik_rs05_trajectory_time_s : br_rs05_trajectory_time_s;
+    rs05_rarm.trajectory_time_s = ik_active ? br_ik_rs05_trajectory_time_s : br_rs05_trajectory_time_s;
 }
 
 
@@ -187,7 +195,7 @@ static void Upper_ZeroCalibrationRequest(unsigned arm, unsigned joint)
         if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
         {
             if (!zero_calibration_previous[arm][joint])
-                RS01_ResetSoftwareZero(&rs01_rarm);
+                RS01_StartMechanicalZeroCalibration(&rs01_rarm);
         }
         else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
             (arm == ARM_LARM_INDEX ? rs00_larm : rs00_rarm)[joint == ARM_JOINT_SHOULDER ? 0 : 1].set_zero_position_request = 1U;
@@ -197,7 +205,7 @@ static void Upper_ZeroCalibrationRequest(unsigned arm, unsigned joint)
         {
             rs05_t *m = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
             if (!zero_calibration_previous[arm][joint])
-                RS05_ResetSoftwareZero(m);
+                RS05_StartMechanicalZeroCalibration(m);
         }
     }
     zero_calibration_previous[arm][joint] = active;
@@ -209,7 +217,7 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
     bool pending = false;
     if (joint == ARM_JOINT_ROOT)
     {
-        if (arm == ARM_RARM_INDEX){pending = false; at_zero = rs01_rarm.feedback_valid && fabsf(rs01_rarm.position) <= RS01_ZERO_POSITION_TOLERANCE_RAD;}
+        if (arm == ARM_RARM_INDEX){pending = RS01_IsMechanicalZeroCalibrationPending(&rs01_rarm); at_zero = rs01_rarm.feedback_valid && fabsf(rs01_rarm.single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD;}
     }
     else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
     {
@@ -224,16 +232,21 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
     else if (joint == ARM_JOINT_ROTATION)
     {
         rs05_t *m = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
-        pending = false; at_zero = m->feedback_valid && fabsf(m->position) <= RS05_ZERO_POSITION_TOLERANCE_RAD;
+        pending = RS05_IsMechanicalZeroCalibrationPending(m); at_zero = m->feedback_valid && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD;
     }
     if (arm_joint_zero_calibration[arm][joint] != 0U && !pending && at_zero)
     {
+        if (joint == ARM_JOINT_ROTATION)
+            RS05_CompleteMechanicalZeroCalibration(arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm);
+        else if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
+            RS01_CompleteMechanicalZeroCalibration(&rs01_rarm);
         arm_feedback_angle[arm][joint] = 0.0f;
-        arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, arm_pose_pd11[arm][joint]);
+        arm_target[arm][joint] = 0.0f;
         arm_joint_zero_calibration[arm][joint] = 0U;
         zero_calibration_previous[arm][joint] = 0U;
     }
 }
+
 static float clampf(float v, float lo, float hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -544,9 +557,18 @@ void Upper_Service(uint32_t now) {
     for (unsigned zero_joint = 0U; zero_joint < ARM_JOINT_COUNT; zero_joint++)
       Upper_ZeroCalibrationRequest(a, zero_joint);
   {
-    bool requested_enabled = upper_state.enable != 0U;
+    bool requested_enabled = arm_enable != 0U;
     for (a = 0U; a < 2U; a++) {
-    bool enabled = requested_enabled;
+    bool root_enabled = requested_enabled &&
+                         arm_joint_zero_calibration[a][ARM_JOINT_ROOT] == 0U;
+    bool shoulder_enabled = requested_enabled &&
+                             arm_joint_zero_calibration[a][ARM_JOINT_SHOULDER] == 0U;
+    bool elbow_enabled = requested_enabled &&
+                          arm_joint_zero_calibration[a][ARM_JOINT_ELBOW] == 0U;
+    bool wrist_enabled = requested_enabled &&
+                          arm_joint_zero_calibration[a][ARM_JOINT_WRIST] == 0U;
+    bool rotation_enabled = requested_enabled &&
+                             arm_joint_zero_calibration[a][ARM_JOINT_ROTATION] == 0U;
     float q[BR_ARM_DOF] = {0}, q_deg[BR_ARM_DOF] = {0}, tau[BR_ARM_DOF] = {0};
     rs00_t *rs00 = a == 0U ? rs00_larm : rs00_rarm;
     rs05_t *rs05 = a == 0U ? &rs05_larm : &rs05_rarm;
@@ -672,25 +694,19 @@ void Upper_Service(uint32_t now) {
         tau[ARM_JOINT_ROTATION] = rarm_rotation_tau_nm;
       }
     }
-    if (!enabled) {
-      memset(tau, 0, sizeof(tau));
-      RS00_SetTargetBasic(&rs00[0], RS_MODE_DAMPING, 0);
-      RS00_SetTargetBasic(&rs00[1], RS_MODE_DAMPING, 0);
-      RS05_SetTargetBasic(rs05, RS_MODE_DAMPING, 0);
-      J4310_SetTargetBasic(j4310, J4310_MODE_DAMPING, 0);
-      if (a == 1U)
-        RS01_SetTargetBasic(&rs01_rarm, RS_MODE_DAMPING, 0);
-      else
-        M2006_SetTargetDeferred(&m2006_larm, M2006_MODE_DAMPING, 0);
-    } else {
-      apply_arm_motor(a == ARM_LARM_INDEX ? (void *)&m2006_larm
-                                          : (void *)&rs01_rarm,
-                      a, ARM_JOINT_ROOT, 0.0f);
-      apply_arm_motor(&rs00[0], a, ARM_JOINT_SHOULDER, tau[1]);
-      apply_arm_motor(&rs00[1], a, ARM_JOINT_ELBOW, tau[2]);
-      apply_arm_motor(j4310, a, ARM_JOINT_WRIST, tau[3]);
-      apply_arm_motor(rs05, a, ARM_JOINT_ROTATION, tau[4]);
-    }
+    if (!root_enabled)
+      if (a == ARM_LARM_INDEX) M2006_SetTargetDeferred(&m2006_larm, M2006_MODE_DAMPING, 0);
+      else RS01_SetTargetBasic(&rs01_rarm, RS_MODE_DAMPING, 0);
+    else
+      apply_arm_motor(a == ARM_LARM_INDEX ? (void *)&m2006_larm : (void *)&rs01_rarm, a, ARM_JOINT_ROOT, 0.0f);
+    if (!shoulder_enabled) RS00_SetTargetBasic(&rs00[0], RS_MODE_DAMPING, 0);
+    else apply_arm_motor(&rs00[0], a, ARM_JOINT_SHOULDER, tau[1]);
+    if (!elbow_enabled) RS00_SetTargetBasic(&rs00[1], RS_MODE_DAMPING, 0);
+    else apply_arm_motor(&rs00[1], a, ARM_JOINT_ELBOW, tau[2]);
+    if (!wrist_enabled) J4310_SetTargetBasic(j4310, J4310_MODE_DAMPING, 0);
+    else apply_arm_motor(j4310, a, ARM_JOINT_WRIST, tau[3]);
+    if (!rotation_enabled) RS05_SetTargetBasic(rs05, RS_MODE_DAMPING, 0);
+    else apply_arm_motor(rs05, a, ARM_JOINT_ROTATION, tau[4]);
     RS00_Service(&rs00[0]);
     RS00_Service(&rs00[1]);
     RS05_Service(rs05);
@@ -703,5 +719,3 @@ void Upper_Service(uint32_t now) {
     }
   }
 }
-
-

@@ -1,4 +1,4 @@
-﻿
+
 #ifndef BR_CUP_CONFIG_H
 #define BR_CUP_CONFIG_H
 
