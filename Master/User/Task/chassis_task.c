@@ -7,19 +7,43 @@
 #include "mins_imu.h"
 #include "fdcan.h"
 send_to_chassis_t chassis_data_;
+chassis_to_status_t chassis_status;
 uint8_t dji_flag = 1;   //调试用
+uint8_t path_to_xiepo_flag = 0;
+
+osMessageQueueId_t ChassisToStatus_QueueHandle;
+
+osStatus_t Chassis_StatusQueueInit(void)
+{
+    if (ChassisToStatus_QueueHandle == NULL)
+    {
+        ChassisToStatus_QueueHandle = osMessageQueueNew(1,
+                                                        sizeof(chassis_to_status_t), NULL);
+    }
+    return (ChassisToStatus_QueueHandle != NULL) ? osOK : osError;
+}
+
+
 void World_Change(send_to_chassis_t *send);
 void Chassis_Task_(void *argument)
 {
     uint32_t tick = osKernelGetTickCount();
     const uint32_t period = 2U;
     (void)argument;
+    (void)Chassis_StatusQueueInit();
     for (;;)
     {
         send_to_chassis_t status;
         if (osMessageQueueGet(Chassis_QueueHandle, &status, NULL, 0U) == osOK)
         {
-            if(PC3) PathFollow_Calc(&path_to_xiepo,status.chassis_walk.x,status.chassis_walk.y,&status.target_speed);
+            if(PC3)
+            {
+                chassis_status.path_flag = PathFollow_Calc(&path_to_xiepo,status.leida.x,status.leida.y,&status.target_speed) ? 1U : 0U;
+            }
+            else
+            {
+                chassis_status.path_flag = 0U;
+            }
 
             //腿轮子任务
             leg_task(&status.target_speed, &status.leg_wheel_speed);
@@ -37,6 +61,7 @@ void Chassis_Task_(void *argument)
                 chassis_speed_t stop = { .vx = 0.0f, .vy = 0.0f, .vw = 0.0f };
                 Chassis_SendSpeed(&hfdcan1, &stop);
             }
+            osMessageQueuePut(ChassisToStatus_QueueHandle, &chassis_status, 0U, 0U);
 
             // if(dji_flag)
             // {

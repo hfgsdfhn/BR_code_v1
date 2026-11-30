@@ -235,4 +235,3 @@ bool PathFollow_Calc(path_follow_t *follow,
     return true;
 }
 
-
