@@ -1,4 +1,4 @@
-﻿#include "arm_task.h"
+#include "arm_task.h"
 #include "../Peripheral/CAN/bsp_can.h"
 #include "cmsis_os2.h"
 #include "cup_task.h"
@@ -459,8 +459,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         if (pressed_keys & (1U << 1))
         {
             arm_ik_second_rs00_prefer_small[arm] ^= 1U;
-            if (arm_ik_enable[arm] != 0U)
-                Upper_RefreshArmIK(arm);
         }
         /* PD12 controls the total arm enable and synchronizes IK in this mode only.
          */
@@ -496,7 +494,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             if (current_keys & mask)
             {
                 Arm_AdjustIKTarget(arm, axis, ik_delta_ms);
-                Upper_RefreshArmIK(arm);
             }
         }
         if (pressed_keys & (1U << 6))
@@ -676,5 +673,3 @@ void Arm_Task(void *argument)
             next = osKernelGetTickCount();
     }
 }
-
-

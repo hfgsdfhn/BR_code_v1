@@ -26,6 +26,10 @@ typedef struct
 } WS2812B_HandleTypeDef;
 
 extern WS2812B_HandleTypeDef LEDStrip;
+extern volatile uint8_t LEDStrip_R;
+extern volatile uint8_t LEDStrip_G;
+extern volatile uint8_t LEDStrip_B;
+extern volatile float LEDStrip_Brightness;
 
 void WS2812B_Init(WS2812B_HandleTypeDef *strip,
                  TIM_HandleTypeDef *timer,
@@ -37,11 +41,14 @@ void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
                   uint16_t end_led,
                   uint8_t red,
                   uint8_t green,
-                  uint8_t blue);
+                  uint8_t blue,
+                  float brightness);
 
 #ifdef __cplusplus
 }
 #endif
 
 #endif
+
+
 

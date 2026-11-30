@@ -220,6 +220,7 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->mode = RS_MODE_STOP;
     m->target = 0.0f;
     m->continuous_valid = false;
+    m->reconnect_retry_tick = HAL_GetTick() - 20U;
     (void)RS01_BuildSpecial(m, RS01_ENABLE);
     return HAL_OK;
 }
@@ -576,11 +577,12 @@ void RS01_Service(rs01_t *m)
             if (RS01_SendSetZero(m))
                 m->zero_command_sent = true;
         }
-        else if (m->feedback_valid)
+        else
             (void)RS01_PollFeedback(m);
         return;
     }
-    if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 2U)
+    if ((!m->feedback_valid || !m->enabled) &&
+        (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
     {
         m->reconnect_retry_tick = now;
         (void)RS01_BuildSpecial(m, RS01_ENABLE);

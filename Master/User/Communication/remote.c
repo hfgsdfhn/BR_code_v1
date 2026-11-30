@@ -124,7 +124,11 @@ uint8_t Remote_Receive(const uint8_t *data, uint16_t len)
     {
         uint16_t available = (uint16_t)(sizeof(rx_buffer) - rx_index);
         uint16_t copy_size = (len < available) ? len : available;
-
+        if (copy_size == 0U)
+        {
+            rx_index = 0U;
+            break;
+        }
         memcpy(&rx_buffer[rx_index], data, copy_size);
         rx_index += copy_size;
         data += copy_size;
