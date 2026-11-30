@@ -35,6 +35,9 @@ extern volatile float br_link_6_m;
 extern volatile float br_link_21_5_m;
 extern volatile float br_link_8_m;
 
+/* Baselink offset from Joint2, cm. Reserved for future coordinate transforms. */
+extern volatile float br_baselink_offset_cm[3];
+
 extern volatile float br_mass_003_kg;
 extern volatile float br_mass_004_kg;
 extern volatile float br_mass_005_kg;

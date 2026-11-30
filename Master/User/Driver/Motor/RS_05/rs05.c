@@ -414,7 +414,7 @@ bool RS05_Send(rs05_t *m)
         if (m->trajectory_pending)
             RS05_BeginPositionTrajectory(m, now);
         RS05_UpdatePositionTrajectory(m, now);
-        pos = (float)m->direction * (m->reference_position + m->software_zero_offset);
+        pos = (float)m->direction * m->reference_position;
         vel = (float)m->direction * m->reference_velocity;
         kp = m->mit_kp;
         kd = m->mit_kd;
@@ -472,13 +472,13 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     {
         m->continuous_position = m->single_position;
         m->continuous_valid = true;
-        m->software_zero_offset = m->continuous_position;
+
     }
     else if (m->continuous_valid)
     {
         m->continuous_position += remainderf(m->single_position - remainderf(m->continuous_position, RS05_ANGLE_PERIOD), RS05_ANGLE_PERIOD);
     }
-    m->position = m->continuous_position - m->software_zero_offset;
+    m->position = m->continuous_position;
     m->feedback_valid = true;
     m->feedback_recovery_pending = false;
     m->ever_feedback_received = true;
@@ -502,10 +502,44 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     return true;
 }
 
+static bool RS05_SendSetZero(rs05_t *motor)
+{
+    uint8_t data[8] = {1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+    return motor != NULL && tx(motor->hcan, RS05_SET_ZERO, RS05_HOST_ID, motor->id, data) == HAL_OK;
+}
+
+void RS05_StartMechanicalZeroCalibration(rs05_t *motor)
+{
+    if (motor != NULL)
+        motor->mechanical_zero_request = true;
+}
+
+bool RS05_IsMechanicalZeroCalibrationPending(const rs05_t *motor)
+{
+    return motor != NULL && motor->mechanical_zero_request;
+}
+
+void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
+{
+    if (motor == NULL)
+        return;
+    motor->continuous_position = 0.0f;
+    motor->software_zero_offset = 0.0f;
+    motor->position = 0.0f;
+    motor->hold_position = 0.0f;
+    motor->reference_position = 0.0f;
+    motor->target = 0.0f;
+    motor->trajectory_pending = false;
+    motor->trajectory_active = false;
+    motor->mechanical_zero_request = false;
+    PID_Reset(&motor->cascade_position_pid);
+    PID_Reset(&motor->cascade_speed_pid);
+}
 void RS05_ResetSoftwareZero(rs05_t *motor)
 {
     if (motor == NULL || !motor->continuous_valid) return;
-    motor->software_zero_offset = motor->continuous_position;
+    motor->continuous_position = 0.0f;
+    motor->software_zero_offset = 0.0f;
     motor->position = 0.0f;
     motor->hold_position = 0.0f;
     motor->reference_position = 0.0f;
@@ -537,11 +571,34 @@ void RS05_Service(rs05_t *m)
 
     if ((uint32_t)(now - m->last_feedback_tick) > 50U)
     {
+        bool feedback_lost = m->feedback_valid;
         m->feedback_valid = false;
         m->offline_latched = true;
         m->feedback_recovery_pending = true;
+        m->enabled = false;
+        if (feedback_lost)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS05_BuildSpecial(m, RS05_ENABLE);
+        }
     }
 
+    if (m->mechanical_zero_request)
+    {
+        if (!m->zero_disable_sent)
+        {
+            (void)RS05_BuildSpecial(m, RS05_FALSE);
+            m->zero_disable_sent = true;
+        }
+        else if (!m->zero_command_sent)
+        {
+            if (RS05_SendSetZero(m))
+                m->zero_command_sent = true;
+        }
+        else if (m->feedback_valid)
+            (void)RS05_PollFeedback(m);
+        return;
+    }
     if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
     {
         m->reconnect_retry_tick = now;
@@ -583,7 +640,8 @@ void RS05_SetTargetMIT(rs05_t *motor, rs_mode_t mode, float tau_nm, float output
     if (fabsf(output_degrees * RS05_DEG_TO_RAD) > RS05_POSITION_MAX)
         return;
     float position_target = output_degrees * RS05_DEG_TO_RAD;
-    if (motor->mode != RS_MODE_MIT || motor->recovery_trajectory ||
+    bool mode_changed = motor->mode != RS_MODE_MIT;
+    if (mode_changed || motor->recovery_trajectory ||
         fabsf(position_target - motor->target) > RS05_TRAJECTORY_EPSILON_RAD)
     {
         motor->target = position_target;
@@ -592,8 +650,12 @@ void RS05_SetTargetMIT(rs05_t *motor, rs_mode_t mode, float tau_nm, float output
     }
     motor->mode = RS_MODE_MIT;
     motor->tau_ff_nm = tau_nm;
-    motor->startup_hold_active = true;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
+    if (mode_changed)
+    {
+        motor->startup_hold_active = true;
+        PID_Reset(&motor->cascade_position_pid);
+        PID_Reset(&motor->cascade_speed_pid);
+    }
 }
+
 

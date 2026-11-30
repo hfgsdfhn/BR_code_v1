@@ -112,6 +112,8 @@ typedef struct
     bool startup_hold_active;
     bool recovery_trajectory;
     volatile uint8_t set_zero_position_request;
+    bool zero_disable_sent;
+    bool zero_command_sent;
 } j4310_t;
 
 extern volatile float j4310_trajectory_max_speed_rad_s;

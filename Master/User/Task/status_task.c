@@ -5,6 +5,7 @@
 #include "my_main.h"
 #include "br_protocol.h"
 #include "cup_task.h"
+#include "WS2812B.h"
 #include <math.h>
 #include <stdbool.h>
 #include <string.h>
@@ -140,7 +141,7 @@ static void Status_ReadAll(void)
 
 static void Queue_PublishLatest(osMessageQueueId_t queue, const void *message)
 {
-    uint8_t discarded[sizeof(send_to_chassis_t)];
+    uint8_t discarded[sizeof(send_to_chassis_t) > sizeof(send_to_arm_t) ? sizeof(send_to_chassis_t) : sizeof(send_to_arm_t)];
     if (queue == NULL || message == NULL)
         return;
     if (osMessageQueuePut(queue, message, 0U, 0U) != osOK &&
@@ -205,6 +206,8 @@ void Status_Task(void *argument)
     static bool can3_bus_off_prev;
 
     Status_InitGpio();
+    WS2812B_Init(&LEDStrip, &htim1, TIM_CHANNEL_2, 20U);
+    LEDStrip_setcolor(&LEDStrip, 1U, 20U, 255U, 255U, 255U);
     tick = osKernelGetTickCount();
 
     for (;;)
@@ -231,3 +234,8 @@ void Status_Task(void *argument)
         osDelayUntil(tick);
     }
 }
+
+
+
+
+

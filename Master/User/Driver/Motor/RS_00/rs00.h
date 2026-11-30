@@ -94,6 +94,8 @@ typedef struct
     volatile bool recovery_trajectory;
     volatile bool recovery_sync_candidate;
     volatile uint8_t set_zero_position_request;
+    bool zero_disable_sent;
+    bool zero_command_sent;
     trapezoid_t speed_planner;
     uint32_t speed_planner_tick;
     bool speed_planner_valid;

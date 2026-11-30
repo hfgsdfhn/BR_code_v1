@@ -1,4 +1,4 @@
-﻿#include "main.h"
+#include "main.h"
 #include "my_main.h"
 #include "remote_link.h"
 

@@ -10,6 +10,7 @@
 
 #define RS05_ZERO_POSITION_TOLERANCE_RAD 0.01f
 
+#define RS05_SET_ZERO 6U
 #define RS05_ENABLE 3U
 #define RS05_FALSE 4U
 #define RS05_CMD_MOTION 1U
@@ -79,6 +80,9 @@ typedef struct
     volatile uint8_t feedback_state;
     float continuous_position;
     float software_zero_offset;
+    volatile bool mechanical_zero_request;
+    bool zero_disable_sent;
+    bool zero_command_sent;
     bool continuous_valid;
     bool angle_store_pending;
     volatile bool offline_latched;
@@ -143,6 +147,9 @@ void RS05_GetPositionDegrees(const rs05_t *motor,
                              volatile float *position_degrees);
 
 void RS05_ResetSoftwareZero(rs05_t *motor);
+void RS05_StartMechanicalZeroCalibration(rs05_t *motor);
+bool RS05_IsMechanicalZeroCalibrationPending(const rs05_t *motor);
+void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor);
 
 void RS05_SetTargetMIT(rs05_t *motor, rs_mode_t mode, float tau_nm, float output_degrees);
 #define RS05_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME

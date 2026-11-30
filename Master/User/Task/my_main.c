@@ -1,4 +1,4 @@
-﻿
+
 #include "ethernet.h"
 #include "my_main.h"
 #include "upper.h"

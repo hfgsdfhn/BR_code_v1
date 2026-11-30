@@ -6,18 +6,19 @@
 #define BR_PI 3.14159265358979323846f
 #define BR_DEG_TO_RAD (BR_PI / 180.0f)
 
-/* 运动学正逆解 */
+
 volatile float br_link_37_m = 0.36350003f;
 volatile float br_link_6_m = 0.05488355f;
 volatile float br_link_21_5_m = 0.21588995f;
 volatile float br_link_8_m  = 0.11631447f;
+volatile float br_baselink_offset_cm[3] = {0.0f, -23.1f, -112.8f};
 static const float br_kinematic_zero_ground_deg_table[2][4] =
 {
     {20.0f, 150.0f, 182.78f, 237.0f},
     {20.0f, 150.0f, 182.78f, 237.0f}
 };
 
-/* 重力补偿 */
+
 static const float br_gravity_link_37_m = 0.220000f;
 static const float br_gravity_link_6_m = 0.058000f;
 static const float br_gravity_link_21_5_m = 0.215000f;
@@ -155,25 +156,22 @@ static const float br_motor_limit_max_deg[2][BR_ARM_DOF] =
     {100.0f, 160.0f, 120.0f, 90.0f, 190.0f},
     {100.0f, 160.0f, 120.0f, 90.0f, 190.0f}
 };
-
 static bool br_q_within_limits(const br_gravity_model_t *model,
                                const float q_deg[BR_ARM_DOF],
                                const float current_q_deg[BR_ARM_DOF])
 {
     const unsigned arm = model == &br_gravity_models[1] ? 1U : 0U;
-    const float limit_epsilon_deg = 0.5f;
+
+    (void)current_q_deg;
     for (unsigned joint = 0U; joint < BR_ARM_DOF; ++joint)
     {
-        const float minimum = br_motor_limit_min_deg[arm][joint];
-        const float maximum = br_motor_limit_max_deg[arm][joint];
-        const float current = current_q_deg[joint];
-        if (q_deg[joint] < minimum || q_deg[joint] > maximum)
+        if (q_deg[joint] < br_motor_limit_min_deg[arm][joint] ||
+            q_deg[joint] > br_motor_limit_max_deg[arm][joint])
+        {
             return false;
-        if (current <= minimum + limit_epsilon_deg && q_deg[joint] < current)
-            return false;
-        if (current >= maximum - limit_epsilon_deg && q_deg[joint] > current)
-            return false;
+        }
     }
+
     return true;
 }
 static float br_wrap_deg(float angle_deg)
@@ -205,7 +203,9 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
     const float welded_length = sqrtf(welded_x * welded_x + welded_y * welded_y);
     const float welded_zero = atan2f(welded_y, welded_x);
     const float cost_epsilon = 0.01f;
-    const float q2_weight = 0.5f;
+    const float q0_weight = 4.0f;
+    const float q1_weight = 4.0f;
+    const float q2_weight = 1.0f;
     float radius, yaw;
     float best_cost = INFINITY;
     float best_q[BR_ARM_DOF] = {0.0f};
@@ -224,15 +224,24 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
                    target_world_m[1] * target_world_m[1]);
     if (radius > 1.0e-6f)
     {
-        yaw = model == &br_gravity_models[1]
-                  ? atan2f(-target_world_m[0], target_world_m[1])
-                  : atan2f(-target_world_m[0], -target_world_m[1]);
+        if (target_world_m[1] > 0.0f)
+        {
+            radius = -radius;
+            yaw = model == &br_gravity_models[1]
+                      ? atan2f(-target_world_m[0], target_world_m[1])
+                      : atan2f(target_world_m[0], target_world_m[1]);
+        }
+        else
+        {
+            yaw = model == &br_gravity_models[1]
+                      ? atan2f(target_world_m[0], -target_world_m[1])
+                      : atan2f(-target_world_m[0], -target_world_m[1]);
+        }
     }
     else
     {
         yaw = current_q[0];
     }
-
     for (unsigned a4_step = 0U; a4_step < 720U; ++a4_step)
     {
         const float a4 = (float)a4_step * BR_PI / 360.0f;
@@ -260,23 +269,33 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
             const float q1_wrapped = br_wrap_deg(q1_deg);
             const float q2_wrapped = br_wrap_deg(q2_deg);
             const float q3_wrapped = br_wrap_deg(q3_deg);
-            const float q1_norm = q1_wrapped / 180.0f;
-            const float q2_norm = fabsf(q2_wrapped) / 180.0f;
-            const float cost = q1_norm * q1_norm + q2_weight / (q2_norm + cost_epsilon);
-            const float candidate_q[BR_ARM_DOF] = {
-                br_wrap_deg(yaw * 180.0f / pi), q1_wrapped, q2_wrapped,
-                q3_wrapped, current_q[4] * 180.0f / pi};
-
+            const float q0_wrapped = br_wrap_deg(yaw * 180.0f / pi);
+            if (target_world_m[1] > 0.0f && (q0_wrapped < -90.0f || q0_wrapped > 90.0f))
+                continue;
+            const float q0_norm = fabsf(q0_wrapped) / 180.0f;
             float current_q_deg[BR_ARM_DOF];
             for (unsigned joint = 0U; joint < BR_ARM_DOF; ++joint)
                 current_q_deg[joint] = current_q[joint] * 180.0f / pi;
+            const float dq1 = br_wrap_deg(q1_wrapped - current_q_deg[1]);
+            const float dq2 = br_wrap_deg(q2_wrapped - current_q_deg[2]);
+            const float dq3 = br_wrap_deg(q3_wrapped - current_q_deg[3]);
+            const float dq1_norm = dq1 / 180.0f;
+            const float dq2_norm = dq2 / 180.0f;
+            const float dq3_norm = dq3 / 180.0f;
+            const float cost = q0_weight * q0_norm * q0_norm +
+                               q1_weight * dq1_norm * dq1_norm +
+                               q2_weight * dq2_norm * dq2_norm +
+                               dq3_norm * dq3_norm;
+            const float candidate_q[BR_ARM_DOF] = {
+                q0_wrapped, q1_wrapped, q2_wrapped,
+                q3_wrapped, current_q[4] * 180.0f / pi};
             if (!br_q_within_limits(model, candidate_q, current_q_deg))
                 continue;
 
             if (!found || cost < best_cost)
             {
                 best_cost = cost;
-                best_q[0] = br_wrap_deg(yaw * 180.0f / pi);
+                best_q[0] = q0_wrapped;
                 best_q[1] = q1_wrapped;
                 best_q[2] = q2_wrapped;
                 best_q[3] = q3_wrapped;
