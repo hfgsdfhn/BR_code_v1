@@ -20,13 +20,13 @@
 #define W5500_MAC4           0x34U
 #define W5500_MAC5           0x56U
 
-/* �?socket 单任务，端口 5000 �?BR �?MCU_ETHERNET.md 约定的固定端口，不另开 socket�?*/
+/* �?socket 单任务，端口 5000 �?BR �?MCU_ETHERNET.md 约定的固定端口，不另开 socket�?*/
 #define W5500_UDP_SOCKET     0U
 #define W5500_UDP_PORT       5000U
 
-/* 收包轮询周期 2ms = 500Hz：BR 侧最�?100Hz，超时判定滞后不超过 2ms�?*/
+/* 收包轮询周期 2ms = 500Hz：BR 侧最�?100Hz，超时判定滞后不超过 2ms�?*/
 #define W5500_UDP_POLL_MS    2U
-/* socket 重建失败时歇 100ms 再试，避�?close/socket 在坏网线上打�?CPU�?*/
+/* socket 重建失败时歇 100ms 再试，避�?close/socket 在坏网线上打�?CPU�?*/
 #define W5500_UDP_RETRY_MS   100U
 #define W5500_UDP_TX_PERIOD_MS 20U
 #define BR_PC_PORT            5000U
@@ -34,9 +34,12 @@
 
 static uint8_t s_udp_receive_buffer[2048];
 static osThreadId_t s_udp_task_handle = NULL;
+static osThreadId_t s_udp_tx_task_handle = NULL;
+static osMutexId_t s_udp_socket_mutex = NULL;
 static uint32_t s_tx_sequence;
 
 static void W5500_UdpTask(void *argument);
+static void W5500_UdpTxTask(void *argument);
 
 static void BR_WriteU32(uint8_t *p, uint32_t value)
 {
@@ -86,7 +89,7 @@ static void W5500_SendArmFeedback(void)
     }
 }
 
-/* SPI 片选控�?*/
+/* SPI 片选控�?*/
 static void SPI_CS_Select(void)
 {
     W5500_CS_LOW();
@@ -97,7 +100,7 @@ static void SPI_CS_Deselect(void)
     W5500_CS_HIGH();
 }
 
-/* W5500 临界区控�?*/
+/* W5500 临界区控�?*/
 static osMutexId_t s_wizchip_mutex;
 static uint32_t s_wizchip_critical_depth;
 
@@ -116,7 +119,7 @@ static void SPI_CrisExit(void)
         (void)osMutexRelease(s_wizchip_mutex);
 }
 
-/* SPI 单字节读�?*/
+/* SPI 单字节读�?*/
 static uint8_t SPI_ReadByte(void)
 {
     uint8_t rx_data = 0U;
@@ -130,7 +133,7 @@ static uint8_t SPI_ReadByte(void)
     return rx_data;
 }
 
-/* SPI 单字节写�?*/
+/* SPI 单字节写�?*/
 static void SPI_WriteByte(uint8_t wb)
 {
     uint8_t rx_data = 0U;
@@ -171,7 +174,7 @@ static void SPI_BusWrite(uint8_t *pBuf, uint16_t len)
     }
 }
 
-/* W5500 初始�?*/
+/* W5500 初始�?*/
 void W5500_Port_Init(void)
 {
     wiz_NetInfo net_info = {0};
@@ -205,9 +208,9 @@ void W5500_Port_Init(void)
     net_info.mac[4] = W5500_MAC4;
     net_info.mac[5] = W5500_MAC5;
 
-    /* 静�?IP 换成 192.168.7.100/24：BR �?eno1 已经�?192.168.1.0/24 �?MID-360
-     * （BR 192.168.1.50、雷�?192.168.1.175），旧的 192.168.1.100 与雷达同网段冲突�?
-     * BR 侧对接网�?enp4s0 �?192.168.7.10/24，本板卡是这个网段里�?.100�?*/
+    /* 静�?IP 换成 192.168.7.100/24：BR �?eno1 已经�?192.168.1.0/24 �?MID-360
+     * （BR 192.168.1.50、雷�?192.168.1.175），旧的 192.168.1.100 与雷达同网段冲突�?
+     * BR 侧对接网�?enp4s0 �?192.168.7.10/24，本板卡是这个网段里�?.100�?*/
     net_info.ip[0] = 192U;
     net_info.ip[1] = 168U;
     net_info.ip[2] = 7U;
@@ -219,8 +222,8 @@ void W5500_Port_Init(void)
     net_info.sn[2] = 255U;
     net_info.sn[3] = 0U;
 
-    /* 网关�?DNS 都填 0.0.0.0：本板只做同网段点对点，不路由、不解析域名�?
-     * 填一个不存在的网关会�?W5500 把跨网段包发进空口�?*/
+    /* 网关�?DNS 都填 0.0.0.0：本板只做同网段点对点，不路由、不解析域名�?
+     * 填一个不存在的网关会�?W5500 把跨网段包发进空口�?*/
     net_info.gw[0] = 0U;
     net_info.gw[1] = 0U;
     net_info.gw[2] = 0U;
@@ -241,22 +244,25 @@ void W5500_Port_Init(void)
 void W5500_UdpInit(void)
 {
     const osThreadAttr_t udp_task_attributes = {
-        .name = "W5500_Udp_Task",
+        .name = "W5500_Udp_Rx_Task",
         .stack_size = 2048U,
         .priority = osPriorityNormal
     };
+    const osThreadAttr_t udp_tx_task_attributes = {
+        .name = "W5500_Udp_Tx_Task",
+        .stack_size = 2048U,
+        .priority = osPriorityBelowNormal
+    };
+
+    if (s_udp_socket_mutex == NULL)
+        s_udp_socket_mutex = osMutexNew(NULL);
 
     if (s_udp_task_handle == NULL)
-    {
-        s_udp_task_handle = osThreadNew(
-            W5500_UdpTask,
-            NULL,
-            &udp_task_attributes
-        );
-    }
+        s_udp_task_handle = osThreadNew(W5500_UdpTask, NULL, &udp_task_attributes);
+    if (s_udp_tx_task_handle == NULL)
+        s_udp_tx_task_handle = osThreadNew(W5500_UdpTxTask, NULL, &udp_tx_task_attributes);
 }
 
-/* 返回 1 表示 socket 已处�?UDP 打开状态，可以收包�?*/
 static uint8_t W5500_UdpSocketEnsure(void)
 {
     uint8_t socket_status = getSn_SR(W5500_UDP_SOCKET);
@@ -277,56 +283,46 @@ static uint8_t W5500_UdpSocketEnsure(void)
     return 1U;
 }
 
-/* UDP 收发任务：接收小电脑位姿，并周期性发送左右臂关节反馈。协议要�?0x01 链路测试不自动回包，
- * 0x01 链路测试不自动回包�?*/
+/* UDP receive task */
 static void W5500_UdpTask(void *argument)
 {
     (void)argument;
-
     uint8_t remote_ip[4];
     uint16_t remote_port;
     uint32_t now_ms;
-    uint32_t last_tx_ms = 0U;
-
     BR_PoseState_Init(osKernelGetTickCount());
-
     for (;;)
     {
+        if (s_udp_socket_mutex != NULL)
+            (void)osMutexAcquire(s_udp_socket_mutex, osWaitForever);
         if (W5500_UdpSocketEnsure() != 0U)
         {
-            int32_t received;
-
+            int32_t received = recvfrom(W5500_UDP_SOCKET, s_udp_receive_buffer,
+                                        sizeof(s_udp_receive_buffer), remote_ip, &remote_port);
             now_ms = osKernelGetTickCount();
-            received = recvfrom(
-                W5500_UDP_SOCKET,
-                s_udp_receive_buffer,
-                sizeof(s_udp_receive_buffer),
-                remote_ip,
-                &remote_port
-            );
-
-            /* recvfrom 非阻塞：SOCK_BUSY(<0) 就是这一轮没包，>0 才是真实数据报�?
-             * 收到的每一包都过一遍解码，合法 0x03 更新位姿，其余按类别计数丢弃�?*/
             if (received > 0)
-            {
                 (void)BR_PoseState_Receive(now_ms, s_udp_receive_buffer, (uint32_t)received,
                                            remote_ip, remote_port);
-            }
         }
-        else
-        {
-            osDelay(W5500_UDP_RETRY_MS);
-        }
-
-        /* 超时与频率统计不能挂在收包上：BR 停发时就靠这里把 valid 拉回 0�?*/
-        now_ms = osKernelGetTickCount();
-        BR_PoseState_Poll(now_ms);
-        if ((W5500_UdpSocketEnsure() != 0U) &&
-            ((uint32_t)(now_ms - last_tx_ms) >= W5500_UDP_TX_PERIOD_MS))
-        {
-            W5500_SendArmFeedback();
-            last_tx_ms = now_ms;
-        }
+        if (s_udp_socket_mutex != NULL)
+            (void)osMutexRelease(s_udp_socket_mutex);
+        BR_PoseState_Poll(osKernelGetTickCount());
         osDelay(W5500_UDP_POLL_MS);
+    }
+}
+
+/* UDP transmit task */
+static void W5500_UdpTxTask(void *argument)
+{
+    (void)argument;
+    for (;;)
+    {
+        if (s_udp_socket_mutex != NULL)
+            (void)osMutexAcquire(s_udp_socket_mutex, osWaitForever);
+        if (W5500_UdpSocketEnsure() != 0U)
+            W5500_SendArmFeedback();
+        if (s_udp_socket_mutex != NULL)
+            (void)osMutexRelease(s_udp_socket_mutex);
+        osDelay(W5500_UDP_TX_PERIOD_MS);
     }
 }
