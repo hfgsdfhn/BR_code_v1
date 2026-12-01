@@ -1,4 +1,4 @@
-#include "arm_task.h"
+﻿#include "arm_task.h"
 #include "../Peripheral/CAN/bsp_can.h"
 #include "cmsis_os2.h"
 #include "cup_task.h"
@@ -20,13 +20,6 @@ volatile uint8_t arm_debug_target_source[2];
 volatile uint8_t arm_debug_online[2];
 volatile uint8_t arm_debug_ik_target_valid[2];
 volatile bool startup_hold_latched[2][ARM_JOINT_COUNT];
-#define ARM_IK_X_MIN_CM (-100.0f)
-#define ARM_IK_X_MAX_CM (100.0f)
-#define ARM_IK_Y_MIN_CM (0.0f)
-#define ARM_IK_Y_MAX_CM (100.0f)
-#define ARM_IK_Z_MIN_CM (-100.0f)
-#define ARM_IK_Z_MAX_CM (100.0f)
-#define ARM_IK_TARGET_STEP_PER_MS (2.0f / 1000.0f)
 
 static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
 static uint8_t dual_pose_sequence;
@@ -39,25 +32,6 @@ static void Arm_RequestAllJointMechanicalZeros(void);
 static uint8_t Arm_SelectedRemoteArm(void)
 {
     return arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
-}
-
-static void Arm_SeedIKTargetFromFeedback(uint8_t arm)
-{
-    if (arm >= 2U)
-        return;
-    arm_end_target_world[arm][0] = arm_end_position_world[arm][0];
-    arm_end_target_world[arm][1] =
-        arm_end_position_world[arm][1] < ARM_IK_Y_MIN_CM ? ARM_IK_Y_MIN_CM : arm_end_position_world[arm][1];
-    arm_end_target_world[arm][2] = arm_end_position_world[arm][2];
-}
-
-static void Arm_AdjustIKTarget(uint8_t arm, uint8_t axis, float delta_ms)
-{
-    if (arm >= 2U || axis >= 3U || delta_ms <= 0.0f)
-        return;
-    arm_end_target_world[arm][axis] += ARM_IK_TARGET_STEP_PER_MS * delta_ms * (float)arm_ik_target_direction[arm][axis];
-    if (axis == 1U && arm_end_target_world[arm][axis] < ARM_IK_Y_MIN_CM)
-        arm_end_target_world[arm][axis] = ARM_IK_Y_MIN_CM;
 }
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, -1.43f, 24.09f, 0.0f}, 
@@ -114,7 +88,7 @@ void Arm_TaskInit(void)
     memset((void *)startup_hold_latched, 0, sizeof(startup_hold_latched));
     memset((void *)arm_end_target_world, 0, sizeof(arm_end_target_world));
     memset((void *)arm_ik_enable, 0, sizeof(arm_ik_enable));
-    memset((void *)arm_ik_second_rs00_prefer_small, 0, sizeof(arm_ik_second_rs00_prefer_small));
+    memset((void *)arm_ik_vertical_enabled, 0, sizeof(arm_ik_vertical_enabled));
     for (unsigned arm = 0U; arm < 2U; ++arm)
         for (unsigned axis = 0U; axis < 3U; ++axis)
             arm_ik_target_direction[arm][axis] = -1;
@@ -285,11 +259,17 @@ static void Arm_DisablePayloadCompensation(void)
 
 static void Arm_DisableRemoteIK(void)
 {
+    Upper_SetArmIKJog(0U, 0U, 0U);
     Upper_SetArmIKEnabled(0U, false);
     Upper_SetArmIKEnabled(1U, false);
 }
 static void Arm_EnableRemoteIK(void)
 {
+    if (arm_enable != 0U)
+    {
+        Upper_RequestArmIKHold(ARM_LARM_INDEX);
+        Upper_RequestArmIKHold(ARM_RARM_INDEX);
+    }
     Upper_SetArmIKEnabled(0U, arm_enable != 0U);
     Upper_SetArmIKEnabled(1U, arm_enable != 0U);
 }
@@ -358,8 +338,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     static bool previous_pa6_low_mode;
     static bool previous_pa5_low_mode;
     static bool previous_mode_valid;
-    static uint32_t previous_ik_tick;
-    static bool previous_ik_tick_valid;
     static bool xarm_pd15_rotation_pending;
     static uint32_t xarm_pd15_rotation_deadline;
     uint16_t current_keys, pressed_keys;
@@ -379,7 +357,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         memset(pd13_wait_gpio_low, 0, sizeof(pd13_wait_gpio_low));
         dual_pose_sequence = 0U;
         dual_pose_sequence_stage = 0U;
-        previous_ik_tick_valid = false;
+        Upper_SetArmIKJog(0U, 0U, 0U);
         return;
     }
 
@@ -424,9 +402,9 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         (!previous_mode_valid || !previous_pa6_low_mode || !previous_pa5_low_mode))
     {
         arm_low_low_mode_enable = 0U;
-        Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
+        arm_ik_vertical_enabled[ARM_LARM_INDEX] = 0U;
+        arm_ik_vertical_enabled[ARM_RARM_INDEX] = 0U;
         Arm_EnableRemoteIK();
-        previous_ik_tick_valid = false;
     }
     previous_mode_valid = true;
 
@@ -454,11 +432,11 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         {
             arm_remote_select ^= 1U;
             arm = Arm_SelectedRemoteArm();
-            Arm_SeedIKTargetFromFeedback(arm);
+            Upper_RequestArmIKHold(arm);
         }
         if (pressed_keys & (1U << 1))
         {
-            arm_ik_second_rs00_prefer_small[arm] ^= 1U;
+            arm_ik_vertical_enabled[arm] ^= 1U;
         }
         /* PD12 controls the total arm enable and synchronizes IK in this mode only.
          */
@@ -467,10 +445,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             arm_enable ^= 1U;
             Arm_EnableRemoteIK();
         }
-        uint32_t now_ik_tick = HAL_GetTick();
-        float ik_delta_ms = previous_ik_tick_valid ? (float)(now_ik_tick - previous_ik_tick) : 0.0f;
-        previous_ik_tick = now_ik_tick;
-        previous_ik_tick_valid = true;
+        uint8_t positive_axes = 0U, negative_axes = 0U;
         for (uint8_t axis = 0U; axis < 3U; ++axis)
         {
             uint16_t mask = (uint16_t)(1U << (3U + axis));
@@ -493,9 +468,13 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             }
             if (current_keys & mask)
             {
-                Arm_AdjustIKTarget(arm, axis, ik_delta_ms);
+                if (arm_ik_target_direction[arm][axis] > 0)
+                    positive_axes |= (uint8_t)(1U << axis);
+                else
+                    negative_axes |= (uint8_t)(1U << axis);
             }
         }
+        Upper_SetArmIKJog(arm, positive_axes, negative_axes);
         if (pressed_keys & (1U << 6))
             gpio_pd5 ^= 1U;
         if (pressed_keys & (1U << 7))

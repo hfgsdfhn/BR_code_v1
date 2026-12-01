@@ -94,6 +94,7 @@ typedef struct
     volatile uint32_t last_control_tick;
     bool trajectory_pending;
     bool trajectory_active;
+    bool trajectory_bypass;
     volatile bool startup_hold_active;
     volatile bool startup_hold_initialized;
 

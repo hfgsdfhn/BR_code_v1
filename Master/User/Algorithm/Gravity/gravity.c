@@ -1,4 +1,4 @@
-#include "gravity.h"
+﻿#include "gravity.h"
 
 #include <math.h>
 #include <string.h>
@@ -163,7 +163,8 @@ static bool br_q_within_limits(const br_gravity_model_t *model,
     const unsigned arm = model == &br_gravity_models[1] ? 1U : 0U;
 
     (void)current_q_deg;
-    for (unsigned joint = 0U; joint < BR_ARM_DOF; ++joint)
+    /* The final rotation joint is controlled separately from Cartesian IK. */
+    for (unsigned joint = 0U; joint < BR_ARM_DOF - 1U; ++joint)
     {
         if (q_deg[joint] < br_motor_limit_min_deg[arm][joint] ||
             q_deg[joint] > br_motor_limit_max_deg[arm][joint])
@@ -182,11 +183,16 @@ static float br_wrap_deg(float angle_deg)
 }
 
 /* target_world_m is Joint_7 relative to Joint_2, expressed in world axes. */
+float BR_ArmToolPitchRad(const br_gravity_model_t *model, const float q[BR_ARM_DOF])
+{
+    return br_kinematic_zero_ground_deg(model)[3] * BR_DEG_TO_RAD + q[1] - q[2] - q[3];
+}
+
 bool BR_InverseKinematics(const br_gravity_model_t *model,
                           const float target_world_m[3],
                           const float current_q[BR_ARM_DOF],
                           float q_target_deg[BR_ARM_DOF],
-                          bool prefer_small_second_rs00)
+                          bool lock_tool_pitch, float tool_pitch_rad)
 {
     const float l1 = br_link_37_m;
     const float l2 = br_link_6_m;
@@ -211,9 +217,9 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
     float best_q[BR_ARM_DOF] = {0.0f};
     bool found = false;
 
-    (void)prefer_small_second_rs00;
     if (model == NULL || target_world_m == NULL || current_q == NULL ||
-        q_target_deg == NULL || model->link == NULL)
+        q_target_deg == NULL || model->link == NULL ||
+        (lock_tool_pitch && !isfinite(tool_pitch_rad)))
         return false;
     for (unsigned i = 0U; i < 3U; ++i)
         if (!isfinite(target_world_m[i])) return false;
@@ -242,9 +248,10 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
     {
         yaw = current_q[0];
     }
-    for (unsigned a4_step = 0U; a4_step < 720U; ++a4_step)
+    const unsigned pitch_samples = lock_tool_pitch ? 1U : 720U;
+    for (unsigned a4_step = 0U; a4_step < pitch_samples; ++a4_step)
     {
-        const float a4 = (float)a4_step * BR_PI / 360.0f;
+        const float a4 = lock_tool_pitch ? tool_pitch_rad : (float)a4_step * BR_PI / 360.0f;
         const float wrist_x = radius - l4 * cosf(a4);
         const float wrist_y = target_world_m[2] - l4 * sinf(a4);
         const float c2 = (wrist_x * wrist_x + wrist_y * wrist_y -

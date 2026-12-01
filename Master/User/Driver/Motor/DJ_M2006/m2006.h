@@ -81,6 +81,7 @@ typedef struct
     bool speed_reference_valid;
     bool trajectory_pending;
     bool trajectory_active;
+    bool trajectory_bypass;
     bool startup_hold_active;
     bool startup_zero_calibrating;
     bool startup_zero_complete;

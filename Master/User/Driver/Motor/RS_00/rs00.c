@@ -109,6 +109,21 @@ static void RS00_UpdatePositionTrajectory(rs00_t *m, uint32_t now)
     Quintic_Sample(&plan, (float)elapsed_ms * 0.001f, &m->reference_position, &m->reference_velocity, NULL);
 }
 
+static void RS00_ServicePositionTrajectory(rs00_t *m, uint32_t now)
+{
+    if (m->trajectory_bypass)
+    {
+        m->trajectory_pending = false;
+        m->trajectory_active = false;
+        m->reference_position = m->target;
+        m->reference_velocity = 0.0f;
+        return;
+    }
+    if (m->trajectory_pending)
+        RS00_BeginPositionTrajectory(m, now);
+    RS00_UpdatePositionTrajectory(m, now);
+}
+
 static HAL_StatusTypeDef tx(FDCAN_HandleTypeDef *hcan, uint8_t cmd, uint16_t extra, uint8_t id, const uint8_t *data)
 {
     can_frame_t frame = {0};
@@ -375,9 +390,7 @@ bool RS00_Send(rs00_t *m)
     if (m->mode == RS_MODE_POSITION)
     {
         float speed_ref;
-        if (m->trajectory_pending)
-            RS00_BeginPositionTrajectory(m, now);
-        RS00_UpdatePositionTrajectory(m, now);
+        RS00_ServicePositionTrajectory(m, now);
         speed_ref = PID_Calc(&m->cascade_position_pid, m->reference_position, m->position, dt);
         tq = PID_Calc(&m->cascade_speed_pid, speed_ref, m->velocity, dt) + m->tau_ff_nm;
 
@@ -388,9 +401,7 @@ bool RS00_Send(rs00_t *m)
     }
     else if (m->mode == RS_MODE_MIT)
     {
-        if (m->trajectory_pending)
-            RS00_BeginPositionTrajectory(m, now);
-        RS00_UpdatePositionTrajectory(m, now);
+        RS00_ServicePositionTrajectory(m, now);
         pos = (float)m->direction * m->reference_position;
         vel = (float)m->direction * m->reference_velocity;
         kp = m->mit_kp;

@@ -260,6 +260,21 @@ static void J4310_SamplePositionTrajectory(j4310_t *motor, uint32_t now)
                    NULL);
 }
 
+static void J4310_ServicePositionTrajectory(j4310_t *motor, uint32_t now)
+{
+    if (motor->trajectory_bypass)
+    {
+        motor->trajectory_pending = false;
+        motor->trajectory_active = false;
+        motor->reference_position_rad = motor->target_position_rad;
+        motor->reference_speed_rad_s = 0.0f;
+        return;
+    }
+    if (motor->trajectory_pending)
+        J4310_BeginPositionTrajectory(motor, now);
+    J4310_SamplePositionTrajectory(motor, now);
+}
+
 HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
                              uint8_t motor_id, int direction)
 {
@@ -712,9 +727,7 @@ bool J4310_BuildControlFrame(j4310_t *motor,
                      J4310_TORQUE_LIMIT, J4310_SPEED_PID_I_LIMIT);
             motor->cascade_configured = true;
         }
-        if (motor->trajectory_pending)
-            J4310_BeginPositionTrajectory(motor, now);
-        J4310_SamplePositionTrajectory(motor, now);
+        J4310_ServicePositionTrajectory(motor, now);
         speed_ref =
             PID_Calc(&motor->cascade_position_pid, motor->reference_position_rad, motor->feedback.position_rad, dt);
         tq = PID_Calc(&motor->cascade_speed_pid, speed_ref, motor->feedback.speed_rad_s, dt) + additional_torque_nm;
@@ -724,9 +737,7 @@ bool J4310_BuildControlFrame(j4310_t *motor,
         J4310_BuildMit(motor, motor->feedback.position_rad, 0, 0, J4310_DAMPING_KD, additional_torque_nm, frame);
     else if (motor->mode == J4310_MODE_MIT)
     {
-        if (motor->trajectory_pending)
-            J4310_BeginPositionTrajectory(motor, now);
-        J4310_SamplePositionTrajectory(motor, now);
+        J4310_ServicePositionTrajectory(motor, now);
         J4310_BuildMit(motor,
                        (float)motor->direction * motor->reference_position_rad,
                        (float)motor->direction * motor->reference_speed_rad_s,

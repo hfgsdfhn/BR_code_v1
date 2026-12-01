@@ -105,6 +105,7 @@ typedef struct
     bool fault_recovery_pending;
     bool trajectory_pending;
     bool trajectory_active;
+    bool trajectory_bypass;
     trapezoid_t speed_planner;
     uint32_t speed_planner_tick;
     bool speed_planner_valid;

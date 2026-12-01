@@ -54,10 +54,12 @@ bool BR_ForwardKinematics(const br_gravity_model_t *model,
                           const float q[BR_ARM_DOF],
                           float end_world_m[3]);
 
+float BR_ArmToolPitchRad(const br_gravity_model_t *model, const float q[BR_ARM_DOF]);
+
 /* target_world_m is Joint_7 relative to Joint_2, expressed in world axes. */
 bool BR_InverseKinematics(const br_gravity_model_t *model,
                           const float target_world_m[3],
                           const float current_q[BR_ARM_DOF],
                           float q_target_deg[BR_ARM_DOF],
-                          bool prefer_small_second_rs00);
+                          bool lock_tool_pitch, float tool_pitch_rad);
 #endif

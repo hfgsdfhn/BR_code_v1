@@ -385,7 +385,7 @@ void M2006_SetTargetDeferred(m2006_t *motor,
         motor->target_position_rad = target_position_rad;
         if (target_changed)
         {
-            if (motor->trajectory_enabled)
+            if (motor->trajectory_enabled && !motor->trajectory_bypass)
             {
                 motor->trajectory_pending = true;
             }
@@ -540,7 +540,7 @@ int16_t M2006_Calc(m2006_t *motor,
     else if (motor->mode == M2006_MODE_POSITION)
     {
         float speed_limit = m2006_trajectory_max_speed_rad_s;
-        if (motor->trajectory_enabled)
+        if (motor->trajectory_enabled && !motor->trajectory_bypass)
         {
             if (motor->trajectory_pending)
             {
@@ -550,6 +550,8 @@ int16_t M2006_Calc(m2006_t *motor,
         }
         else
         {
+            motor->trajectory_pending = false;
+            motor->trajectory_active = false;
             motor->reference_position_rad = motor->target_position_rad;
             motor->reference_speed_rad_s = 0.0f;
             motor->reference_acceleration_rad_s2 = 0.0f;
