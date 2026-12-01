@@ -236,7 +236,7 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->target = 0.0f;
     m->continuous_valid = false;
     m->reconnect_retry_tick = HAL_GetTick() - 20U;
-    (void)RS01_BuildSpecial(m, RS01_ENABLE);
+    (void)RS01_BuildSpecial(m, RS01_FALSE);
     return HAL_OK;
 }
 
@@ -494,12 +494,13 @@ static bool RS01_SendSetZero(rs01_t *motor)
 
 void RS01_StartMechanicalZeroCalibration(rs01_t *motor)
 {
-    if (motor == NULL)
-        return;
-    motor->mechanical_zero_request = true;
-    motor->zero_disable_sent = false;
-    motor->zero_command_sent = false;
-    motor->zero_retry_tick = 0U;
+    if (motor != NULL)
+    {
+        motor->mechanical_zero_request = true;
+        motor->zero_disable_sent = false;
+        motor->zero_command_sent = false;
+        motor->zero_retry_tick = 0U;
+    }
 }
 
 bool RS01_IsMechanicalZeroCalibrationPending(const rs01_t *motor)
@@ -570,7 +571,7 @@ void RS01_Service(rs01_t *m)
         m->offline_latched = true;
         m->feedback_recovery_pending = true;
         m->enabled = false;
-        if (feedback_lost && !m->mechanical_zero_request)
+        if (feedback_lost)
         {
             m->reconnect_retry_tick = now;
             (void)RS01_BuildSpecial(m, RS01_ENABLE);
@@ -579,37 +580,33 @@ void RS01_Service(rs01_t *m)
 
     if (m->mechanical_zero_request)
     {
-        if (m->zero_command_sent && m->feedback_valid && !m->enabled &&
-            (int32_t)(m->last_feedback_tick - m->zero_retry_tick) > 0 &&
-            fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
-        {
-            RS01_CompleteMechanicalZeroCalibration(m);
-            m->reconnect_retry_tick = now;
-            (void)RS01_BuildSpecial(m, RS01_ENABLE);
-            return;
-        }
-
-        if ((uint32_t)(now - m->last_control_tick) < 5U)
-            return;
-        m->last_control_tick = now;
-
         if (!m->zero_disable_sent)
-            m->zero_disable_sent = RS01_BuildSpecial(m, RS01_FALSE);
+        {
+            (void)RS01_BuildSpecial(m, RS01_FALSE);
+            m->zero_disable_sent = true;
+        }
         else if (!m->zero_command_sent)
         {
             if (RS01_SendSetZero(m))
-            {
                 m->zero_command_sent = true;
-                m->zero_retry_tick = now;
-            }
-        }
-        else if ((uint32_t)(now - m->zero_retry_tick) >= 100U)
-        {
-            m->zero_disable_sent = false;
-            m->zero_command_sent = false;
         }
         else
+        {
             (void)RS01_PollFeedback(m);
+            if (m->feedback_valid && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
+            {
+                RS01_CompleteMechanicalZeroCalibration(m);
+                m->reconnect_retry_tick = now;
+                (void)RS01_BuildSpecial(m, RS01_ENABLE);
+                return;
+            }
+            if ((uint32_t)(now - m->zero_retry_tick) >= 20U &&
+                (!m->feedback_valid || fabsf(m->single_position) > RS01_ZERO_POSITION_TOLERANCE_RAD))
+            {
+                if (RS01_SendSetZero(m))
+                    m->zero_retry_tick = now;
+            }
+        }
         return;
     }
     if ((!m->feedback_valid || !m->enabled) &&
@@ -618,7 +615,7 @@ void RS01_Service(rs01_t *m)
         m->reconnect_retry_tick = now;
         (void)RS01_BuildSpecial(m, RS01_ENABLE);
     }
-    if (m->mode == RS_MODE_STOP || !m->enabled)
+    if (m->mode == RS_MODE_STOP)
     {
         if ((uint32_t)(now - m->last_control_tick) >= 2U)
         {

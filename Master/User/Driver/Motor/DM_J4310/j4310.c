@@ -291,6 +291,11 @@ HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
     motor->direction = (direction < 0) ? -1 : 1;
     motor->mode = J4310_MODE_POSITION;
     motor->startup_hold_pending = true;
+    {
+        can_frame_t frame;
+        J4310_BuildDisable(motor, &frame);
+        (void)BspCan_Send(&frame);
+    }
     memset(&j4310_online_mit, 0, sizeof(j4310_online_mit));
     j4310_online_mit.enabled = true;
     j4310_feedback_sequence = 0U;
@@ -334,6 +339,11 @@ bool J4310_Stop(j4310_t *motor)
     motor->trajectory_pending = false;
     motor->trajectory_active = false;
     motor->recovery_trajectory = false;
+    {
+        can_frame_t frame;
+        J4310_BuildDisable(motor, &frame);
+        (void)BspCan_Send(&frame);
+    }
     return true;
 }
 

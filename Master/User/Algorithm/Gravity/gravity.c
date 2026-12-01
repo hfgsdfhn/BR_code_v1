@@ -14,8 +14,8 @@ volatile float br_link_8_m  = 0.11631447f;
 volatile float br_baselink_offset_cm[3] = {0.0f, -23.1f, -112.8f};
 static const float br_kinematic_zero_ground_deg_table[2][4] =
 {
-    {20.0f, 150.0f, 182.78f, 237.0f},
-    {20.0f, 150.0f, 182.78f, 237.0f}
+    {20.0f, 151.0f, 183.78f, 240.0f},
+    {20.0f, 151.0f, 183.78f, 240.0f}
 };
 
 
@@ -192,7 +192,8 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
                           const float target_world_m[3],
                           const float current_q[BR_ARM_DOF],
                           float q_target_deg[BR_ARM_DOF],
-                          bool lock_tool_pitch, float tool_pitch_rad)
+                          bool lock_tool_pitch, float tool_pitch_rad,
+                          bool prefer_small_second_rs00)
 {
     const float l1 = br_link_37_m;
     const float l2 = br_link_6_m;
@@ -215,7 +216,10 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
     float radius, yaw;
     float best_cost = INFINITY;
     float best_q[BR_ARM_DOF] = {0.0f};
+    float mirror_cost = INFINITY;
+    float mirror_q[BR_ARM_DOF] = {0.0f};
     bool found = false;
+    bool mirror_found = false;
 
     if (model == NULL || target_world_m == NULL || current_q == NULL ||
         q_target_deg == NULL || model->link == NULL ||
@@ -309,10 +313,27 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
                 best_q[4] = current_q[4] * 180.0f / pi;
                 found = true;
             }
+
+            /* PA8 selects the other elbow branch. */
+            const bool opposite_side = current_q_deg[2] == 0.0f
+                                           ? q2_wrapped < 0.0f
+                                           : q2_wrapped * current_q_deg[2] <= 0.0f;
+            if (opposite_side && (!mirror_found || cost < mirror_cost))
+            {
+                mirror_cost = cost;
+                mirror_q[0] = q0_wrapped;
+                mirror_q[1] = q1_wrapped;
+                mirror_q[2] = q2_wrapped;
+                mirror_q[3] = q3_wrapped;
+                mirror_q[4] = current_q[4] * 180.0f / pi;
+                mirror_found = true;
+            }
         }
     }
 
     if (!found) return false;
+    if (prefer_small_second_rs00 && mirror_found)
+        memcpy(best_q, mirror_q, sizeof(best_q));
     for (unsigned i = 0U; i < BR_ARM_DOF; ++i)
         q_target_deg[i] = best_q[i];
     return true;

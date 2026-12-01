@@ -243,7 +243,7 @@ HAL_StatusTypeDef RS00_Init(rs00_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->mode = RS_MODE_STOP;
     m->continuous_valid = false;
     m->continuous_position = 0.0f;
-    (void)RS00_BuildSpecial(m, RS00_ENABLE);
+    (void)RS00_BuildSpecial(m, RS00_FALSE);
     return HAL_OK;
 }
 

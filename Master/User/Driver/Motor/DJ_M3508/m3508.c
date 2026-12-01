@@ -237,7 +237,7 @@ bool M3508_OnFrame(m3508_t *motor,
 
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 1U;
+        motor->zero_stable_frames = 0U;
         motor->received = true;
         difference = 0;
     }
@@ -466,7 +466,7 @@ int16_t M3508_Calc(m3508_t *motor,
             M3508_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M3508_SetTargetDeferred(motor, M3508_MODE_POSITION, 0.0f);
+            M3508_SetTargetDeferred(motor, M3508_MODE_POSITION, 5.0f);
             return 0;
         }
         motor->mode = M3508_MODE_SPEED;

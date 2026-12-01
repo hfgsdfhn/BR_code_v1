@@ -61,5 +61,6 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
                           const float target_world_m[3],
                           const float current_q[BR_ARM_DOF],
                           float q_target_deg[BR_ARM_DOF],
-                          bool lock_tool_pitch, float tool_pitch_rad);
+                          bool lock_tool_pitch, float tool_pitch_rad,
+                          bool prefer_small_second_rs00);
 #endif

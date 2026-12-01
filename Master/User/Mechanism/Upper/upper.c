@@ -24,6 +24,8 @@ volatile float arm_end_target_world[2][3];
 #define ARM_IK_JOG_SPEED_CM_S 30.0f
 volatile uint8_t arm_ik_enable[2] = {0U, 0U};
 volatile uint8_t arm_ik_vertical_enabled[2];
+volatile uint8_t arm_ik_second_rs00_prefer_small[2];
+static bool arm_ik_applied_prefer_small[2];
 #define ARM_IK_VERTICAL_PITCH_RAD (-90.0f * ARM_DEG_TO_RAD)
 #define ARM_IK_PITCH_SPEED_RAD_S (30.0f * ARM_DEG_TO_RAD)
 static float arm_ik_tool_pitch_rad[2];
@@ -163,6 +165,7 @@ static bool Upper_HoldArmIK(unsigned arm, const float q[BR_ARM_DOF],
         for (unsigned joint = ARM_JOINT_ROOT; joint <= ARM_JOINT_WRIST; ++joint)
             arm_target[arm][joint] = q_deg[joint];
         arm_ik_has_valid_target[arm] = true;
+        arm_ik_applied_prefer_small[arm] = arm_ik_second_rs00_prefer_small[arm] != 0U;
         arm_ik_hold_requested[arm] = false;
         arm_ik_tool_pitch_valid[arm] = false;
     }
@@ -177,6 +180,7 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
     __disable_irq();
     const unsigned axes = (arm_ik_jog >> (8U * arm)) & 0x3FU;
     const bool vertical = arm_ik_vertical_enabled[arm] != 0U;
+    const bool prefer_small = arm_ik_second_rs00_prefer_small[arm] != 0U;
     for (unsigned axis = 0U; axis < 3U; ++axis)
         requested[axis] = arm_end_target_world[arm][axis];
     __set_PRIMASK(primask);
@@ -207,12 +211,13 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
     }
 
     if (pitch_unchanged && arm_ik_has_valid_target[arm] &&
+        prefer_small == arm_ik_applied_prefer_small[arm] &&
         memcmp(candidate, arm_ik_last_valid_cm[arm], sizeof(candidate)) == 0 &&
         memcmp(candidate, requested, sizeof(candidate)) == 0)
         return true;
 
     const bool solved = BR_InverseKinematics(&br_gravity_models[arm], target_m, q,
-                                             target_deg, vertical, pitch);
+                                             target_deg, vertical, pitch, prefer_small);
     if (!solved)
     {
         if (arm_ik_has_valid_target[arm])
@@ -234,6 +239,7 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
         current[axis] = arm_end_target_world[arm][axis];
     bool committed = arm_ik_enable[arm] != 0U && !arm_ik_hold_requested[arm] &&
                      (arm_ik_vertical_enabled[arm] != 0U) == vertical &&
+                     (arm_ik_second_rs00_prefer_small[arm] != 0U) == prefer_small &&
                      memcmp(current, requested, sizeof(current)) == 0;
     if (committed)
     {
@@ -245,6 +251,7 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
                 arm_target[arm][joint] = target_deg[joint];
             memcpy(arm_ik_last_valid_cm[arm], candidate, sizeof(candidate));
             arm_ik_has_valid_target[arm] = true;
+            arm_ik_applied_prefer_small[arm] = prefer_small;
             if (vertical)
             {
                 arm_ik_tool_pitch_rad[arm] = pitch;
@@ -317,8 +324,7 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
     bool pending = false;
     if (joint == ARM_JOINT_ROOT)
     {
-        if (arm == ARM_RARM_INDEX)
-            at_zero = !RS01_IsMechanicalZeroCalibrationPending(&rs01_rarm);
+        if (arm == ARM_RARM_INDEX){pending = RS01_IsMechanicalZeroCalibrationPending(&rs01_rarm); at_zero = rs01_rarm.feedback_valid && fabsf(rs01_rarm.single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD;}
     }
     else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
     {
@@ -333,10 +339,21 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
     else if (joint == ARM_JOINT_ROTATION)
     {
         rs05_t *m = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
-        at_zero = !RS05_IsMechanicalZeroCalibrationPending(m);
+        pending = RS05_IsMechanicalZeroCalibrationPending(m); at_zero = m->feedback_valid && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD;
     }
-    if (arm_joint_zero_calibration[arm][joint] != 0U && !pending && at_zero)
+    bool calibration_complete;
+    if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
+        calibration_complete = !pending && at_zero;
+    else if (joint == ARM_JOINT_ROTATION && arm < 2U)
+        calibration_complete = pending && at_zero;
+    else
+        calibration_complete = !pending && at_zero;
+    if (arm_joint_zero_calibration[arm][joint] != 0U && calibration_complete)
     {
+        if (joint == ARM_JOINT_ROTATION)
+            RS05_CompleteMechanicalZeroCalibration(arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm);
+        else if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
+            RS01_CompleteMechanicalZeroCalibration(&rs01_rarm);
         arm_feedback_angle[arm][joint] = 0.0f;
         arm_target[arm][joint] = 0.0f;
         arm_joint_zero_calibration[arm][joint] = 0U;
@@ -817,6 +834,25 @@ void Upper_Service(uint32_t now) {
     J4310_Service(j4310, tau[3], now);
     if (a == 1U)
       RS01_Service(&rs01_rarm);
+
+    if (!requested_enabled)
+    {
+      if (a == ARM_LARM_INDEX)
+      {
+        if (arm_joint_zero_calibration[a][ARM_JOINT_ROOT] == 0U)
+          (void)M2006_Stop(&m2006_larm);
+      }
+      else if (arm_joint_zero_calibration[a][ARM_JOINT_ROOT] == 0U)
+        (void)RS01_Stop(&rs01_rarm);
+      if (arm_joint_zero_calibration[a][ARM_JOINT_SHOULDER] == 0U)
+        (void)RS00_Stop(&rs00[0]);
+      if (arm_joint_zero_calibration[a][ARM_JOINT_ELBOW] == 0U)
+        (void)RS00_Stop(&rs00[1]);
+      if (arm_joint_zero_calibration[a][ARM_JOINT_WRIST] == 0U)
+        (void)J4310_Stop(j4310);
+      if (arm_joint_zero_calibration[a][ARM_JOINT_ROTATION] == 0U)
+        (void)RS05_Stop(rs05);
+    }
     memcpy((void *)upper_state.board[a].gravity_tau_nm, tau, sizeof(tau));
     for (unsigned zero_joint = 0U; zero_joint < ARM_JOINT_COUNT; zero_joint++)
       Upper_ZeroCalibrationComplete(a, zero_joint);

@@ -199,7 +199,7 @@ HAL_StatusTypeDef RS05_Init(rs05_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->mode = RS_MODE_STOP;
     m->continuous_valid = false;
     m->continuous_position = 0.0f;
-    (void)RS05_BuildSpecial(m, RS05_ENABLE);
+    (void)RS05_BuildSpecial(m, RS05_FALSE);
     return HAL_OK;
 }
 
@@ -583,7 +583,7 @@ void RS05_Service(rs05_t *m)
         m->offline_latched = true;
         m->feedback_recovery_pending = true;
         m->enabled = false;
-        if (feedback_lost && !m->mechanical_zero_request)
+        if (feedback_lost)
         {
             m->reconnect_retry_tick = now;
             (void)RS05_BuildSpecial(m, RS05_ENABLE);
@@ -592,37 +592,26 @@ void RS05_Service(rs05_t *m)
 
     if (m->mechanical_zero_request)
     {
-        if (m->zero_command_sent && m->feedback_valid && !m->enabled &&
-            (int32_t)(m->last_feedback_tick - m->zero_retry_tick) > 0 &&
-            fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD)
-        {
-            RS05_CompleteMechanicalZeroCalibration(m);
-            m->reconnect_retry_tick = now;
-            (void)RS05_BuildSpecial(m, RS05_ENABLE);
-            return;
-        }
-
-        if ((uint32_t)(now - m->last_control_tick) < 5U)
-            return;
-        m->last_control_tick = now;
-
         if (!m->zero_disable_sent)
-            m->zero_disable_sent = RS05_BuildSpecial(m, RS05_FALSE);
+        {
+            (void)RS05_BuildSpecial(m, RS05_FALSE);
+            m->zero_disable_sent = true;
+        }
         else if (!m->zero_command_sent)
         {
             if (RS05_SendSetZero(m))
-            {
                 m->zero_command_sent = true;
-                m->zero_retry_tick = now;
-            }
-        }
-        else if ((uint32_t)(now - m->zero_retry_tick) >= 100U)
-        {
-            m->zero_disable_sent = false;
-            m->zero_command_sent = false;
         }
         else
+        {
             (void)RS05_PollFeedback(m);
+            if ((uint32_t)(now - m->zero_retry_tick) >= 100U &&
+                (!m->feedback_valid || fabsf(m->single_position) > RS05_ZERO_POSITION_TOLERANCE_RAD))
+            {
+                if (RS05_SendSetZero(m))
+                    m->zero_retry_tick = now;
+            }
+        }
         return;
     }
     if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)

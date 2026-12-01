@@ -14,7 +14,7 @@ volatile float br_mit_tau[2][ARM_JOINT_COUNT];
 volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT];
 volatile uint8_t arm_remote_select;
 volatile uint8_t arm_low_low_mode_enable;
-volatile uint8_t arm_enable = 1U;
+volatile uint8_t arm_enable = 0U;
 volatile uint8_t arm_debug_ik_success[2];
 volatile uint8_t arm_debug_target_source[2];
 volatile uint8_t arm_debug_online[2];
@@ -32,6 +32,14 @@ static void Arm_RequestAllJointMechanicalZeros(void);
 static uint8_t Arm_SelectedRemoteArm(void)
 {
     return arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
+}
+
+static void Arm_SeedIKTargetFromFeedback(uint8_t arm)
+{
+    if (arm >= 2U)
+        return;
+    Upper_SetArmIKTarget(arm, arm_end_position_world[arm][0],
+                         arm_end_position_world[arm][1], arm_end_position_world[arm][2]);
 }
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, -1.43f, 24.09f, 0.0f}, 
@@ -89,6 +97,7 @@ void Arm_TaskInit(void)
     memset((void *)arm_end_target_world, 0, sizeof(arm_end_target_world));
     memset((void *)arm_ik_enable, 0, sizeof(arm_ik_enable));
     memset((void *)arm_ik_vertical_enabled, 0, sizeof(arm_ik_vertical_enabled));
+    memset((void *)arm_ik_second_rs00_prefer_small, 0, sizeof(arm_ik_second_rs00_prefer_small));
     for (unsigned arm = 0U; arm < 2U; ++arm)
         for (unsigned axis = 0U; axis < 3U; ++axis)
             arm_ik_target_direction[arm][axis] = -1;
@@ -100,7 +109,7 @@ void Arm_TaskInit(void)
                 (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT) ? ARM_MODE_POSITION : ARM_MODE_MIT;
 
     Arm_ResetSoftwareZeros();
-    Arm_RequestAllJointMechanicalZeros();
+    arm_enable = 0U;
 }
 
 void Arm_TaskStop(void)
@@ -265,11 +274,6 @@ static void Arm_DisableRemoteIK(void)
 }
 static void Arm_EnableRemoteIK(void)
 {
-    if (arm_enable != 0U)
-    {
-        Upper_RequestArmIKHold(ARM_LARM_INDEX);
-        Upper_RequestArmIKHold(ARM_RARM_INDEX);
-    }
     Upper_SetArmIKEnabled(0U, arm_enable != 0U);
     Upper_SetArmIKEnabled(1U, arm_enable != 0U);
 }
@@ -402,8 +406,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         (!previous_mode_valid || !previous_pa6_low_mode || !previous_pa5_low_mode))
     {
         arm_low_low_mode_enable = 0U;
-        arm_ik_vertical_enabled[ARM_LARM_INDEX] = 0U;
-        arm_ik_vertical_enabled[ARM_RARM_INDEX] = 0U;
+        Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
         Arm_EnableRemoteIK();
     }
     previous_mode_valid = true;
@@ -476,7 +479,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         Upper_SetArmIKJog(arm, positive_axes, negative_axes);
         if (pressed_keys & (1U << 6))
-            gpio_pd5 ^= 1U;
+            arm_ik_second_rs00_prefer_small[arm] ^= 1U;
         if (pressed_keys & (1U << 7))
         {
             arm_target[arm][ARM_JOINT_ROTATION] =

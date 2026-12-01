@@ -260,7 +260,7 @@ bool M2006_OnFrame(m2006_t *motor,
 
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 1U;
+        motor->zero_stable_frames = 0U;
         motor->received = true;
         difference = 0;
     }
@@ -506,7 +506,7 @@ int16_t M2006_Calc(m2006_t *motor,
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 0.0f);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 5.0f);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;
