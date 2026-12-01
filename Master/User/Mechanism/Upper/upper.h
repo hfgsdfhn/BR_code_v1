@@ -48,6 +48,7 @@ extern volatile float arm_end_position_world[2][3];
 extern volatile float arm_end_target_world[2][3];
 extern volatile uint8_t arm_ik_enable[2];
 extern volatile uint8_t arm_ik_vertical_enabled[2];
+void Upper_SetArmIKRotationBase(uint8_t arm, float degrees);
 extern volatile uint8_t arm_ik_second_rs00_prefer_small[2];
 extern upper_t upper_state;
 extern Arm_Pos Arm_larm, Arm_rarm;

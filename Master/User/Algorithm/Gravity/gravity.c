@@ -18,7 +18,6 @@ static const float br_kinematic_zero_ground_deg_table[2][4] =
     {20.0f, 151.0f, 183.78f, 240.0f}
 };
 
-
 static const float br_gravity_link_37_m = 0.220000f;
 static const float br_gravity_link_6_m = 0.058000f;
 static const float br_gravity_link_21_5_m = 0.215000f;

@@ -20,7 +20,6 @@ volatile uint8_t arm_debug_target_source[2];
 volatile uint8_t arm_debug_online[2];
 volatile uint8_t arm_debug_ik_target_valid[2];
 volatile bool startup_hold_latched[2][ARM_JOINT_COUNT];
-
 static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
 static uint8_t dual_pose_sequence;
 static uint8_t dual_pose_sequence_stage;
@@ -40,6 +39,13 @@ static void Arm_SeedIKTargetFromFeedback(uint8_t arm)
         return;
     Upper_SetArmIKTarget(arm, arm_end_position_world[arm][0],
                          arm_end_position_world[arm][1], arm_end_position_world[arm][2]);
+}
+
+static float Arm_RotationCommand(uint8_t arm, float base_degrees)
+{
+    if (arm < 2U && arm_ik_vertical_enabled[arm] != 0U)
+        return base_degrees - arm_feedback_angle[arm][ARM_JOINT_ROOT];
+    return base_degrees;
 }
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, -1.43f, 24.09f, 0.0f}, 
@@ -109,7 +115,6 @@ void Arm_TaskInit(void)
                 (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT) ? ARM_MODE_POSITION : ARM_MODE_MIT;
 
     Arm_ResetSoftwareZeros();
-    arm_enable = 0U;
 }
 
 void Arm_TaskStop(void)
@@ -482,8 +487,10 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             arm_ik_second_rs00_prefer_small[arm] ^= 1U;
         if (pressed_keys & (1U << 7))
         {
-            arm_target[arm][ARM_JOINT_ROTATION] =
-                pa11_rotation_index == 0U ? 90.0f : (pa11_rotation_index == 1U ? 180.0f : 0.0f);
+            float rotation_base = pa11_rotation_index == 0U ? 90.0f :
+                                  (pa11_rotation_index == 1U ? 180.0f : 0.0f);
+            Upper_SetArmIKRotationBase(arm, rotation_base);
+            arm_target[arm][ARM_JOINT_ROTATION] = Arm_RotationCommand(arm, rotation_base);
             pa11_rotation_index = (uint8_t)((pa11_rotation_index + 1U) % 3U);
         }
         if (pressed_keys & (1U << 8))

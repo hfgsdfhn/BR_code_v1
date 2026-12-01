@@ -5,7 +5,9 @@
 #include "socket.h"
 #include "main.h"
 #include "cmsis_os2.h"
+#include "../../Mechanism/Upper/upper.h"
 #include <stdint.h>
+#include <string.h>
 
 /* W5500 硬件配置 */
 #define W5500_CS_LOW()       HAL_GPIO_WritePin(GPIOA, GPIO_PIN_15, GPIO_PIN_RESET)
@@ -23,14 +25,66 @@
 #define W5500_UDP_PORT       5000U
 
 /* 收包轮询周期 2ms = 500Hz：BR 侧最高 100Hz，超时判定滞后不超过 2ms。 */
-#define W5500_UDP_POLL_MS    2U
+#define W5500_UDP_POLL_MS    1U
 /* socket 重建失败时歇 100ms 再试，避免 close/socket 在坏网线上打满 CPU。 */
 #define W5500_UDP_RETRY_MS   100U
+#define W5500_UDP_TX_PERIOD_MS 1U
+#define BR_PC_PORT            5000U
+#define BR_ARM_FEEDBACK_FRAME_SIZE 39U
 
 static uint8_t s_udp_receive_buffer[2048];
 static osThreadId_t s_udp_task_handle = NULL;
+static uint32_t s_tx_sequence;
 
 static void W5500_UdpTask(void *argument);
+
+static void BR_WriteU32(uint8_t *p, uint32_t value)
+{
+    p[0] = (uint8_t)(value >> 24U);
+    p[1] = (uint8_t)(value >> 16U);
+    p[2] = (uint8_t)(value >> 8U);
+    p[3] = (uint8_t)value;
+}
+
+static void BR_WriteFloat32(uint8_t *p, float value)
+{
+    uint8_t raw[4];
+    memcpy(raw, &value, sizeof(raw));
+    p[0] = raw[3];
+    p[1] = raw[2];
+    p[2] = raw[1];
+    p[3] = raw[0];
+}
+
+static void BR_BuildArmFeedbackFrame(uint8_t arm_type, uint32_t sequence,
+                                     uint8_t frame[BR_ARM_FEEDBACK_FRAME_SIZE])
+{
+    frame[0] = BR_HDR_MAGIC0;
+    frame[1] = BR_HDR_MAGIC1;
+    frame[2] = BR_HDR_VERSION;
+    frame[3] = BR_TYPE_JOINT_FEEDBACK;
+    BR_WriteU32(&frame[4], sequence);
+    frame[8] = 0U;
+    frame[9] = 25U;
+    frame[10] = arm_type;
+
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; joint++)
+        BR_WriteFloat32(&frame[11U + joint * 4U], arm_feedback_angle[arm_type][joint]);
+
+    BR_WriteU32(&frame[35], BR_Crc32(frame, 35U));
+}
+
+static void W5500_SendArmFeedback(void)
+{
+    uint8_t destination_ip[4] = {192U, 168U, 7U, 10U};
+    uint8_t frame[BR_ARM_FEEDBACK_FRAME_SIZE];
+
+    for (uint8_t arm_type = ARM_LARM_INDEX; arm_type <= ARM_RARM_INDEX; arm_type++)
+    {
+        BR_BuildArmFeedbackFrame(arm_type, ++s_tx_sequence, frame);
+        (void)sendto(W5500_UDP_SOCKET, frame, sizeof(frame), destination_ip, BR_PC_PORT);
+    }
+}
 
 /* SPI 片选控制 */
 static void SPI_CS_Select(void)
@@ -234,8 +288,8 @@ static uint8_t W5500_UdpSocketEnsure(void)
     return 1U;
 }
 
-/* UDP 收包任务：只收不发。协议要求 0x01 链路测试不自动回包，
- * 所以整条发送路径（A5 5A 状态帧、tx 队列、s_status_rx）随旧应用层帧一起删掉，不留兼容分支。 */
+/* UDP 收发任务：接收小电脑位姿，并周期性发送左右臂关节反馈。协议要求 0x01 链路测试不自动回包，
+ * 0x01 链路测试不自动回包。 */
 static void W5500_UdpTask(void *argument)
 {
     (void)argument;
@@ -243,6 +297,7 @@ static void W5500_UdpTask(void *argument)
     uint8_t remote_ip[4];
     uint16_t remote_port;
     uint32_t now_ms;
+    uint32_t last_tx_ms = 0U;
 
     BR_PoseState_Init(osKernelGetTickCount());
 
@@ -275,7 +330,14 @@ static void W5500_UdpTask(void *argument)
         }
 
         /* 超时与频率统计不能挂在收包上：BR 停发时就靠这里把 valid 拉回 0。 */
-        BR_PoseState_Poll(osKernelGetTickCount());
+        now_ms = osKernelGetTickCount();
+        BR_PoseState_Poll(now_ms);
+        if ((W5500_UdpSocketEnsure() != 0U) &&
+            ((uint32_t)(now_ms - last_tx_ms) >= W5500_UDP_TX_PERIOD_MS))
+        {
+            W5500_SendArmFeedback();
+            last_tx_ms = now_ms;
+        }
         osDelay(W5500_UDP_POLL_MS);
     }
 }

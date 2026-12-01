@@ -24,6 +24,7 @@ volatile float arm_end_target_world[2][3];
 #define ARM_IK_JOG_SPEED_CM_S 30.0f
 volatile uint8_t arm_ik_enable[2] = {0U, 0U};
 volatile uint8_t arm_ik_vertical_enabled[2];
+volatile float arm_ik_rotation_base_deg[2];
 volatile uint8_t arm_ik_second_rs00_prefer_small[2];
 static bool arm_ik_applied_prefer_small[2];
 #define ARM_IK_VERTICAL_PITCH_RAD (-90.0f * ARM_DEG_TO_RAD)
@@ -134,6 +135,12 @@ void Upper_RequestArmIKHold(uint8_t arm)
         arm_ik_hold_requested[arm] = true;
 }
 
+void Upper_SetArmIKRotationBase(uint8_t arm, float degrees)
+{
+    if (arm < 2U && isfinite(degrees))
+        arm_ik_rotation_base_deg[arm] = degrees;
+}
+
 void Upper_SetArmIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes)
 {
     if (arm < 2U)
@@ -230,6 +237,9 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
         else
             return false;
     }
+
+    if (solved && vertical)
+        target_deg[ARM_JOINT_ROTATION] = arm_ik_rotation_base_deg[arm] - q[ARM_JOINT_ROOT] * ARM_RAD_TO_DEG;
 
     /* A coordinate set during the solve takes priority over this result. */
     primask = __get_PRIMASK();
@@ -369,14 +379,14 @@ static float clampf(float v, float lo, float hi)
 
 static const float arm_joint_min_deg[2][ARM_JOINT_COUNT] =
 {
-    {-100.0f, 0.0f, 0.0f, 0.0f, -10.0f},
-    {-10.0f, 0.0f, 0.0f, 0.0f, -10.0f}
+    {-100.0f, 0.0f, 0.0f, 0.0f, -90.0f},
+    {-100.0f, 0.0f, 0.0f, 0.0f, -90.0f}
 };
 
 static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] =
 {
-    {100.0f, 160.0f, 120.0f, 90.0f, 190.0f},
-    {100.0f, 160.0f, 120.0f, 90.0f, 190.0f}
+    {100.0f, 160.0f, 120.0f, 90.0f, 180.0f},
+    {100.0f, 160.0f, 120.0f, 90.0f, 180.0f}
 };
 static float Upper_LogicalToMotorAngle(uint8_t arm, arm_joint_t joint, float degrees)
 {
@@ -671,17 +681,17 @@ void Upper_Service(uint32_t now) {
     for (unsigned zero_joint = 0U; zero_joint < ARM_JOINT_COUNT; zero_joint++)
       Upper_ZeroCalibrationRequest(a, zero_joint);
   {
-    bool requested_enabled = arm_enable != 0U;
+    bool control_requested = arm_enable != 0U;
     for (a = 0U; a < 2U; a++) {
-    bool root_enabled = requested_enabled &&
+    bool root_enabled = control_requested &&
                          arm_joint_zero_calibration[a][ARM_JOINT_ROOT] == 0U;
-    bool shoulder_enabled = requested_enabled &&
+    bool shoulder_enabled = control_requested &&
                              arm_joint_zero_calibration[a][ARM_JOINT_SHOULDER] == 0U;
-    bool elbow_enabled = requested_enabled &&
+    bool elbow_enabled = control_requested &&
                           arm_joint_zero_calibration[a][ARM_JOINT_ELBOW] == 0U;
-    bool wrist_enabled = requested_enabled &&
+    bool wrist_enabled = control_requested &&
                           arm_joint_zero_calibration[a][ARM_JOINT_WRIST] == 0U;
-    bool rotation_enabled = requested_enabled &&
+    bool rotation_enabled = control_requested &&
                              arm_joint_zero_calibration[a][ARM_JOINT_ROTATION] == 0U;
     float q[BR_ARM_DOF] = {0}, q_deg[BR_ARM_DOF] = {0}, tau[BR_ARM_DOF] = {0};
     rs00_t *rs00 = a == 0U ? rs00_larm : rs00_rarm;
@@ -835,24 +845,6 @@ void Upper_Service(uint32_t now) {
     if (a == 1U)
       RS01_Service(&rs01_rarm);
 
-    if (!requested_enabled)
-    {
-      if (a == ARM_LARM_INDEX)
-      {
-        if (arm_joint_zero_calibration[a][ARM_JOINT_ROOT] == 0U)
-          (void)M2006_Stop(&m2006_larm);
-      }
-      else if (arm_joint_zero_calibration[a][ARM_JOINT_ROOT] == 0U)
-        (void)RS01_Stop(&rs01_rarm);
-      if (arm_joint_zero_calibration[a][ARM_JOINT_SHOULDER] == 0U)
-        (void)RS00_Stop(&rs00[0]);
-      if (arm_joint_zero_calibration[a][ARM_JOINT_ELBOW] == 0U)
-        (void)RS00_Stop(&rs00[1]);
-      if (arm_joint_zero_calibration[a][ARM_JOINT_WRIST] == 0U)
-        (void)J4310_Stop(j4310);
-      if (arm_joint_zero_calibration[a][ARM_JOINT_ROTATION] == 0U)
-        (void)RS05_Stop(rs05);
-    }
     memcpy((void *)upper_state.board[a].gravity_tau_nm, tau, sizeof(tau));
     for (unsigned zero_joint = 0U; zero_joint < ARM_JOINT_COUNT; zero_joint++)
       Upper_ZeroCalibrationComplete(a, zero_joint);

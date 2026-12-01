@@ -237,7 +237,7 @@ bool M3508_OnFrame(m3508_t *motor,
 
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 0U;
+        motor->zero_stable_frames = 1U;
         motor->received = true;
         difference = 0;
     }
