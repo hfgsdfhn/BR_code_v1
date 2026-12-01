@@ -95,11 +95,17 @@ typedef struct
     int32_t  yaw_wrap_count;    /* +84 跨 +-pi 的累计圈数，逆时针加一，仅供显示 */
     uint32_t reserved0;         /* +88 固定 0 */
     uint32_t reserved1;         /* +92 固定 0 */
+    /* 协议要求 MCU 解码后"除以倍率得到米和弧度"，下面四个就是换算后的 SI 值：
+     * 用车体运动/控制的直接读这四个；上面的 mm/urad 只用于和线上原始值逐位对照。 */
+    float    x_m;               /* +96  米 */
+    float    y_m;               /* +100 米 */
+    float    z_m;               /* +104 米 */
+    float    yaw_rad;           /* +108 弧度，绕 +Z 逆时针为正 */
 } br_pose_state_t;
 
 #define BR_POSE_STATE_MAGIC     0x42525053UL
-#define BR_POSE_LAYOUT_VERSION  1UL
-#define BR_POSE_STATE_SIZE      96U
+#define BR_POSE_LAYOUT_VERSION  2UL     /* 1: 96 字节只有 mm/urad；2: 追加 4 个 SI 浮点 */
+#define BR_POSE_STATE_SIZE      112U
 #define BR_POSE_TIMEOUT_MS      500U    /* BR 侧状态超 0.5s 不更新即判过期，与此阈值对齐 */
 #define BR_RATE_BUCKET_MS       100U
 #define BR_RATE_BUCKET_COUNT    10U     /* 10x100ms = 1s 窗口，与 BR 侧接收 Hz 同一口径 */
