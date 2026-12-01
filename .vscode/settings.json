@@ -2,5 +2,6 @@
     "C_Cpp.errorSquiggles":  "disabled",
     "files.autoSave":  "afterDelay",
     "files.encoding":  "utf8",
-    "files.autoGuessEncoding":  false
+    "files.autoGuessEncoding": false,
+    "cmake.sourceDirectory": "D:/Desktop/ProjectTemplate/2027ROBOCON/First_Project/BR/guangdian_f103"
 }

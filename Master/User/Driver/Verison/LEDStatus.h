@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "gpio.h"
 #include "WS2812B.h"
+#include "remote.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -20,29 +21,29 @@ typedef struct
 /* Ordered from low brightness to high brightness. */
 static const LEDStatus_Color LEDStatus_ColorTable[] =
 {
-    {255U,   40U, 120U, 0.3f}, /* Rose */
-    {255U,    0U, 180U, 0.3f}, /* Neon magenta */
+    {255U,   40U, 120U, 0.01f}, /* Rose */
+    {255U,    0U, 180U, 0.05f}, /* Neon magenta */
 
-    {255U, 160U,  40U, 0.5f}, /* Amber */
-    {255U,  90U,  20U, 0.5f}, /* Sunset orange */
-    {255U, 140U, 110U, 0.5f}, /* Peach */
-    {255U, 200U, 120U, 0.5f}, /* Champagne gold */
+    {255U, 160U,  40U, 0.01f}, /* Amber */
+    {255U,  90U,  20U, 0.05f}, /* Sunset orange */
+    {255U, 140U, 110U, 0.01f}, /* Peach */
+    {255U, 200U, 120U, 0.05f}, /* Champagne gold */
 
-    {255U, 128U,   0U, 0.6f}, /* Orange */
-    {255U, 105U, 180U, 0.6f}, /* Pink */
-    {255U,   0U, 100U, 0.6f}, /* Rose */
-    {135U, 206U, 235U, 0.6f}, /* Sky */
-    {  0U, 150U, 255U, 0.6f}, /* Lake blue */
+    {255U, 128U,   0U, 0.05f}, /* Orange */
+    {255U, 105U, 180U, 0.05f}, /* Pink */
+    {255U,   0U, 100U, 0.05f}, /* Rose */
+    {135U, 206U, 235U, 0.05f}, /* Sky */
+    {  0U, 150U, 255U, 0.05f}, /* Lake blue */
 
-    {120U, 200U, 255U, 0.7f}, /* Ice blue */
-    { 30U,  80U, 255U, 0.7f}, /* Royal blue */
-    { 90U, 220U, 220U, 0.7f}, /* Tiffany blue */
-    {100U, 255U, 180U, 0.7f}, /* Mint green */
+    {120U, 200U, 255U, 0.01f}, /* Ice blue */
+    { 30U,  80U, 255U, 0.01f}, /* Royal blue */
+    { 90U, 220U, 220U, 0.01f}, /* Tiffany blue */
+    {100U, 255U, 180U, 0.01f}, /* Mint green */
 
-    {150U,  80U, 255U, 0.8f}, /* Violet */
-    {170U, 140U, 255U, 0.8f}, /* Lavender */
+    {150U,  80U, 255U, 0.01f}, /* Violet */
+    {170U, 140U, 255U, 0.01f}, /* Lavender */
 
-    {255U, 255U, 255U, 1.0f}  /* White, initial state */
+    {255U, 255U, 255U, 0.0f}  /* White, initial state */
 };
 
 #define LED_STATUS_COLOR_COUNT \
@@ -50,6 +51,8 @@ static const LEDStatus_Color LEDStatus_ColorTable[] =
 
 static uint8_t LEDStatus_CurrentIndex = LED_STATUS_COLOR_COUNT - 1U;
 static uint8_t LEDStatus_LastButtonState;
+
+#define LED_STATUS_BUTTON_ACTIVE_LEVEL GPIO_PIN_RESET
 
 static inline void LEDStatus_ApplyCurrent(void)
 {
@@ -65,14 +68,24 @@ static inline void LEDStatus_ApplyCurrent(void)
 }
 
 /* Call periodically from a task. A press is accepted only when PA6 is high,
-   PA5 is low, and PD14 changes from low to high. */
-static inline void LEDStatus_Update(void)
+   PA5 is low, and PD14 changes to its active level. */
+static inline void LEDStatus_Update(const remote_t *remote)
 {
-    uint8_t enable = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_6) == GPIO_PIN_SET) &&
-                     (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5) == GPIO_PIN_RESET);
-    uint8_t button = (HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_14) == GPIO_PIN_SET);
+    uint8_t pa6_high;
+    uint8_t pa5_low;
+    uint8_t button_pressed;
 
-    if ((enable != 0U) && (button != 0U) && (LEDStatus_LastButtonState == 0U))
+    if (remote == NULL)
+    {
+        return;
+    }
+
+    pa6_high = ((remote->switch_state & (1U << 0U)) == 0U) ? 1U : 0U;
+    pa5_low = ((remote->switch_state & (1U << 1U)) != 0U) ? 1U : 0U;
+    button_pressed = (uint8_t)((remote->key[0] >> 4U) & 0x01U);
+
+    if ((pa6_high != 0U) && (pa5_low != 0U) &&
+        (button_pressed != 0U) && (LEDStatus_LastButtonState == 0U))
     {
         LEDStatus_CurrentIndex++;
         if (LEDStatus_CurrentIndex >= LED_STATUS_COLOR_COUNT)
@@ -82,7 +95,7 @@ static inline void LEDStatus_Update(void)
         LEDStatus_ApplyCurrent();
     }
 
-    LEDStatus_LastButtonState = button;
+    LEDStatus_LastButtonState = button_pressed;
 }
 
 #ifdef __cplusplus

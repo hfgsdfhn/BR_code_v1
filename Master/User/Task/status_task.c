@@ -247,8 +247,9 @@ void Status_Task(void *argument)
         Send_to_Climb();
         Send_to_Cup();
         Status_ApplyGpio();
-        LEDStatus_Update();
+        LEDStatus_Update(&common.remote);
         tick += 2U;
         osDelayUntil(tick);
     }
 }
+

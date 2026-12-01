@@ -79,6 +79,7 @@ typedef struct
     bool mechanical_zero_request;
     bool zero_disable_sent;
     bool zero_command_sent;
+    volatile uint32_t zero_retry_tick;
     volatile bool feedback_recovery_pending;
     volatile bool enabled;
     volatile uint8_t feedback_state;

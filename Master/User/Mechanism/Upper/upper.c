@@ -1,4 +1,4 @@
-﻿
+
 #include "upper.h"
 #include "cup_config.h"
 #include "cup_task.h"
@@ -234,7 +234,14 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
         rs05_t *m = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
         pending = RS05_IsMechanicalZeroCalibrationPending(m); at_zero = m->feedback_valid && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD;
     }
-    if (arm_joint_zero_calibration[arm][joint] != 0U && !pending && at_zero)
+    bool calibration_complete;
+    if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
+        calibration_complete = !pending && at_zero;
+    else if (joint == ARM_JOINT_ROTATION && arm < 2U)
+        calibration_complete = pending && at_zero;
+    else
+        calibration_complete = !pending && at_zero;
+    if (arm_joint_zero_calibration[arm][joint] != 0U && calibration_complete)
     {
         if (joint == ARM_JOINT_ROTATION)
             RS05_CompleteMechanicalZeroCalibration(arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm);

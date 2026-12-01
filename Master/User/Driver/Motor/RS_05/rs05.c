@@ -512,6 +512,9 @@ void RS05_StartMechanicalZeroCalibration(rs05_t *motor)
 {
     if (motor != NULL)
         motor->mechanical_zero_request = true;
+        motor->zero_disable_sent = false;
+        motor->zero_command_sent = false;
+        motor->zero_retry_tick = 0U;
 }
 
 bool RS05_IsMechanicalZeroCalibrationPending(const rs05_t *motor)
@@ -532,6 +535,9 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
     motor->trajectory_pending = false;
     motor->trajectory_active = false;
     motor->mechanical_zero_request = false;
+    motor->zero_disable_sent = false;
+    motor->zero_command_sent = false;
+    motor->zero_retry_tick = 0U;
     PID_Reset(&motor->cascade_position_pid);
     PID_Reset(&motor->cascade_speed_pid);
 }
@@ -595,8 +601,16 @@ void RS05_Service(rs05_t *m)
             if (RS05_SendSetZero(m))
                 m->zero_command_sent = true;
         }
-        else if (m->feedback_valid)
+        else
+        {
             (void)RS05_PollFeedback(m);
+            if ((uint32_t)(now - m->zero_retry_tick) >= 100U &&
+                (!m->feedback_valid || fabsf(m->single_position) > RS05_ZERO_POSITION_TOLERANCE_RAD))
+            {
+                if (RS05_SendSetZero(m))
+                    m->zero_retry_tick = now;
+            }
+        }
         return;
     }
     if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)

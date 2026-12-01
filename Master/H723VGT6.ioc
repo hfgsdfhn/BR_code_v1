@@ -1,4 +1,4 @@
-#MicroXplorer Configuration settings - do not modify
+﻿#MicroXplorer Configuration settings - do not modify
 Bdma.Request0=SPI6_RX
 Bdma.RequestsNb=1
 Bdma.SPI6_RX.0.Direction=DMA_PERIPH_TO_MEMORY
@@ -1013,3 +1013,5 @@ VP_SYS_VS_tim6.Mode=TIM6
 VP_SYS_VS_tim6.Signal=SYS_VS_tim6
 board=custom
 rtos.0.ip=FREERTOS
+
+

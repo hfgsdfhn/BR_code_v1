@@ -6,10 +6,10 @@
     (WS2812B_MAX_LEDS * WS2812B_BITS_PER_LED + WS2812B_RESET_SLOTS)
 
 WS2812B_HandleTypeDef LEDStrip;
-volatile uint8_t LEDStrip_R = 255U;
-volatile uint8_t LEDStrip_G = 255U;
-volatile uint8_t LEDStrip_B = 255U;
-volatile float LEDStrip_Brightness = 0.0f;
+volatile uint8_t LEDStrip_R = 135U;
+volatile uint8_t LEDStrip_G = 206U;
+volatile uint8_t LEDStrip_B = 235U;
+volatile float LEDStrip_Brightness = 0.05f;
 
 static uint16_t ws2812b_dma_buffer[WS2812B_TOTAL_BUFFER_SIZE];
 static uint8_t ws2812b_colors[WS2812B_MAX_LEDS][3];
@@ -111,6 +111,10 @@ void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
                                 (uint32_t *)strip->dma_buffer,
                                 strip->dma_length);
 }
+
+
+
+
 
 
 
