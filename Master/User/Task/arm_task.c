@@ -1,4 +1,5 @@
 ﻿#include "arm_task.h"
+#include "../Communication/guangdian.h"
 #include "../Peripheral/CAN/bsp_can.h"
 #include "cmsis_os2.h"
 #include "cup_task.h"
@@ -24,6 +25,8 @@ static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
 static uint8_t dual_pose_sequence;
 static uint8_t dual_pose_sequence_stage;
 static bool pd13_pd5_high_seen;
+static bool pd13_pd5_delay_started;
+static uint32_t pd13_pd5_low_deadline;
 
 static void Arm_ResetSoftwareZeros(void);
 static void Arm_RequestAllJointMechanicalZeros(void);
@@ -301,13 +304,26 @@ static void Arm_UpdateDualPoseSequence(void)
             Arm_ApplyDualPose(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
             gpio_pd5 = 1U;
             pd13_pd5_high_seen = true;
+            pd13_pd5_delay_started = false;
             dual_pose_sequence_stage = 2U;
         }
-        else if (dual_pose_sequence_stage == 2U && pd13_pd5_high_seen && gpio_pd5 == 0U)
+        else if (dual_pose_sequence_stage == 2U && pd13_pd5_high_seen)
         {
-            Arm_ApplyDualPose(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]);
-            pd13_pd5_high_seen = false;
-            dual_pose_sequence_stage = 3U;
+            if (!pd13_pd5_delay_started && Arm_DualPoseReached(xarm_pose_pd13_1))
+            {
+                pd13_pd5_low_deadline = HAL_GetTick() + 500U;
+                pd13_pd5_delay_started = true;
+            }
+            else if (pd13_pd5_delay_started &&
+                     (int32_t)(HAL_GetTick() - pd13_pd5_low_deadline) >= 0)
+            {
+                gpio_pd5 = 0U;
+                Arm_ApplyDualPose(xarm_pose_pd13_2[ARM_LARM_INDEX],
+                                  xarm_pose_pd13_2[ARM_RARM_INDEX]);
+                pd13_pd5_high_seen = false;
+                pd13_pd5_delay_started = false;
+                dual_pose_sequence_stage = 3U;
+            }
         }
         else if (dual_pose_sequence_stage == 3U && Arm_DualPoseReached(xarm_pose_pd13_2))
         {
@@ -323,6 +339,7 @@ static void Arm_UpdateDualPoseSequence(void)
         {
             dual_pose_sequence = 0U;
             dual_pose_sequence_stage = 0U;
+            pd13_pd5_delay_started = false;
         }
     }
 }
@@ -349,6 +366,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     static bool previous_mode_valid;
     static bool xarm_pd15_rotation_pending;
     static uint32_t xarm_pd15_rotation_deadline;
+    static uint8_t guangdian_candidate, guangdian_stable, guangdian_count, guangdian_action;
+    static bool guangdian_mode_active, guangdian_interrupted;
     uint16_t current_keys, pressed_keys;
     uint8_t current_pa4;
     bool pa5_low_mode;
@@ -389,6 +408,19 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     }
     pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
     pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);
+
+    if (!pa6_low_mode && pa5_low_mode)
+    {
+        uint8_t sample = (uint8_t)((guangdian_state >> 2U) & 1U);
+        if (!guangdian_mode_active) { guangdian_mode_active = true; guangdian_interrupted = false; guangdian_candidate = sample; guangdian_stable = sample; guangdian_count = 1U; guangdian_action = (sample == 0U && pressed_keys == 0U) ? 1U : 0U; }
+        if (pressed_keys != 0U) guangdian_interrupted = true;
+        if (sample != guangdian_candidate) { guangdian_candidate = sample; guangdian_count = 1U; } else if (guangdian_count < 3U) guangdian_count++;
+        if (guangdian_count >= 3U) { if (guangdian_stable != guangdian_candidate) guangdian_stable = guangdian_candidate; if (!guangdian_interrupted && guangdian_stable == 0U && guangdian_action == 0U) guangdian_action = 1U; else if (!guangdian_interrupted && guangdian_stable == 1U && guangdian_action == 1U) guangdian_action = 2U; }
+    }
+    else
+    {
+        guangdian_mode_active = false; guangdian_interrupted = false; guangdian_count = 0U; guangdian_action = 0U;
+    }
     if (previous_mode_valid && (previous_pa6_low_mode != pa6_low_mode || previous_pa5_low_mode != pa5_low_mode))
     {
         arm_remote_select = 0U;
@@ -581,12 +613,19 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     }
     else if (!pa6_low_mode && pa5_low_mode)
     {
+        if (pressed_keys == 0U && !guangdian_interrupted && (guangdian_action == 1U || guangdian_action == 2U))
+        {
+            if (guangdian_action == 1U) { Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]); xarm_pd15_rotation_deadline = HAL_GetTick() + 500U; xarm_pd15_rotation_pending = true; }
+            else { Arm_ApplyDualPose(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]); xarm_pd15_rotation_pending = false; }
+            guangdian_action = (guangdian_action == 1U) ? 3U : 4U;
+        }
         if ((pressed_keys & (1U << 3)) != 0U)
         {
             Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
             dual_pose_sequence = 1U;
             dual_pose_sequence_stage = 1U;
             pd13_pd5_high_seen = false;
+            pd13_pd5_delay_started = false;
             pd13_10_index = 0U;
             pd14_10_index = 0U;
             pd15_10_index = 0U;
