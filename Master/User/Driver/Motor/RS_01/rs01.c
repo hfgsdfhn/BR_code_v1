@@ -236,7 +236,7 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->target = 0.0f;
     m->continuous_valid = false;
     m->reconnect_retry_tick = HAL_GetTick() - 20U;
-    (void)RS01_BuildSpecial(m, RS01_FALSE);
+    (void)RS01_BuildSpecial(m, RS01_ENABLE);
     return HAL_OK;
 }
 

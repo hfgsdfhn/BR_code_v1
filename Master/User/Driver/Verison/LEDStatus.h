@@ -49,8 +49,10 @@ static const LEDStatus_Color LEDStatus_ColorTable[] =
 #define LED_STATUS_COLOR_COUNT \
     ((uint8_t)(sizeof(LEDStatus_ColorTable) / sizeof(LEDStatus_ColorTable[0])))
 
-static uint8_t LEDStatus_CurrentIndex = LED_STATUS_COLOR_COUNT - 1U;
+static uint8_t LEDStatus_CurrentIndex;
+static uint8_t LEDStatus_LibraryActive;
 static uint8_t LEDStatus_LastButtonState;
+static uint8_t LEDStatus_ButtonStateInitialized;
 
 #define LED_STATUS_BUTTON_ACTIVE_LEVEL GPIO_PIN_RESET
 
@@ -83,14 +85,29 @@ static inline void LEDStatus_Update(const remote_t *remote)
     pa6_high = ((remote->switch_state & (1U << 0U)) == 0U) ? 1U : 0U;
     pa5_low = ((remote->switch_state & (1U << 1U)) != 0U) ? 1U : 0U;
     button_pressed = (uint8_t)((remote->key[0] >> 4U) & 0x01U);
+    /* Synchronize the initial remote state without treating it as a press. */
+    if (LEDStatus_ButtonStateInitialized == 0U)
+    {
+        LEDStatus_LastButtonState = button_pressed;
+        LEDStatus_ButtonStateInitialized = 1U;
+        return;
+    }
 
     if ((pa6_high != 0U) && (pa5_low != 0U) &&
         (button_pressed != 0U) && (LEDStatus_LastButtonState == 0U))
     {
-        LEDStatus_CurrentIndex++;
-        if (LEDStatus_CurrentIndex >= LED_STATUS_COLOR_COUNT)
+        if (LEDStatus_LibraryActive != 0U)
+        {
+            LEDStatus_CurrentIndex++;
+            if (LEDStatus_CurrentIndex >= LED_STATUS_COLOR_COUNT)
+            {
+                LEDStatus_CurrentIndex = 0U;
+            }
+        }
+        else
         {
             LEDStatus_CurrentIndex = 0U;
+            LEDStatus_LibraryActive = 1U;
         }
         LEDStatus_ApplyCurrent();
     }

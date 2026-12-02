@@ -14,6 +14,7 @@ volatile float m2006_trajectory_time_s = 0.0f;
 
 static int16_t m2006_command_current[M2006_MOTOR_COUNT];
 
+
 static uint16_t M2006_ReadU16(const uint8_t *data)
 {
     return ((uint16_t)data[0] << 8U) | data[1];
@@ -501,7 +502,8 @@ int16_t M2006_Calc(m2006_t *motor,
 
     if (motor->startup_zero_calibrating)
     {
-        if (motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
+        if (motor->received && motor->feedback_online &&
+            motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
         {
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
