@@ -1,4 +1,4 @@
-#include "ethernet.h"
+﻿#include "ethernet.h"
 #include "br_protocol.h"
 #include "spi.h"
 #include "wizchip_conf.h"
@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* W5500 硬件配置 */
+/* W5500 纭欢閰嶇疆 */
 #define W5500_CS_LOW()       HAL_GPIO_WritePin(GPIOA, GPIO_PIN_15, GPIO_PIN_RESET)
 #define W5500_CS_HIGH()      HAL_GPIO_WritePin(GPIOA, GPIO_PIN_15, GPIO_PIN_SET)
 
@@ -33,9 +33,13 @@ static uint8_t s_udp_receive_buffer[2048];
 static osThreadId_t s_udp_task_handle = NULL;
 static osMutexId_t s_udp_socket_mutex = NULL;
 static uint32_t s_tx_sequence;
+static osSemaphoreId_t s_spi_dma_done;
+static uint8_t s_spi_dma_tx[2048] __ALIGNED(32);
+static uint8_t s_spi_dma_rx[2048] __ALIGNED(32);
 
 static void W5500_UdpTask(void *argument);
 static uint8_t W5500_UdpSocketEnsure(void);
+static HAL_StatusTypeDef SPI_DMA_Transfer(const uint8_t *tx, uint8_t *rx, uint16_t len);
 
 static void BR_WriteU32(uint8_t *p, uint32_t value)
 {
@@ -90,7 +94,7 @@ static void W5500_SendArmFeedback(void)
     }
 }
 
-/* SPI 片选控�?*/
+/* SPI 鐗囬€夋帶锟?*/
 static void SPI_CS_Select(void)
 {
     W5500_CS_LOW();
@@ -101,7 +105,7 @@ static void SPI_CS_Deselect(void)
     W5500_CS_HIGH();
 }
 
-/* W5500 临界区控�?*/
+/* W5500 涓寸晫鍖烘帶锟?*/
 static osMutexId_t s_wizchip_mutex;
 static uint32_t s_wizchip_critical_depth;
 
@@ -120,62 +124,59 @@ static void SPI_CrisExit(void)
         (void)osMutexRelease(s_wizchip_mutex);
 }
 
-/* SPI 单字节读�?*/
+/* SPI 鍗曞瓧鑺傝锟?*/
+static HAL_StatusTypeDef SPI_DMA_Transfer(const uint8_t *tx, uint8_t *rx, uint16_t len)
+{
+    uint32_t cache_len = (uint32_t)((len + 31U) & ~31U);
+    if (len == 0U || len > sizeof(s_spi_dma_tx) || s_spi_dma_done == NULL) return HAL_ERROR;
+    if (osKernelGetState() != osKernelRunning)
+        return HAL_SPI_TransmitReceive(&hspi6, (uint8_t *)tx, rx, len, 100U);
+    memcpy(s_spi_dma_tx, tx, len);
+    SCB_CleanDCache_by_Addr((uint32_t *)s_spi_dma_tx, (int32_t)cache_len);
+    SCB_InvalidateDCache_by_Addr((uint32_t *)s_spi_dma_rx, (int32_t)cache_len);
+    (void)osSemaphoreAcquire(s_spi_dma_done, 0U);
+    if (HAL_SPI_TransmitReceive_DMA(&hspi6, s_spi_dma_tx, s_spi_dma_rx, len) != HAL_OK) return HAL_ERROR;
+    if (osSemaphoreAcquire(s_spi_dma_done, 100U) != osOK) { (void)HAL_SPI_Abort(&hspi6); return HAL_TIMEOUT; }
+    SCB_InvalidateDCache_by_Addr((uint32_t *)s_spi_dma_rx, (int32_t)cache_len);
+    if (rx != NULL) memcpy(rx, s_spi_dma_rx, len);
+    return HAL_OK;
+}
+
 static uint8_t SPI_ReadByte(void)
 {
-    uint8_t rx_data = 0U;
-    uint8_t tx_data = 0xFFU;
-
-    if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &rx_data, 1U, 100U) != HAL_OK)
-    {
-        return 0U;
-    }
-
-    return rx_data;
+    uint8_t tx = 0xFFU, rx = 0U;
+    (void)SPI_DMA_Transfer(&tx, &rx, 1U);
+    return rx;
 }
 
-/* SPI 单字节写�?*/
 static void SPI_WriteByte(uint8_t wb)
 {
-    uint8_t rx_data = 0U;
-
-    (void)HAL_SPI_TransmitReceive(&hspi6, &wb, &rx_data, 1U, 100U);
+    uint8_t rx = 0U;
+    (void)SPI_DMA_Transfer(&wb, &rx, 1U);
 }
 
-/* SPI 批量读取 */
 static void SPI_BusRead(uint8_t *pBuf, uint16_t len)
 {
-    uint8_t tx_data = 0xFFU;
-
-    for (uint16_t i = 0U; i < len; i++)
-    {
-        if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &pBuf[i], 1U, 100U) != HAL_OK)
-        {
-            pBuf[i] = 0U;
-        }
-    }
+    memset(s_spi_dma_tx, 0xFF, len);
+    if (SPI_DMA_Transfer(s_spi_dma_tx, pBuf, len) != HAL_OK) memset(pBuf, 0, len);
 }
 
-/* SPI 批量写入 */
 static void SPI_BusWrite(uint8_t *pBuf, uint16_t len)
 {
-    uint8_t rx_data[32];
-
-    while (len > 0U)
-    {
-        uint16_t chunk = (len > sizeof(rx_data)) ? (uint16_t)sizeof(rx_data) : len;
-
-        if (HAL_SPI_TransmitReceive(&hspi6, pBuf, rx_data, chunk, 100U) != HAL_OK)
-        {
-            return;
-        }
-
-        pBuf += chunk;
-        len = (uint16_t)(len - chunk);
-    }
+    (void)SPI_DMA_Transfer(pBuf, NULL, len);
 }
 
-/* W5500 初始�?*/
+void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi)
+{
+    if (hspi == &hspi6 && s_spi_dma_done != NULL) (void)osSemaphoreRelease(s_spi_dma_done);
+}
+
+void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
+{
+    if (hspi == &hspi6 && s_spi_dma_done != NULL) (void)osSemaphoreRelease(s_spi_dma_done);
+}
+
+/* W5500 鍒濆锟?*/
 void W5500_Port_Init(void)
 {
     wiz_NetInfo net_info = {0};
@@ -186,13 +187,13 @@ void W5500_Port_Init(void)
     if (s_wizchip_mutex == NULL)
         s_wizchip_mutex = osMutexNew(NULL);
 
-    /* 注册 W5500 底层驱动 */
+    /* 娉ㄥ唽 W5500 搴曞眰椹卞姩 */
     reg_wizchip_cris_cbfunc(SPI_CrisEnter, SPI_CrisExit);
     reg_wizchip_cs_cbfunc(SPI_CS_Select, SPI_CS_Deselect);
     reg_wizchip_spi_cbfunc(SPI_ReadByte, SPI_WriteByte);
     reg_wizchip_spiburst_cbfunc(SPI_BusRead, SPI_BusWrite);
 
-    /* 配置 Socket 收发缓冲区，每个 2 KB */
+    /* 閰嶇疆 Socket 鏀跺彂缂撳啿鍖猴紝姣忎釜 2 KB */
     uint8_t tx_size[8] = {2, 2, 2, 2, 2, 2, 2, 2};
     uint8_t rx_size[8] = {2, 2, 2, 2, 2, 2, 2, 2};
 
@@ -201,7 +202,7 @@ void W5500_Port_Init(void)
         return;
     }
 
-    /* 配置 MAC 地址 */
+    /* 閰嶇疆 MAC 鍦板潃 */
     net_info.mac[0] = W5500_MAC0;
     net_info.mac[1] = W5500_MAC1;
     net_info.mac[2] = W5500_MAC2;
@@ -214,7 +215,7 @@ void W5500_Port_Init(void)
     net_info.ip[2] = 7U;
     net_info.ip[3] = 100U;
 
-    /* 配置子网掩码 */
+    /* 閰嶇疆瀛愮綉鎺╃爜 */
     net_info.sn[0] = 255U;
     net_info.sn[1] = 255U;
     net_info.sn[2] = 255U;
@@ -236,7 +237,7 @@ void W5500_Port_Init(void)
 
 }
 
-/* 创建 UDP 通信任务 */
+/* 鍒涘缓 UDP 閫氫俊浠诲姟 */
 void W5500_UdpInit(void)
 {
     const osThreadAttr_t udp_task_attributes = {

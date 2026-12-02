@@ -22,6 +22,7 @@ extern "C"
 #define STP23L_POINT_COUNT 12U
 #define STP23L_FRAME_SIZE 195U
 #define STP23L_DATA_SIZE 184U
+#define STP23L_CHECKSUM_SEED 0xBAU
 
     typedef struct
     {
@@ -71,3 +72,4 @@ extern "C"
 #endif
 
 #endif
+

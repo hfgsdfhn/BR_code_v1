@@ -197,8 +197,10 @@ static uint8_t STP23L_IsValidFrame(void)
         return 0U;
     }
 
-    checksum = 0U;
-    for (index = 4U; index < STP23L_CHECKSUM_OFFSET; ++index)
+    /* Official STP23L example: start with the 6-byte header sum (0xBA),
+       then add the 184-byte payload. */
+    checksum = STP23L_CHECKSUM_SEED;
+    for (index = STP23L_DATA_OFFSET; index < STP23L_CHECKSUM_OFFSET; ++index)
     {
         checksum = (uint8_t)(checksum + stp23l_rx_frame[index]);
     }
@@ -291,3 +293,4 @@ static void STP23L_ExitCritical(uint32_t primask)
         __enable_irq();
     }
 }
+

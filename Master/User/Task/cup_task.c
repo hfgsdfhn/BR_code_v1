@@ -77,12 +77,12 @@ static void SuctionCup_KeepTrailingHeader(suction_stp23l_parser_t *parser)
 
 static uint8_t SuctionCup_IsValidFrame(const suction_stp23l_parser_t *parser)
 {
-    uint8_t checksum = 0U;
+    uint8_t checksum = STP23L_CHECKSUM_SEED;
     uint16_t index;
     if (parser->frame[4] != STP23L_DEVICE_ADDRESS || parser->frame[5] != STP23L_DISTANCE_COMMAND ||
         SuctionCup_ReadU16(&parser->frame[6]) != 0U || SuctionCup_ReadU16(&parser->frame[8]) != STP23L_DATA_SIZE)
         return 0U;
-    for (index = 4U; index < STP23L_CHECKSUM_OFFSET; ++index)
+    for (index = STP23L_DATA_OFFSET; index < STP23L_CHECKSUM_OFFSET; ++index)
         checksum = (uint8_t)(checksum + parser->frame[index]);
     return (uint8_t)(checksum == parser->frame[STP23L_CHECKSUM_OFFSET]);
 }
@@ -732,3 +732,4 @@ void SuctionCup_Task(void *argument)
         osDelay((osKernelGetTickFreq() * 2U + 999U) / 1000U);
     }
 }
+
