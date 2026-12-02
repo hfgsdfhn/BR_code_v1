@@ -207,9 +207,9 @@ void Status_Task(void *argument)
 
     Status_InitGpio();
     WS2812B_Init(&LEDStrip, &htim1, TIM_CHANNEL_2, 20U);
-    osDelay(100U);
+    osDelay(500U);
     LEDStrip_setcolor(&LEDStrip, 1U, 20U, LEDStrip_R, LEDStrip_G, LEDStrip_B, LEDStrip_Brightness);
-    osDelay(2U);
+    osDelay(10U);
     LEDStrip_setcolor(&LEDStrip, 1U, 20U, LEDStrip_R, LEDStrip_G, LEDStrip_B, LEDStrip_Brightness);
     tick = osKernelGetTickCount();
 

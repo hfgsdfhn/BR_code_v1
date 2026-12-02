@@ -16,7 +16,7 @@
 #include <stddef.h>
 
 volatile uint8_t suction_enable = 1U;
-volatile float suction_target[2][3];
+volatile float suction_target[2][3] = {{5.0f, 5.0f, 5.0f}, {5.0f, 5.0f, 5.0f}};
 static volatile uint8_t pd13_stp_state;
 static bool pd13_stp_started[2];
 static bool pd13_stp_done[2];

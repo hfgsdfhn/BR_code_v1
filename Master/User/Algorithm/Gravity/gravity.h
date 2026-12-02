@@ -1,4 +1,4 @@
-#ifndef BR_GRAVITY_H
+﻿#ifndef BR_GRAVITY_H
 #define BR_GRAVITY_H
 
 #include <stdbool.h>

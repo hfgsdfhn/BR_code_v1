@@ -69,6 +69,9 @@ void WS2812B_Init(WS2812B_HandleTypeDef *strip,
 
     memset(ws2812b_colors, 0, sizeof(ws2812b_colors));
     ws2812b_rebuild_buffer();
+    strip->timer->Instance->CCR2 = 0U;
+    ws2812b_clean_cache(strip->dma_buffer,
+                        (uint32_t)strip->dma_length * sizeof(uint16_t));
 }
 
 void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
