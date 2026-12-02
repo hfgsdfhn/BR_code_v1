@@ -596,7 +596,7 @@ m2006_output_current:
     }
     return (int16_t)(current_raw - 0.5f);
 }
-
+ 
 void M2006_GetPositionDegrees(const m2006_t *motor, volatile float *position_degrees)
 {
     if (position_degrees != NULL)
