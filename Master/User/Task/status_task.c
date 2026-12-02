@@ -211,10 +211,30 @@ void Status_Task(void *argument)
     LEDStrip_setcolor(&LEDStrip, 1U, 20U, LEDStrip_R, LEDStrip_G, LEDStrip_B, LEDStrip_Brightness);
     osDelay(10U);
     LEDStrip_setcolor(&LEDStrip, 1U, 20U, LEDStrip_R, LEDStrip_G, LEDStrip_B, LEDStrip_Brightness);
+
+    uint8_t last_led_r = LEDStrip_R;
+    uint8_t last_led_g = LEDStrip_G;
+    uint8_t last_led_b = LEDStrip_B;
+    float last_led_brightness = LEDStrip_Brightness;
+
     tick = osKernelGetTickCount();
 
     for (;;)
     {
+        if ((LEDStrip_R != last_led_r) ||
+            (LEDStrip_G != last_led_g) ||
+            (LEDStrip_B != last_led_b) ||
+            (LEDStrip_Brightness != last_led_brightness))
+        {
+            LEDStrip_setcolor(&LEDStrip, 1U, 20U,
+                              LEDStrip_R, LEDStrip_G, LEDStrip_B,
+                              LEDStrip_Brightness);
+            last_led_r = LEDStrip_R;
+            last_led_g = LEDStrip_G;
+            last_led_b = LEDStrip_B;
+            last_led_brightness = LEDStrip_Brightness;
+        }
+
         bool can1_bus_off = ((hfdcan1.Instance->PSR & FDCAN_PSR_BO) != 0U);
         bool can2_bus_off = ((hfdcan2.Instance->PSR & FDCAN_PSR_BO) != 0U);
         bool can3_bus_off = ((hfdcan3.Instance->PSR & FDCAN_PSR_BO) != 0U);
