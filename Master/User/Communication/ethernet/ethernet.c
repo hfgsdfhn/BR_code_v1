@@ -128,9 +128,10 @@ static void SPI_CrisExit(void)
 static HAL_StatusTypeDef SPI_DMA_Transfer(const uint8_t *tx, uint8_t *rx, uint16_t len)
 {
     uint32_t cache_len = (uint32_t)((len + 31U) & ~31U);
-    if (len == 0U || len > sizeof(s_spi_dma_tx) || s_spi_dma_done == NULL) return HAL_ERROR;
+    if (len == 0U || len > sizeof(s_spi_dma_tx)) return HAL_ERROR;
     if (osKernelGetState() != osKernelRunning)
         return HAL_SPI_TransmitReceive(&hspi6, (uint8_t *)tx, rx, len, 100U);
+    if (s_spi_dma_done == NULL) return HAL_ERROR;
     memcpy(s_spi_dma_tx, tx, len);
     SCB_CleanDCache_by_Addr((uint32_t *)s_spi_dma_tx, (int32_t)cache_len);
     SCB_InvalidateDCache_by_Addr((uint32_t *)s_spi_dma_rx, (int32_t)cache_len);
@@ -249,6 +250,8 @@ void W5500_UdpInit(void)
 
     if (s_udp_socket_mutex == NULL)
         s_udp_socket_mutex = osMutexNew(NULL);
+    if (s_spi_dma_done == NULL)
+        s_spi_dma_done = osSemaphoreNew(1U, 0U, NULL);
 
     if (s_udp_task_handle == NULL)
         s_udp_task_handle = osThreadNew(W5500_UdpTask, NULL, &udp_task_attributes);
@@ -282,8 +285,10 @@ static void W5500_UdpTask(void *argument)
     uint8_t remote_ip[4];
     uint16_t remote_port;
     uint32_t now_ms;
+    uint32_t last_tx_ms;
 
     BR_PoseState_Init(osKernelGetTickCount());
+    last_tx_ms = osKernelGetTickCount();
 
     for (;;)
     {
@@ -303,14 +308,11 @@ static void W5500_UdpTask(void *argument)
 
         now_ms = osKernelGetTickCount();
         BR_PoseState_Poll(now_ms);
-        /* Temporarily disable Ethernet transmission. UDP receive and state handling remain active. */
-        /*
         if ((uint32_t)(now_ms - last_tx_ms) >= W5500_UDP_TX_PERIOD_MS)
         {
             W5500_SendArmFeedback();
             last_tx_ms = now_ms;
         }
-        */
         osDelay(W5500_UDP_POLL_MS);
     }
 }
