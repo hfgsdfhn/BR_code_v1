@@ -293,7 +293,7 @@ HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
     motor->startup_hold_pending = true;
     {
         can_frame_t frame;
-        J4310_BuildDisable(motor, &frame);
+        J4310_BuildEnable(motor, &frame);
         (void)BspCan_Send(&frame);
     }
     memset(&j4310_online_mit, 0, sizeof(j4310_online_mit));

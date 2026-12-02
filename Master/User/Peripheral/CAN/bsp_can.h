@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include "fdcan.h"
 
-#define BSP_CAN_RX_QUEUE_DEPTH 64U
+#define BSP_CAN_RX_QUEUE_DEPTH 128U
 #define BSP_CAN_RX_MAX_FRAMES_PER_SLICE 8U
 
 #define BSP_CAN_RECOVER_INTERVAL_MS 10U

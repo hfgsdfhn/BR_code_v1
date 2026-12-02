@@ -502,13 +502,12 @@ int16_t M2006_Calc(m2006_t *motor,
 
     if (motor->startup_zero_calibrating)
     {
-        if (motor->received && motor->feedback_online &&
-            motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
+        if (motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
         {
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 5.0f);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 0.0f);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;

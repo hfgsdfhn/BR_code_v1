@@ -68,7 +68,6 @@ void M3508_ResetSoftwareZero(m3508_t *motor)
 {
     if (motor == NULL || !motor->received)
         return;
-    motor->last_encoder = motor->encoder;
     motor->total_encoder = 0;
     motor->position_rad = 0.0f;
     motor->target_position_rad = 0.0f;
@@ -462,13 +461,12 @@ int16_t M3508_Calc(m3508_t *motor,
 
     if (motor->startup_zero_calibrating)
     {
-        if (motor->received && motor->feedback_online &&
-            motor->zero_stable_frames >= M3508_ZERO_STABLE_FRAMES)
+        if (motor->zero_stable_frames >= M3508_ZERO_STABLE_FRAMES)
         {
             M3508_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M3508_SetTargetDeferred(motor, M3508_MODE_POSITION, 5.0f);
+            M3508_SetTargetDeferred(motor, M3508_MODE_POSITION, 0.0f);
             return 0;
         }
         motor->mode = M3508_MODE_SPEED;

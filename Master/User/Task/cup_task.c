@@ -16,7 +16,7 @@
 #include <stddef.h>
 
 volatile uint8_t suction_enable = 1U;
-volatile float suction_target[2][3] = {{5.0f, 5.0f, 5.0f}, {5.0f, 5.0f, 5.0f}};
+volatile float suction_target[2][3];
 static volatile uint8_t pd13_stp_state;
 static bool pd13_stp_started[2];
 static bool pd13_stp_done[2];
@@ -351,9 +351,6 @@ void SuctionCup_Service(void)
                      ? BR_M2006_CUP1_ROTATION_TRAJECTORY_TIME_S
                      : BR_M2006_CUP1_TRAJECTORY_TIME_S);
         }
-        /* The trajectory bypass belongs to arm IK and must never affect cup motors. */
-        m2006_ucup[i].trajectory_bypass = false;
-        m2006_dcup[i].trajectory_bypass = false;
         bool up_ready = m2006_ucup[i].feedback_online;
         bool down_ready = m2006_dcup[i].feedback_online;
 

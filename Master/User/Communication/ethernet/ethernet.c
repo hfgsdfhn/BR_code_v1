@@ -281,7 +281,6 @@ static void W5500_UdpTask(void *argument)
     uint8_t remote_ip[4];
     uint16_t remote_port;
     uint32_t now_ms;
-    uint32_t last_tx_ms = 0U;
 
     BR_PoseState_Init(osKernelGetTickCount());
 
@@ -303,11 +302,14 @@ static void W5500_UdpTask(void *argument)
 
         now_ms = osKernelGetTickCount();
         BR_PoseState_Poll(now_ms);
+        /* Temporarily disable Ethernet transmission. UDP receive and state handling remain active. */
+        /*
         if ((uint32_t)(now_ms - last_tx_ms) >= W5500_UDP_TX_PERIOD_MS)
         {
             W5500_SendArmFeedback();
             last_tx_ms = now_ms;
         }
+        */
         osDelay(W5500_UDP_POLL_MS);
     }
 }

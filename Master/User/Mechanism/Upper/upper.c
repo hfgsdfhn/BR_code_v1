@@ -38,7 +38,7 @@ static volatile bool arm_ik_hold_requested[2];
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
 
-volatile float br_root_m2006_trajectory_time_s = 2.0f;
+volatile float br_root_m2006_trajectory_time_s = 1.0f;
 volatile float br_root_rs01_trajectory_time_s = 0.5f;
 volatile float br_big_arm_rs00_trajectory_time_s = 1.4f;
 volatile float br_small_arm_rs00_trajectory_time_s = 1.0f;
