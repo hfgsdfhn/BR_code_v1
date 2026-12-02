@@ -16,6 +16,8 @@ volatile float j4310_tau_ff_nm = 0.0f;
 
 #include <string.h>
 
+extern volatile uint8_t arm_enable;
+
 static j4310_online_mit_state_t j4310_online_mit;
 static uint32_t j4310_feedback_sequence;
 static uint32_t j4310_online_feedback_sequence;
@@ -289,7 +291,7 @@ HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
     motor->motor_id = motor_id;
     motor->master_id = J4310_DEFAULT_MASTER_ID;
     motor->direction = (direction < 0) ? -1 : 1;
-    motor->mode = J4310_MODE_POSITION;
+    motor->mode = (arm_enable != 0U) ? J4310_MODE_MIT : J4310_MODE_DAMPING;
     motor->startup_hold_pending = true;
     {
         can_frame_t frame;

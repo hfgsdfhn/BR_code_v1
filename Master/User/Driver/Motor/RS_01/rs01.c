@@ -8,6 +8,8 @@
 #include <math.h>
 #include <string.h>
 
+extern volatile uint8_t arm_enable;
+
 volatile float rs01_trajectory_max_speed_rad_s = 32.9867f;
 volatile float rs01_trajectory_max_acceleration_rad_s2 = 30.0f;
 
@@ -232,7 +234,7 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->hcan = hcan;
     m->id = id;
     m->direction = (direction < 0) ? -1 : 1;
-    m->mode = RS_MODE_STOP;
+    m->mode = (arm_enable != 0U) ? RS_MODE_MIT : RS_MODE_DAMPING;
     m->target = 0.0f;
     m->continuous_valid = false;
     m->reconnect_retry_tick = HAL_GetTick() - 20U;
@@ -609,11 +611,20 @@ void RS01_Service(rs01_t *m)
         }
         return;
     }
-    if ((!m->feedback_valid || !m->enabled) &&
-        (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+    if (!m->feedback_valid || !m->enabled)
     {
-        m->reconnect_retry_tick = now;
-        (void)RS01_BuildSpecial(m, RS01_ENABLE);
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS01_BuildSpecial(m, RS01_ENABLE);
+        }
+        if ((uint32_t)(now - m->last_control_tick) >= 2U)
+        {
+            m->last_control_tick = now;
+            if (RS01_EnsureMitMode(m))
+                (void)RS01_PollFeedback(m);
+        }
+        return;
     }
     if (m->mode == RS_MODE_STOP)
     {

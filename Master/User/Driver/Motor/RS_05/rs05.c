@@ -8,6 +8,8 @@
 #include <math.h>
 #include <string.h>
 
+extern volatile uint8_t arm_enable;
+
 volatile float rs05_trajectory_max_speed_rad_s = 50.2655f;
 volatile float rs05_trajectory_max_acceleration_rad_s2 = 30.0f;
 
@@ -196,7 +198,7 @@ HAL_StatusTypeDef RS05_Init(rs05_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->hcan = hcan;
     m->id = id;
     m->direction = (direction < 0) ? -1 : 1;
-    m->mode = RS_MODE_STOP;
+    m->mode = (arm_enable != 0U) ? RS_MODE_MIT : RS_MODE_DAMPING;
     m->continuous_valid = false;
     m->continuous_position = 0.0f;
     (void)RS05_BuildSpecial(m, RS05_ENABLE);
