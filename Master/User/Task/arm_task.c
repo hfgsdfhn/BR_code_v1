@@ -132,19 +132,6 @@ bool Arm_TxQueueInit(void)
     return br_mutex != NULL;
 }
 
-void Arm_TxTask(void *argument)
-{
-    (void)argument;
-    for (;;)
-    {
-        {
-            uint32_t now = HAL_GetTick();
-            Upper_Service(now);
-        }
-        osDelay(2U);
-    }
-}
-
 static bool arm_set_command(uint8_t arm, arm_joint_t joint, arm_mode_t mode, float target, float tau)
 {
     if (arm >= 2U || joint >= ARM_JOINT_COUNT || !isfinite(target) || !isfinite(tau) || br_mutex == NULL)
@@ -696,6 +683,7 @@ void Arm_Task(void *argument)
         if (latest_status_valid)
             Arm_ProcessRemote(&latest_status);
         Arm_UpdateDualPoseSequence();
+        Upper_Service(HAL_GetTick());
         next += (osKernelGetTickFreq() * 2U + 999U) / 1000U;
         if (osDelayUntil(next) != osOK)
             next = osKernelGetTickCount();

@@ -43,7 +43,6 @@ extern volatile uint8_t arm_joint_zero_calibration[2][5];
 void Arm_TaskInit(void);
 void Arm_TaskStop(void);
 void Arm_Task(void *argument);
-void Arm_TxTask(void *argument);
 void Arm_OnFrame(const can_frame_t *frame);
 bool Arm_TxQueueInit(void);
 

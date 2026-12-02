@@ -129,22 +129,6 @@ void My_RtosInit(void)
     (void)BspCan_RxQueueInit();
     can_rx_task_handle = osThreadNew(BspCan_RxTask, NULL, &can_rx_task_attributes);
     (void)Arm_TxQueueInit();
-    {
-        const osThreadAttr_t attributes = {
-            .name = "Arm_Can_Tx_Task",
-            .stack_size = 2048U,
-            .priority = osPriorityNormal,
-        };
-        (void)osThreadNew(Arm_TxTask, NULL, &attributes);
-    }
-    {
-        const osThreadAttr_t attributes = {
-            .name = "Cup_Can_Tx_Task",
-            .stack_size = 2048U,
-            .priority = osPriorityNormal,
-        };
-        (void)osThreadNew(SuctionCup_Task, NULL, &attributes);
-    }
     W5500_UdpInit();
     uart_task_handle = osThreadNew(BspUart_Task, NULL, &uart_task_attributes);
 }
