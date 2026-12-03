@@ -201,6 +201,7 @@ HAL_StatusTypeDef RS05_Init(rs05_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->mode = (arm_enable != 0U) ? RS_MODE_MIT : RS_MODE_DAMPING;
     m->continuous_valid = false;
     m->continuous_position = 0.0f;
+    m->reconnect_retry_tick = HAL_GetTick() - 20U;
     (void)RS05_BuildSpecial(m, RS05_ENABLE);
     return HAL_OK;
 }
@@ -592,6 +593,16 @@ void RS05_Service(rs05_t *m)
         }
     }
 
+    if (!m->feedback_valid || !m->enabled)
+    {
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS05_BuildSpecial(m, RS05_ENABLE);
+        }
+        return;
+    }
+
     if (m->mechanical_zero_request)
     {
         if (!m->zero_disable_sent)
@@ -613,21 +624,6 @@ void RS05_Service(rs05_t *m)
                 if (RS05_SendSetZero(m))
                     m->zero_retry_tick = now;
             }
-        }
-        return;
-    }
-    if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
-    {
-        m->reconnect_retry_tick = now;
-        (void)RS05_BuildSpecial(m, RS05_ENABLE);
-    }
-    if (m->mode == RS_MODE_STOP || !m->enabled)
-    {
-        if ((uint32_t)(now - m->last_control_tick) >= 2U)
-        {
-            m->last_control_tick = now;
-            if (RS05_EnsureMitMode(m))
-                (void)RS05_PollFeedback(m);
         }
         return;
     }

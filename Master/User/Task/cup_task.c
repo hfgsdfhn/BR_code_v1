@@ -1,4 +1,4 @@
-#include "cup_task.h"
+﻿#include "cup_task.h"
 
 #include "../Mechanism/Chassis/chassis.h"
 #include "../Mechanism/Upper/cup_config.h"
@@ -10,6 +10,7 @@
 #include "my_main.h"
 #include "status_task.h"
 #include "upper.h"
+#include "../Communication/xp_djboard.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -53,109 +54,40 @@ __ALIGNED(32) volatile float suction_feedback_angle[2][3];
 volatile float ustp23l_distance_cm;
 volatile float dstp23l_distance_cm;
 
-static suction_stp23l_parser_t up_stp23l_parser;
-static suction_stp23l_parser_t down_stp23l_parser;
+static STP23L_Handle up_stp23l;
+static STP23L_Handle down_stp23l;
 
-static uint16_t SuctionCup_ReadU16(const uint8_t *data)
+static void SuctionCup_UpdateDistance(STP23L_Handle *handle, volatile float *distance_cm)
 {
-    return (uint16_t)((uint16_t)data[0] | ((uint16_t)data[1] << 8U));
-}
-
-static void SuctionCup_KeepTrailingHeader(suction_stp23l_parser_t *parser)
-{
-    uint16_t trailing_count = 0U;
-    uint16_t index = STP23L_FRAME_SIZE;
-    while (index > 0U && trailing_count < STP23L_HEADER_SIZE && parser->frame[index - 1U] == STP23L_HEADER_BYTE)
-    {
-        --index;
-        ++trailing_count;
-    }
-    for (index = 0U; index < trailing_count; ++index)
-        parser->frame[index] = STP23L_HEADER_BYTE;
-    parser->index = trailing_count;
-}
-
-static uint8_t SuctionCup_IsValidFrame(const suction_stp23l_parser_t *parser)
-{
-    uint8_t checksum = STP23L_CHECKSUM_SEED;
-    uint16_t index;
-    if (parser->frame[4] != STP23L_DEVICE_ADDRESS || parser->frame[5] != STP23L_DISTANCE_COMMAND ||
-        SuctionCup_ReadU16(&parser->frame[6]) != 0U || SuctionCup_ReadU16(&parser->frame[8]) != STP23L_DATA_SIZE)
-        return 0U;
-    for (index = STP23L_DATA_OFFSET; index < STP23L_CHECKSUM_OFFSET; ++index)
-        checksum = (uint8_t)(checksum + parser->frame[index]);
-    return (uint8_t)(checksum == parser->frame[STP23L_CHECKSUM_OFFSET]);
-}
-
-static float SuctionCup_DecodeDistanceCm(const suction_stp23l_parser_t *parser)
-{
-    uint32_t sum = 0U;
-    uint32_t count = 0U;
-    uint32_t index;
-    for (index = 0U; index < STP23L_POINT_COUNT; ++index)
-    {
-        uint16_t offset = (uint16_t)(STP23L_DATA_OFFSET + index * STP23L_POINT_SIZE);
-        int16_t distance_mm = (int16_t)SuctionCup_ReadU16(&parser->frame[offset]);
-        uint8_t confidence = parser->frame[offset + 8U];
-        if (distance_mm > 0 && confidence > 0U)
-        {
-            sum += (uint16_t)distance_mm;
-            ++count;
-        }
-    }
-    return (count == 0U) ? 0.0f : ((float)sum / (float)count) / 10.0f;
-}
-
-static void SuctionCup_ParseBytes(suction_stp23l_parser_t *parser, const uint8_t *data, uint16_t size,
-                                  volatile float *distance_cm)
-{
-    uint16_t byte_index;
-    if (parser == NULL || data == NULL || distance_cm == NULL)
-        return;
-    for (byte_index = 0U; byte_index < size; ++byte_index)
-    {
-        uint8_t byte = data[byte_index];
-        if (parser->index < STP23L_HEADER_SIZE)
-        {
-            if (byte == STP23L_HEADER_BYTE)
-                parser->frame[parser->index++] = byte;
-            else
-                parser->index = 0U;
-            continue;
-        }
-        parser->frame[parser->index++] = byte;
-        if (parser->index < STP23L_FRAME_SIZE)
-            continue;
-        if (SuctionCup_IsValidFrame(parser) != 0U)
-        {
-            *distance_cm = SuctionCup_DecodeDistanceCm(parser);
-            parser->index = 0U;
-        }
-        else
-        {
-            SuctionCup_KeepTrailingHeader(parser);
-        }
-    }
+    uint16_t distance_mm;
+    if (STP23L_GetAverageDistance(handle, 1U, &distance_mm) != 0U)
+        *distance_cm = (float)distance_mm / 10.0f;
 }
 
 void UStp23lRx(const uint8_t *data, uint16_t size)
 {
-    SuctionCup_ParseBytes(&up_stp23l_parser, data, size, &ustp23l_distance_cm);
+    STP23L_ParseBytes(&up_stp23l, data, size);
+    SuctionCup_UpdateDistance(&up_stp23l, &ustp23l_distance_cm);
 }
 
 void DStp23lRx(const uint8_t *data, uint16_t size)
 {
-    SuctionCup_ParseBytes(&down_stp23l_parser, data, size, &dstp23l_distance_cm);
+    STP23L_ParseBytes(&down_stp23l, data, size);
+    SuctionCup_UpdateDistance(&down_stp23l, &dstp23l_distance_cm);
 }
 
 void SuctionCup_Init(void)
 {
+    STP23L_Init(&up_stp23l);
+    STP23L_Init(&down_stp23l);
     (void)BspUart_RegisterRxCallback(BSP_UART_UP_STP23L, UStp23lRx);
     (void)BspUart_RegisterRxCallback(BSP_UART_DOWN_STP23L, DStp23lRx);
 }
-
 void SuctionCup_OnFrame(const can_frame_t *frame)
 {
+    if (XpDjBoard_OnFrame(frame))
+        return;
+
     unsigned i;
     if (frame == NULL)
         return;
@@ -186,7 +118,6 @@ static void SuctionCup_SendGroupFrames(void)
     can_frame_t frame;
     int16_t can2_current[4] = {0};
     int16_t can2_high_current[4] = {0};
-    int16_t can3_current[4] = {0};
 
     can2_current[0] = M2006_Calc(&m2006_larm, 0.002f);
     can2_current[1] = M2006_Calc(&m2006_dcup[0], 0.002f);
@@ -200,12 +131,9 @@ static void SuctionCup_SendGroupFrames(void)
     frame.hfdcan = &hfdcan2;
     (void)BspCan_Send(&frame);
 
-    can3_current[1] = M2006_Calc(&m2006_ucup[0], 0.002f);
-    can3_current[2] = M2006_Calc(&m2006_ucup[1], 0.002f);
-    M2006_BuildGroupFrame(1U, can3_current, &frame);
-    frame.hfdcan = &hfdcan3;
-    (void)BspCan_Send(&frame);
+    XpDjBoard_SendTargets(suction_enable);
 }
+
 static void SuctionCup_MotorWatchdog(void)
 {
     bool online_now[5];
@@ -732,4 +660,10 @@ void SuctionCup_Task(void *argument)
         osDelay((osKernelGetTickFreq() * 2U + 999U) / 1000U);
     }
 }
+
+
+
+
+
+
 

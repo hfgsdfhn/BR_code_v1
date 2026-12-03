@@ -1,4 +1,4 @@
-﻿#include "upper.h"
+#include "upper.h"
 #include "cup_config.h"
 #include "cup_task.h"
 #include "arm_task.h"
@@ -697,10 +697,11 @@ void Upper_Service(uint32_t now) {
     rs00_t *rs00 = a == 0U ? rs00_larm : rs00_rarm;
     rs05_t *rs05 = a == 0U ? &rs05_larm : &rs05_rarm;
     j4310_t *j4310 = a == 0U ? &j4310_larm : &j4310_rarm;
-    bool online = rs00[0].feedback_valid && rs00[1].feedback_valid &&
-                  rs05->feedback_valid && j4310->feedback.received &&
-                  (a == ARM_LARM_INDEX ? m2006_larm.feedback_online : rs01_rarm.feedback_valid);
-    arm_debug_online[a] = online ? 1U : 0U;
+    /* Each motor is serviced independently. Feedback loss on one joint must not
+       gate enable or command generation for the other joints. */
+    arm_debug_online[a] = (rs00[0].feedback_valid && rs00[1].feedback_valid &&
+                           rs05->feedback_valid && j4310->feedback.received &&
+                           (a == ARM_LARM_INDEX ? m2006_larm.feedback_online : rs01_rarm.feedback_valid)) ? 1U : 0U;
     uint8_t ik_success = 0U;
     uint8_t ik_target_valid = 0U;
     uint8_t ik_target_source = 0U;
@@ -735,10 +736,10 @@ void Upper_Service(uint32_t now) {
       arm_ik_has_valid_target[a] = false;
       arm_ik_tool_pitch_valid[a] = false;
     }
-    else if (online && (arm_ik_hold_requested[a]
+    else if (arm_ik_hold_requested[a]
                        ? (root_enabled && shoulder_enabled && elbow_enabled && wrist_enabled &&
                           Upper_HoldArmIK(a, q, q_deg))
-                       : Upper_UpdateArmIK(a, q, dt)))
+                       : Upper_UpdateArmIK(a, q, dt))
     {
       ik_success = 1U;
       ik_target_valid = 1U;
@@ -758,7 +759,7 @@ void Upper_Service(uint32_t now) {
     rs00[0].trajectory_bypass = bypass_trajectory;
     rs00[1].trajectory_bypass = bypass_trajectory;
     j4310->trajectory_bypass = bypass_trajectory;
-    upper_state.board[a].online = online;
+    upper_state.board[a].online = arm_debug_online[a] != 0U;
     br_gravity_models[a].payload_mass_kg = 0.174f;
     if (a == ARM_LARM_INDEX)
     {
@@ -776,7 +777,7 @@ void Upper_Service(uint32_t now) {
     }
     /* Payload compensation stays off regardless of the PD5 and PD6 outputs. */
     upper_state.board[a].gravity_ready =
-        online && BR_GravityEvaluate(&br_gravity_models[a], q, false, tau, NULL);
+        BR_GravityEvaluate(&br_gravity_models[a], q, false, tau, NULL);
     float end_position_m[3];
     if (!BR_ForwardKinematics(&br_gravity_models[a], q, end_position_m)) {
       arm_end_position_world[a][0] = 0.0f;

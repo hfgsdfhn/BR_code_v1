@@ -548,6 +548,16 @@ void RS01_Service(rs01_t *m)
         }
     }
 
+    if (!m->feedback_valid || !m->enabled)
+    {
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS01_BuildSpecial(m, RS01_ENABLE);
+        }
+        return;
+    }
+
     if (m->mechanical_zero_request)
     {
         if (!m->zero_disable_sent)
@@ -576,21 +586,6 @@ void RS01_Service(rs01_t *m)
                 if (RS01_SendSetZero(m))
                     m->zero_retry_tick = now;
             }
-        }
-        return;
-    }
-    if (!m->feedback_valid || !m->enabled)
-    {
-        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
-        {
-            m->reconnect_retry_tick = now;
-            (void)RS01_BuildSpecial(m, RS01_ENABLE);
-        }
-        if ((uint32_t)(now - m->last_control_tick) >= 2U)
-        {
-            m->last_control_tick = now;
-            if (RS01_EnsureMitMode(m))
-                (void)RS01_PollFeedback(m);
         }
         return;
     }

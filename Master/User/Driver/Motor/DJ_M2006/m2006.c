@@ -244,6 +244,7 @@ bool M2006_OnFrame(m2006_t *motor,
     motor->encoder = M2006_ReadU16(&frame->data[0]);
     motor->speed_rpm = (int16_t)M2006_ReadU16(&frame->data[2]);
     motor->current_raw = (int16_t)(motor->direction * (float)(int16_t)M2006_ReadU16(&frame->data[4]));
+    motor->temperature = frame->data[6];
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - motor->last_encoder;
@@ -640,4 +641,5 @@ void M2006_BuildSpecial(m2006_t *motor, uint8_t command)
         motor->target_position_rad = motor->position_rad;
     }
 }
+
 
