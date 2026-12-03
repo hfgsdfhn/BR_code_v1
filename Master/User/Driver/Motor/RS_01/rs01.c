@@ -1,5 +1,15 @@
 
 #include "rs01.h"
+
+static float RS01_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * RS01_ANGLE_PERIOD, RS01_ANGLE_PERIOD);
+    if (angle < 0.0f)
+    {
+        angle += RS01_ANGLE_PERIOD;
+    }
+    return angle - 0.5f * RS01_ANGLE_PERIOD;
+}
 #include "bsp_can.h"
 #include "my_main.h"
 #include "quintic_planner.h"
@@ -454,7 +464,7 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
     if (!m->ever_feedback_received)
     {
-        m->continuous_position = m->single_position;
+        m->continuous_position = RS01_NormalizeAngle(m->single_position);
         m->continuous_valid = true;
     }
     else if (m->continuous_valid)

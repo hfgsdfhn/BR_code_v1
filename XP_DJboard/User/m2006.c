@@ -78,6 +78,9 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
+    motor->zero_settle_frames = 0U;
+    motor->zero_motion_seen = false;
+    motor->zero_travel_counts = 0;
     motor->mode = M2006_MODE_SPEED;
     motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
     motor->speed_reference_valid = false;
@@ -265,7 +268,7 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
 
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 1U;
+        motor->zero_stable_frames = 0U;
         motor->received = true;
         difference = 0;
     }
@@ -275,9 +278,34 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     }
     if (motor->startup_zero_calibrating)
     {
-        if (motor->encoder == motor->last_encoder)
+        int32_t step = (difference >= 0) ? difference : -difference;
+
+        /* 电调刚上电（或被反拖/自由下滑）时先别出力：
+           要连续 300 帧反馈且转速接近 0，才认为电调启动完成、机构静止，可以开始找零。 */
+        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
         {
-            if (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES)
+            int16_t rpm = motor->speed_rpm;
+
+            if ((rpm > M2006_ZERO_MAX_SPEED_RPM) || (rpm < -M2006_ZERO_MAX_SPEED_RPM))
+                motor->zero_settle_frames = 0U;
+            else
+                motor->zero_settle_frames++;
+        }
+
+        /* 先要真的"转起来"（累计转过足够计数）再判断"不动"：
+           否则上电头几帧电机还没动就会被判成顶到限位，零点是上电位置而不是限位。 */
+        motor->zero_travel_counts += step;
+        if (motor->zero_travel_counts >= M2006_ZERO_MIN_TRAVEL_COUNTS)
+            motor->zero_motion_seen = true;
+
+        if (step <= M2006_ZERO_STILL_COUNTS)
+        {
+            /* 参考速度已经加到 -10rad/s 还没起步，说明上电就顶在限位上了，同样可判"到位" */
+            bool ref_at_target =
+                motor->reference_speed_rad_s <= (M2006_STARTUP_ZERO_SPEED_RAD_S + 0.5f);
+
+            if ((motor->zero_motion_seen || ref_at_target) &&
+                (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES))
                 motor->zero_stable_frames++;
         }
         else
@@ -313,6 +341,15 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     }
     if (feedback_needs_reanchor && motor->received)
     {
+        if (motor->startup_zero_calibrating)
+        {
+            /* 找零过程中掉过反馈（电调掉电/复位/冷启动）：编码器已经不是同一个基准，重新找零 */
+            motor->zero_settle_frames = 0U;
+            motor->zero_stable_frames = 0U;
+            motor->zero_motion_seen = false;
+            motor->zero_travel_counts = 0;
+            motor->speed_reference_valid = false;
+        }
         if (motor->mode == M2006_MODE_POSITION)
         {
             motor->target_position_rad = motor->position_rad;
@@ -465,16 +502,14 @@ void M2006_SetTarget(m2006_t *motor, m2006_mode_t mode, float target)
     }
 }
 
-void M2006_Service(m2006_t *motor, float dt_s)
+/* 只算电流、不发帧：算完由调用者在本周期末尾统一发一帧 0x200。 */
+int16_t M2006_Update(m2006_t *motor, float dt_s)
 {
-    can_frame_t frame;
     uint8_t index;
-    uint8_t group_offset;
-    uint8_t first_id;
 
     if (motor == NULL)
     {
-        return;
+        return 0;
     }
 
     if (motor->feedback_online)
@@ -490,13 +525,37 @@ void M2006_Service(m2006_t *motor, float dt_s)
     }
 
     index = (uint8_t)(motor->id - 1U);
-    group_offset = (motor->id <= 4U) ? 0U : 4U;
-    first_id = (motor->id <= 4U) ? 1U : 5U;
     m2006_command_current[index] =
         (motor->received && motor->feedback_online) ? M2006_Calc(motor, dt_s) : 0;
+    return m2006_command_current[index];
+}
+
+/* 一帧 0x200 一次带 4 个电机的电流：一个控制周期只调用一次，
+   不要每台电机各发一帧（同 ID 抢 TX 邮箱，实测每周期只出去一帧）。 */
+bool M2006_SendGroup(CAN_HandleTypeDef *hcan, uint8_t first_id)
+{
+    can_frame_t frame;
+    uint8_t group_offset;
+
+    if (hcan == NULL || (first_id != 1U && first_id != 5U))
+    {
+        return false;
+    }
+    group_offset = (first_id == 1U) ? 0U : 4U;
     M2006_BuildGroupFrame(first_id, &m2006_command_current[group_offset], &frame);
-    frame.hcan = motor->hcan;
-    (void)BspCan_Send(&frame);
+    frame.hcan = hcan;
+    return BspCan_Send(&frame);
+}
+
+/* 兼容旧调用：单台电机自己算 + 自己发（只在没有组发送的场合使用）。 */
+void M2006_Service(m2006_t *motor, float dt_s)
+{
+    if (motor == NULL)
+    {
+        return;
+    }
+    (void)M2006_Update(motor, dt_s);
+    (void)M2006_SendGroup(motor->hcan, (motor->id <= 4U) ? 1U : 5U);
 }
 
 bool M2006_Stop(m2006_t *motor)
@@ -529,6 +588,10 @@ int16_t M2006_Calc(m2006_t *motor, float dt_s)
 
     if (motor->startup_zero_calibrating)
     {
+        /* 电调刚上电的几百毫秒先不出力，等它的编码器/内部状态稳定 */
+        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
+            return 0;
+
         if (motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
         {
             M2006_ResetSoftwareZero(motor);

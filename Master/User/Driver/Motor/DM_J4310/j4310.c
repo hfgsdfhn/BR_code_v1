@@ -43,6 +43,16 @@ static float J4310_OnlineApproach(float current, float target, float smoothing)
     return current + (target - current) * smoothing;
 }
 
+static float J4310_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * J4310_TWO_PI, J4310_TWO_PI);
+    if (angle < 0.0f)
+    {
+        angle += J4310_TWO_PI;
+    }
+    return angle - 0.5f * J4310_TWO_PI;
+}
+
 static bool J4310_IsFaultState(uint8_t state)
 {
     return (state == 0x02U) || (state == 0x03U) || (state == 0x05U) || (state == 0x07U) ||
@@ -468,7 +478,7 @@ bool J4310_OnFrame(j4310_t *motor,
     raw_position_rad = motor->direction * J4310_UintToFloat(position, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
     if (!motor->position_tracking_valid)
     {
-        motor->feedback.position_rad = raw_position_rad;
+        motor->feedback.position_rad = J4310_NormalizeAngle(raw_position_rad);
         motor->position_tracking_valid = true;
         motor->set_zero_position_request = 1U;
     }

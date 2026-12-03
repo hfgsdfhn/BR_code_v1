@@ -554,11 +554,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
                 Arm_ApplyRemotePose(arm_pose_pd13_1, false);
                 pd13_wait_gpio_low[arm] = 1U;
             }
-            else
-            {
-                Arm_ApplyRemotePose(arm_pose_pd13_2, false);
-            }
-            pd13_11_by_arm[arm] = (uint8_t)((pd13_11_by_arm[arm] + 1U) % 3U);
+            pd13_11_by_arm[arm] = (pd13_11_by_arm[arm] == 0U) ? 1U : 0U;
             pd15_11_by_arm[arm] = 0U;
         }
         if ((pressed_keys & (1U << 4)) != 0U)
@@ -572,8 +568,9 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             bool gpio_low = (arm == ARM_LARM_INDEX) ? (gpio_pd5 == 0U) : (gpio_pd6 == 0U);
             if (gpio_low)
             {
-                Arm_ApplyRemotePose(arm_pose_pd14, false);
+                Arm_ApplyRemotePose(arm_pose_pd13_2, false);
                 pd13_wait_gpio_low[arm] = 0U;
+                pd13_11_by_arm[arm] = 0U;
             }
         }
         if ((pressed_keys & (1U << 5)) != 0U)
@@ -689,3 +686,5 @@ void Arm_Task(void *argument)
             next = osKernelGetTickCount();
     }
 }
+
+

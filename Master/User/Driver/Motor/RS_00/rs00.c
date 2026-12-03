@@ -1,5 +1,3 @@
-
-
 #include "rs00.h"
 #include "bsp_can.h"
 #include "my_main.h"
@@ -10,6 +8,17 @@
 #include <string.h>
 
 extern volatile uint8_t arm_enable;
+
+static float RS00_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * RS00_ANGLE_PERIOD, RS00_ANGLE_PERIOD);
+    if (angle < 0.0f)
+    {
+        angle += RS00_ANGLE_PERIOD;
+    }
+    return angle - 0.5f * RS00_ANGLE_PERIOD;
+}
+
 
 volatile float rs00_trajectory_max_speed_rad_s = 32.9867f;
 volatile float rs00_trajectory_max_acceleration_rad_s2 = 30.0f;
@@ -464,7 +473,7 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
 
         if (!m->continuous_valid)
         {
-            m->continuous_position = m->single_position;
+            m->continuous_position = RS00_NormalizeAngle(m->single_position);
         }
 
         if (!m->ever_feedback_received)

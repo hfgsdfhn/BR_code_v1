@@ -1,11 +1,34 @@
-﻿#include "bsp_can.h"
+#include "bsp_can.h"
 #include "cmsis_os2.h"
 #include <string.h>
+
 volatile uint32_t can1_cnt;
 volatile uint32_t can2_cnt;
 volatile uint32_t can1_rx_overflow_count;
 volatile uint32_t can2_rx_overflow_count;
+/* Runtime diagnostics, updated from CAN ISR and transmit path. */
+volatile uint32_t can1_rx_fifo_overrun_count;
+volatile uint32_t can2_rx_fifo_overrun_count;
+volatile uint32_t can1_rx_202_count;
+volatile uint32_t can1_rx_203_count;
+volatile uint32_t can2_rx_202_count;
+volatile uint32_t can2_rx_203_count;
+volatile uint32_t can2_rx_202_rate_1s;
+volatile uint32_t can2_rx_203_rate_1s;
+volatile uint32_t can1_tx_count;
+volatile uint32_t can2_tx_count;
+volatile uint32_t can1_tx_fail_count;
+volatile uint32_t can2_tx_fail_count;
+volatile uint32_t can1_tx_mailbox_full_count;
+volatile uint32_t can2_tx_mailbox_full_count;
+volatile uint32_t can2_tx_abort_count;
+volatile uint32_t can2_tx_200_count;
+volatile uint32_t can2_tx_200_skipped_no_feedback_count;
+
 static osMessageQueueId_t rx_queue;
+static uint32_t can2_rate_last_tick;
+static uint32_t can2_rate_last_202;
+static uint32_t can2_rate_last_203;
 
 bool BspCan_RxQueueInit(void)
 {
@@ -29,8 +52,9 @@ static HAL_StatusTypeDef BspCan_Start(CAN_HandleTypeDef *h, uint32_t bank, uint3
     {
         return HAL_ERROR;
     }
-    return HAL_CAN_ActivateNotification(h, fifo == CAN_FILTER_FIFO0 ? CAN_IT_RX_FIFO0_MSG_PENDING
-                                                                    : CAN_IT_RX_FIFO1_MSG_PENDING);
+    return HAL_CAN_ActivateNotification(h, fifo == CAN_FILTER_FIFO0
+        ? (CAN_IT_RX_FIFO0_MSG_PENDING | CAN_IT_RX_FIFO0_OVERRUN)
+        : (CAN_IT_RX_FIFO1_MSG_PENDING | CAN_IT_RX_FIFO1_OVERRUN));
 }
 
 HAL_StatusTypeDef BspCan_Init(void)
@@ -47,25 +71,69 @@ bool BspCan_Send(const can_frame_t *f)
     uint32_t mb;
     uint32_t mask;
     HAL_StatusTypeDef status;
+
     if (!f || f->length > 8U || (f->hcan != &hcan1 && f->hcan != &hcan2) ||
         (f->id_type != CAN_ID_STD && f->id_type != CAN_ID_EXT) ||
         f->id > (f->id_type == CAN_ID_STD ? 0x7FFU : 0x1FFFFFFFU))
     {
         return false;
     }
+
     h.IDE = f->id_type;
     h.StdId = f->id;
     h.ExtId = f->id;
     h.RTR = CAN_RTR_DATA;
     h.DLC = f->length;
+
     mask = __get_PRIMASK();
     __disable_irq();
     if (!HAL_CAN_GetTxMailboxesFreeLevel(f->hcan))
     {
+        if (f->hcan == &hcan1)
+        {
+            can1_tx_mailbox_full_count++;
+            can1_tx_fail_count++;
+        }
+        else
+        {
+            can2_tx_mailbox_full_count++;
+            can2_tx_fail_count++;
+            /* 0x200 is a cyclic control frame. Discard stale pending
+               frames so a temporary missing ACK cannot block the next
+               current command permanently. */
+            if (f->id_type == CAN_ID_STD && f->id == 0x200U &&
+                HAL_CAN_AbortTxRequest(f->hcan,
+                    CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 | CAN_TX_MAILBOX2) == HAL_OK)
+            {
+                can2_tx_abort_count++;
+            }
+        }
         __set_PRIMASK(mask);
         return false;
     }
+
     status = HAL_CAN_AddTxMessage(f->hcan, &h, (uint8_t *)f->data, &mb);
+    if (status == HAL_OK)
+    {
+        if (f->hcan == &hcan1)
+        {
+            can1_tx_count++;
+        }
+        else
+        {
+            can2_tx_count++;
+            if (f->id_type == CAN_ID_STD && f->id == 0x200U)
+                can2_tx_200_count++;
+        }
+    }
+    else if (f->hcan == &hcan1)
+    {
+        can1_tx_fail_count++;
+    }
+    else
+    {
+        can2_tx_fail_count++;
+    }
     __set_PRIMASK(mask);
     return status == HAL_OK;
 }
@@ -74,6 +142,7 @@ static void BspCan_Receive(CAN_HandleTypeDef *h, uint32_t fifo)
 {
     CAN_RxHeaderTypeDef r;
     can_frame_t f;
+
     while (HAL_CAN_GetRxFifoFillLevel(h, fifo))
     {
         memset(&f, 0, sizeof(f));
@@ -85,6 +154,7 @@ static void BspCan_Receive(CAN_HandleTypeDef *h, uint32_t fifo)
         {
             continue;
         }
+
         f.hcan = h;
         f.id_type = r.IDE;
         f.id = r.IDE == CAN_ID_STD ? r.StdId : r.ExtId;
@@ -93,21 +163,26 @@ static void BspCan_Receive(CAN_HandleTypeDef *h, uint32_t fifo)
         if (h == &hcan1)
         {
             can1_cnt++;
+            if (f.id_type == CAN_ID_STD && f.id == 0x202U)
+                can1_rx_202_count++;
+            else if (f.id_type == CAN_ID_STD && f.id == 0x203U)
+                can1_rx_203_count++;
         }
         else
         {
             can2_cnt++;
+            if (f.id_type == CAN_ID_STD && f.id == 0x202U)
+                can2_rx_202_count++;
+            else if (f.id_type == CAN_ID_STD && f.id == 0x203U)
+                can2_rx_203_count++;
         }
+
         if (!rx_queue || osMessageQueuePut(rx_queue, &f, 0U, 0U) != osOK)
         {
             if (h == &hcan1)
-            {
                 can1_rx_overflow_count++;
-            }
             else
-            {
                 can2_rx_overflow_count++;
-            }
         }
     }
 }
@@ -122,7 +197,22 @@ void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *h)
     BspCan_Receive(h, CAN_RX_FIFO1);
 }
 
-/* Cup task processes all pending frames before servicing targets. */
+void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *h)
+{
+    if (h == &hcan1)
+    {
+        if ((h->ErrorCode & HAL_CAN_ERROR_RX_FOV0) != 0U ||
+            (h->ErrorCode & HAL_CAN_ERROR_RX_FOV1) != 0U)
+            can1_rx_fifo_overrun_count++;
+    }
+    else if (h == &hcan2)
+    {
+        if ((h->ErrorCode & HAL_CAN_ERROR_RX_FOV0) != 0U ||
+            (h->ErrorCode & HAL_CAN_ERROR_RX_FOV1) != 0U)
+            can2_rx_fifo_overrun_count++;
+    }
+}
+
 void BspCan_ProcessRx(void)
 {
     can_frame_t frame;
@@ -134,6 +224,18 @@ void BspCan_ProcessRx(void)
     }
 }
 
+void BspCan_UpdateRates(void)
+{
+    uint32_t now = HAL_GetTick();
+    if ((uint32_t)(now - can2_rate_last_tick) < 1000U)
+        return;
+
+    can2_rx_202_rate_1s = can2_rx_202_count - can2_rate_last_202;
+    can2_rx_203_rate_1s = can2_rx_203_count - can2_rate_last_203;
+    can2_rate_last_202 = can2_rx_202_count;
+    can2_rate_last_203 = can2_rx_203_count;
+    can2_rate_last_tick = now;
+}
 bool BspCan_HasBusOff(void)
 {
     return ((hcan1.Instance->ESR | hcan2.Instance->ESR) & CAN_ESR_BOFF) != 0U;
@@ -141,6 +243,5 @@ bool BspCan_HasBusOff(void)
 
 bool BspCan_Recover(void)
 {
-    /* ABOM is enabled in CubeMX. Avoid resetting both peripherals or replaying old targets. */
     return !BspCan_HasBusOff();
 }

@@ -268,26 +268,21 @@ void SuctionCup_Service(void)
                 if (!id3_id2_released[dcup])
                     down_rotation_target = id3_hold_target[dcup];
             }
-            m2006_ucup[1].trajectory_time_s =
-                ((up_rotation_target > 100.0f ||
-                  (up_rotation_target <= 10.0f && suction_feedback_angle[ucup][1U] > 100.0f))
-                     ? BR_M2006_CUP1_ROTATION_TRAJECTORY_TIME_S
-                     : BR_M2006_CUP1_TRAJECTORY_TIME_S);
             m2006_dcup[1].trajectory_time_s =
                 ((down_rotation_target > 100.0f ||
                   (down_rotation_target <= 10.0f && suction_feedback_angle[dcup][1U] > 100.0f))
                      ? BR_M2006_CUP1_ROTATION_TRAJECTORY_TIME_S
                      : BR_M2006_CUP1_TRAJECTORY_TIME_S);
         }
-        bool up_ready = m2006_ucup[i].feedback_online;
-        bool down_ready = m2006_dcup[i].feedback_online;
+
+        float up_target = (i == 1U && id3_wait_for_id2 && !id3_id2_released[ucup])
+                              ? id3_hold_target[ucup] : suction_target[ucup][i];
 
         if (!(i == 0U && (pd13_stp_state == 1U || pd13_stp_state == 2U) && pd13_stp_started[0] && !pd13_stp_done[0]))
-            M2006_SetTargetDeferred(&m2006_ucup[i], (enabled && up_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
-                                    (enabled && up_ready) ? ((i == 1U && id3_wait_for_id2 && !id3_id2_released[ucup])
-                                                                 ? id3_hold_target[ucup]
-                                                                 : suction_target[ucup][i])
-                                                          : 0.0f);
+        M2006_SetTargetDeferred(&m2006_ucup[i], enabled ? M2006_MODE_POSITION : M2006_MODE_STOP,
+                                enabled ? up_target : 0.0f);
+        bool down_ready = m2006_dcup[i].feedback_online;
+
         if (!(i == 0U && (pd13_stp_state == 1U || pd13_stp_state == 2U) && pd13_stp_started[1] && !pd13_stp_done[1]))
             M2006_SetTargetDeferred(&m2006_dcup[i], (enabled && down_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
                                     (enabled && down_ready) ? ((i == 1U && id3_wait_for_id2 && !id3_id2_released[dcup])

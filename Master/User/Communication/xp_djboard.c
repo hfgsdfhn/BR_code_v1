@@ -13,14 +13,13 @@ void XpDjBoard_SendTargets(uint8_t enable)
     f.id_type = FDCAN_STANDARD_ID;
     f.id = XP_DJ_CMD_ID;
     f.length = 8U;
-    for (uint8_t i = 0; i < 2; i++)
+    for (uint8_t i = 0U; i < 2U; i++)
     {
-        int16_t t = (int16_t)fmaxf(
-            -3276.7f, fminf(3276.7f, m2006_ucup[i].target_position_rad / M2006_DEG_TO_RAD * 10.0f));
-        f.data[i * 4] = (uint8_t)t;
-        f.data[i * 4 + 1] = (uint8_t)((uint16_t)t >> 8);
-        f.data[i * 4 + 2] =
-            (enable && m2006_ucup[i].feedback_online && m2006_ucup[i].startup_zero_complete) ? M2006_MODE_POSITION : M2006_MODE_STOP;
+        float target_deg = enable ? m2006_ucup[i].target : 0.0f;
+        int16_t target_raw = (int16_t)fmaxf(-3276.7f, fminf(3276.7f, target_deg * 10.0f));
+        f.data[i * 4U] = (uint8_t)target_raw;
+        f.data[i * 4U + 1U] = (uint8_t)((uint16_t)target_raw >> 8U);
+        f.data[i * 4U + 2U] = enable ? (uint8_t)m2006_ucup[i].mode : M2006_MODE_STOP;
     }
     (void)BspCan_Send(&f);
 }
@@ -50,7 +49,7 @@ bool XpDjBoard_OnFrame(const can_frame_t *f)
     m->current_raw = (int16_t)(((uint16_t)f->data[4] << 8) | f->data[5]);
     m->position_rad = (float)m->total_encoder * TWO_PI /
                       (M2006_ENCODER_COUNT * M2006_REDUCTION_RATIO) * m->direction;
-    bool was_zero_complete = m->startup_zero_complete; m->startup_zero_complete = (f->data[7] & 1U) != 0U; if (!was_zero_complete && m->startup_zero_complete) M2006_SetTargetDeferred(m, M2006_MODE_POSITION, 5.0f);
+    m->startup_zero_complete = (f->data[7] & 1U) != 0U;
     m->feedback_online = (f->data[7] & 2U) != 0U;
     m->trajectory_active = (f->data[7] & 4U) != 0U;
     m->trajectory_pending = (f->data[7] & 8U) != 0U;

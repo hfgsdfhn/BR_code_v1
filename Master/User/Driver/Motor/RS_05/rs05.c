@@ -39,6 +39,17 @@ static float dec(uint16_t v, float lo, float hi)
     return lo + (float)v * (hi - lo) / 65535.0f;
 }
 
+static float RS05_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * RS05_ANGLE_PERIOD, RS05_ANGLE_PERIOD);
+    if (angle < 0.0f)
+    {
+        angle += RS05_ANGLE_PERIOD;
+    }
+    return angle - 0.5f * RS05_ANGLE_PERIOD;
+}
+
+
 static uint16_t rdbe(const uint8_t *p)
 {
     return ((uint16_t)p[0] << 8) | p[1];
@@ -473,7 +484,7 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     recovering = !m->feedback_valid;
     if (!m->ever_feedback_received)
     {
-        m->continuous_position = m->single_position;
+        m->continuous_position = RS05_NormalizeAngle(m->single_position);
         m->continuous_valid = true;
 
     }
