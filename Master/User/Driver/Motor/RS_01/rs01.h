@@ -84,7 +84,6 @@ typedef struct
     volatile bool enabled;
     volatile uint8_t feedback_state;
     float continuous_position;
-    float software_zero_offset;
     bool continuous_valid;
     bool angle_store_pending;
     volatile bool offline_latched;
@@ -142,7 +141,6 @@ void RS01_Service(rs01_t *motor);
 void RS01_GetPositionDegrees(const rs01_t *motor,
                              volatile float *position_degrees);
 
-void RS01_ResetSoftwareZero(rs01_t *motor);
 void RS01_StartMechanicalZeroCalibration(rs01_t *motor);
 bool RS01_IsMechanicalZeroCalibrationPending(const rs01_t *motor);
 void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor);

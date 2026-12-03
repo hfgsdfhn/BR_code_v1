@@ -365,7 +365,8 @@ bool RS01_Send(rs01_t *m)
         if (!RS01_EnsureSpeedMode(m))
             return false;
 
-        return RS01_WriteParamFloat(m, RS01_IDX_SPD_REF, RS01_PlanSpeed(m, m->target));
+        return RS01_WriteParamFloat(m, RS01_IDX_SPD_REF,
+                                     (float)m->direction * RS01_PlanSpeed(m, m->target));
     }
     if (!RS01_EnsureMitMode(m))
         return false;
@@ -388,7 +389,8 @@ bool RS01_Send(rs01_t *m)
         float speed_ref;
         RS01_ServicePositionTrajectory(m, now);
         speed_ref = PID_Calc(&m->cascade_position_pid, m->reference_position, m->position, dt);
-        tq = PID_Calc(&m->cascade_speed_pid, speed_ref, m->velocity, dt) + m->tau_ff_nm;
+        tq = (float)m->direction *
+             (PID_Calc(&m->cascade_speed_pid, speed_ref, m->velocity, dt) + m->tau_ff_nm);
 
     }
     else if (m->mode == RS_MODE_DAMPING)
@@ -426,8 +428,6 @@ bool RS01_Send(rs01_t *m)
 bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
 {
     uint8_t cmd;
-    bool recovering;
-    bool had_feedback;
 
     if (!m || !f || f->hfdcan != m->hcan || f->id_type != FDCAN_EXTENDED_ID || f->length != 8U)
     {
@@ -447,13 +447,11 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
 
     m->single_position = (float)m->direction * dec(rdbe(&f->data[0]), RS01_POSITION_MIN, RS01_POSITION_MAX);
 
-    m->velocity = dec(rdbe(&f->data[2]), -RS01_VELOCITY_MAX, RS01_VELOCITY_MAX);
+    m->velocity = (float)m->direction *
+                  dec(rdbe(&f->data[2]), -RS01_VELOCITY_MAX, RS01_VELOCITY_MAX);
 
     m->torque = dec(rdbe(&f->data[4]), -RS01_TORQUE_MAX, RS01_TORQUE_MAX);
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
-
-    recovering = !m->feedback_valid;
-    had_feedback = m->ever_feedback_received;
     if (!m->ever_feedback_received)
     {
         m->continuous_position = m->single_position;
@@ -469,17 +467,6 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->feedback_valid = true;
     m->feedback_recovery_pending = false;
 
-    if (recovering && had_feedback)
-    {
-        m->hold_position = m->position;
-        m->reference_position = m->position;
-        m->reference_velocity = 0.0f;
-        m->target = m->position;
-        m->trajectory_pending = false;
-        m->trajectory_active = false;
-        m->startup_hold_active = false;
-        m->recovery_trajectory = false;
-    }
 
     m->offline_latched = false;
     m->feedback_recovery_pending = false;
@@ -515,7 +502,6 @@ void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor)
     if (motor == NULL)
         return;
     motor->continuous_position = 0.0f;
-    motor->software_zero_offset = 0.0f;
     motor->position = 0.0f;
     motor->hold_position = 0.0f;
     motor->reference_position = 0.0f;
@@ -529,24 +515,6 @@ void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor)
     PID_Reset(&motor->cascade_position_pid);
     PID_Reset(&motor->cascade_speed_pid);
 }
-void RS01_ResetSoftwareZero(rs01_t *motor)
-{
-    if (motor == NULL || !motor->continuous_valid)
-        return;
-    motor->software_zero_offset = motor->continuous_position;
-    motor->position = 0.0f;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->target = 0.0f;
-    motor->trajectory_start_position = 0.0f;
-    motor->trajectory_delta_position = 0.0f;
-    motor->trajectory_duration_ms = 0U;
-    motor->trajectory_pending = false;
-    motor->trajectory_active = false;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
-}
-
 void RS01_GetPositionDegrees(const rs01_t *m, volatile float *position_degrees)
 {
     if (position_degrees != NULL)
