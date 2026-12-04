@@ -215,23 +215,50 @@ void Status_Task(void *argument)
     uint8_t last_led_g = LEDStrip_G;
     uint8_t last_led_b = LEDStrip_B;
     float last_led_brightness = LEDStrip_Brightness;
+    uint8_t pending_led_r = last_led_r;
+    uint8_t pending_led_g = last_led_g;
+    uint8_t pending_led_b = last_led_b;
+    float pending_led_brightness = last_led_brightness;
+    uint8_t led_parameter_stable_count = 0U;
 
     tick = osKernelGetTickCount();
 
     for (;;)
     {
-        if ((LEDStrip_R != last_led_r) ||
-            (LEDStrip_G != last_led_g) ||
-            (LEDStrip_B != last_led_b) ||
-            (LEDStrip_Brightness != last_led_brightness))
+        uint8_t current_led_r = LEDStrip_R;
+        uint8_t current_led_g = LEDStrip_G;
+        uint8_t current_led_b = LEDStrip_B;
+        float current_led_brightness = LEDStrip_Brightness;
+
+        if ((current_led_r != pending_led_r) ||
+            (current_led_g != pending_led_g) ||
+            (current_led_b != pending_led_b) ||
+            (current_led_brightness != pending_led_brightness))
+        {
+            pending_led_r = current_led_r;
+            pending_led_g = current_led_g;
+            pending_led_b = current_led_b;
+            pending_led_brightness = current_led_brightness;
+            led_parameter_stable_count = 0U;
+        }
+        else if (led_parameter_stable_count < 10U)
+        {
+            led_parameter_stable_count++;
+        }
+
+        if ((led_parameter_stable_count >= 10U) &&
+            ((pending_led_r != last_led_r) ||
+             (pending_led_g != last_led_g) ||
+             (pending_led_b != last_led_b) ||
+             (pending_led_brightness != last_led_brightness)))
         {
             LEDStrip_setcolor(&LEDStrip, 1U, 20U,
-                              LEDStrip_R, LEDStrip_G, LEDStrip_B,
-                              LEDStrip_Brightness);
-            last_led_r = LEDStrip_R;
-            last_led_g = LEDStrip_G;
-            last_led_b = LEDStrip_B;
-            last_led_brightness = LEDStrip_Brightness;
+                              pending_led_r, pending_led_g, pending_led_b,
+                              pending_led_brightness);
+            last_led_r = pending_led_r;
+            last_led_g = pending_led_g;
+            last_led_b = pending_led_b;
+            last_led_brightness = pending_led_brightness;
         }
 
         bool can1_bus_off = ((hfdcan1.Instance->PSR & FDCAN_PSR_BO) != 0U);

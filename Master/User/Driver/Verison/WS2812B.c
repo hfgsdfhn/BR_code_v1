@@ -1,6 +1,7 @@
 ﻿#include "WS2812B.h"
 #include "core_cm7.h"
 #include <string.h>
+#include <math.h>
 
 #define WS2812B_TOTAL_BUFFER_SIZE \
     (WS2812B_MAX_LEDS * WS2812B_BITS_PER_LED + WS2812B_RESET_SLOTS)
@@ -90,6 +91,7 @@ void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
         return;
     }
 
+    if (!isfinite(brightness)) brightness = 0.0f;
     if (brightness < 0.0f) brightness = 0.0f;
     if (brightness > 1.0f) brightness = 1.0f;
     red = (uint8_t)((float)red * brightness + 0.5f);
