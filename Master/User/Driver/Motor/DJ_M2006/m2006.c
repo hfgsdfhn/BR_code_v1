@@ -80,8 +80,7 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
-    motor->zero_settle_frames = 0U;
-    motor->mode = M2006_MODE_SPEED;
+        motor->mode = M2006_MODE_SPEED;
     motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
     motor->speed_reference_valid = false;
 }
@@ -262,7 +261,7 @@ bool M2006_OnFrame(m2006_t *motor,
     {
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 0U;
+        motor->zero_stable_frames = 1U;
         motor->received = true;
         difference = 0;
     }
@@ -272,16 +271,7 @@ bool M2006_OnFrame(m2006_t *motor,
     }
     if (motor->startup_zero_calibrating)
     {
-        int32_t step = (difference >= 0) ? difference : -difference;
-        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
-        {
-            int16_t rpm = motor->speed_rpm;
-            if ((rpm > M2006_ZERO_MAX_SPEED_RPM) || (rpm < -M2006_ZERO_MAX_SPEED_RPM))
-                motor->zero_settle_frames = 0U;
-            else
-                motor->zero_settle_frames++;
-        }
-        if (step == 0)
+        if (motor->encoder == motor->last_encoder)
         {
             if (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES)
                 motor->zero_stable_frames++;
@@ -320,8 +310,7 @@ bool M2006_OnFrame(m2006_t *motor,
     {
         if (motor->startup_zero_calibrating)
         {
-            motor->zero_settle_frames = 0U;
-            motor->zero_stable_frames = 0U;
+                        motor->zero_stable_frames = 0U;
             motor->speed_reference_valid = false;
         }
         if (motor->mode == M2006_MODE_POSITION)
@@ -523,7 +512,7 @@ int16_t M2006_Calc(m2006_t *motor,
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 5.0f);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 0.0f);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;

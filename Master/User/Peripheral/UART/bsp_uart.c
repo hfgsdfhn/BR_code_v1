@@ -1,4 +1,4 @@
-﻿#include "bsp_uart.h"
+#include "bsp_uart.h"
 #include <string.h>
 #include "cmsis_os2.h"
 #include "guangdian.h"
@@ -131,11 +131,8 @@ void BspUart_Task(void *argument)
                 if ((isr & USART_ISR_PE) != 0U)  { uart->handle->Instance->ICR = USART_ICR_PECF;  err |= HAL_UART_ERROR_PE; }
                 if (err != 0U)
                 {
-                    if (index != BSP_UART_UP_STP23L && index != BSP_UART_DOWN_STP23L)
-                    {
-                        uart->error_count++;
-                        uart->last_error = (uint8_t)err;
-                    }
+                    uart->error_count++;
+                    uart->last_error = (uint8_t)err;
                 }
             }
             BspUart_Invalidate(uart->buffer);                                                                                                   
