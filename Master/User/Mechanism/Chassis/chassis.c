@@ -7,6 +7,7 @@
 #include "path_follow.h"
 #include "path.h"
 #include <stdlib.h>
+#include "guangdian.h"
 #include "board_can.h"
 #include "math.h"
 #include "pid.h"
@@ -38,7 +39,7 @@ static float joystick_axis_to_unit(int16_t value)
     return (float)value / 100.0f;
 }
 
-static float T_Speed_Control(float current, float target, float step)
+float T_Speed_Control(float current, float target, float step)
 {
     if (current < target)
     {
@@ -96,7 +97,7 @@ float Angle_Error(float target, float current)
     return error;
 }
 
-void joy_to_mps(send_to_chassis_t *send)
+void joy_to_mps(send_to_chassis_t *send)    //速度计算
 {
     static uint32_t remote_offline_count = 0U;
     float target_vx;

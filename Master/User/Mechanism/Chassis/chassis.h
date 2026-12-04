@@ -9,7 +9,7 @@
 #define CHASSIS_RAD_TO_DEG                    57.2957795f
 #define CHASSIS_JOYSTICK_CENTER               8
 #define CHASSIS_JOYSTICK_DEADBAND             1
-#define CHASSIS_LINEAR_SPEED_STEP_MPS         0.008f
+#define CHASSIS_LINEAR_SPEED_STEP_MPS         0.018f
 #define CHASSIS_ANGULAR_SPEED_STEP_RAD_S      0.015f
 #define CHASSIS_L2_UP_SPEED                   0.4f
 
@@ -65,6 +65,7 @@ void key_to_chassis(send_to_chassis_t *send);
 void M2006_wheel_ctrl(float speed);
 void set_target_position(float posa,float front, float behind);
 void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed);
+float T_Speed_Control(float current, float target, float step);
 extern pid_t yaw_pid;
 extern pid_t dt35_pid;
 #endif

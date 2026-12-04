@@ -1,4 +1,4 @@
-#include "status_task.h"
+﻿#include "status_task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -53,8 +53,7 @@ void receive_chassis(send_to_chassis_t *send)
     chassis_to_status_t status;
     if (osMessageQueueGet(ChassisToStatus_QueueHandle, &status, NULL, 0U) == osOK)
     {
-        common.chassis_status = status;
-        if (PC3)
+        if(PC3 && status.path_flag == RUN_ROLL)
         {
             send->target_yaw = status.target_yaw;
         }
@@ -169,6 +168,7 @@ void Send_to_Chassis(void)
     chassis.target_yaw = common.target_yaw;
     chassis.current_yaw = g_imu.euler.yaw / CHASSIS_RAD_TO_DEG;
     chassis.chassis_walk = common.chassis_walk;
+    chassis.current_speed = common.current_speed;
     chassis.leida = common.leida;
     key_to_chassis(&chassis);
     joy_to_mps(&chassis);
