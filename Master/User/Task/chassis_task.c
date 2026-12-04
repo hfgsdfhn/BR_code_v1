@@ -23,7 +23,7 @@ osStatus_t Chassis_StatusQueueInit(void)
     return (ChassisToStatus_QueueHandle != NULL) ? osOK : osError;
 }
 
-
+bool duikuai(send_to_chassis_t *s);
 void World_Change(send_to_chassis_t *send);
 void auto_path(send_to_chassis_t *status);
 void Chassis_Task_(void *argument)
@@ -90,6 +90,7 @@ static void auto_path_follow(send_to_chassis_t *status, path_name_e path)
                     &status->target_speed);
     if (br_path[path].finished)
     {
+        chassis_status.is_path_finish = path;
         path_name = PATH_STATE_NO;
     }
 }
@@ -102,12 +103,6 @@ void auto_path(send_to_chassis_t *status)
     if (status == NULL)
     {
         return;
-    }
-                                                    
-    if (yaw_path != path_name)
-    {
-        yaw_path = path_name;
-        yaw_start = status->current_yaw;
     }
 
     switch (path_name)
@@ -149,6 +144,8 @@ void auto_path(send_to_chassis_t *status)
         case TO_FIVE_COLOR_STONE_PLACE: // 去五色石放置区
             auto_path_follow(status, TO_FIVE_COLOR_STONE_PLACE);
             break;
+        case DUI_KUAI_DADI:             //在交接区对大地块
+            duikuai(status);
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
             chassis_status.path_flag = STOP_ROLL;
@@ -162,4 +159,12 @@ void auto_path(send_to_chassis_t *status)
         default:
             break;
     }
+}
+
+bool duikuai(send_to_chassis_t *s)
+{
+    if(LEFT_JIGUANG) s->target_speed.vy = 0.5f; 
+    if(RIGTH_JIGUANG) s->target_speed.vy = -0.5f; 
+    if(!LEFT_JIGUANG && !RIGTH_JIGUANG) return true;   //对块完成
+    else return false;  //对块没完成
 }
