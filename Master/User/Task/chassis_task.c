@@ -145,7 +145,9 @@ void auto_path(send_to_chassis_t *status)
             auto_path_follow(status, TO_FIVE_COLOR_STONE_PLACE);
             break;
         case DUI_KUAI_DADI:             //在交接区对大地块
-            duikuai(status);
+            if(duikuai(status))
+            chassis_status.path_flag = DIKUAI_OK;
+            break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
             chassis_status.path_flag = STOP_ROLL;
@@ -163,8 +165,8 @@ void auto_path(send_to_chassis_t *status)
 
 bool duikuai(send_to_chassis_t *s)
 {
-    if(LEFT_JIGUANG) s->target_speed.vy = 0.5f; 
-    if(RIGTH_JIGUANG) s->target_speed.vy = -0.5f; 
+    if(LEFT_JIGUANG) s->target_speed.vy = T_Speed_Control(s->current_speed.vy,0.5f,0.018f); 
+    if(RIGTH_JIGUANG) s->target_speed.vy =T_Speed_Control(s->current_speed.vy,-0.5f,0.018f); 
     if(!LEFT_JIGUANG && !RIGTH_JIGUANG) return true;   //对块完成
     else return false;  //对块没完成
 }

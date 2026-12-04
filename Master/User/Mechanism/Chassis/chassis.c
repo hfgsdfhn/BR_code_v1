@@ -39,7 +39,7 @@ static float joystick_axis_to_unit(int16_t value)
     return (float)value / 100.0f;
 }
 
-static float T_Speed_Control(float current, float target, float step)
+float T_Speed_Control(float current, float target, float step)
 {
     if (current < target)
     {

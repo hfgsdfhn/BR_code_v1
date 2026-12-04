@@ -65,6 +65,7 @@ void key_to_chassis(send_to_chassis_t *send);
 void M2006_wheel_ctrl(float speed);
 void set_target_position(float posa,float front, float behind);
 void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed);
+float T_Speed_Control(float current, float target, float step);
 extern pid_t yaw_pid;
 extern pid_t dt35_pid;
 #endif
