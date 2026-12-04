@@ -1,5 +1,6 @@
 #include "chassis_task.h"
 #include "status_task.h"
+#include "guangdian.h"
 #include "chassis.h"
 #include "path_follow.h"
 #include "math.h"
@@ -17,14 +18,14 @@ osStatus_t Chassis_StatusQueueInit(void)
 {
     if (ChassisToStatus_QueueHandle == NULL)
     {
-        ChassisToStatus_QueueHandle = osMessageQueueNew(1,
-                                                        sizeof(chassis_to_status_t), NULL);
+        ChassisToStatus_QueueHandle = osMessageQueueNew(1,sizeof(chassis_to_status_t), NULL);
     }
     return (ChassisToStatus_QueueHandle != NULL) ? osOK : osError;
 }
 
 
 void World_Change(send_to_chassis_t *send);
+void auto_path(send_to_chassis_t *status);
 void Chassis_Task_(void *argument)
 {
     uint32_t tick = osKernelGetTickCount();
@@ -38,18 +39,12 @@ void Chassis_Task_(void *argument)
         {
             if(PC3)
             {
-                chassis_status.path_flag = PathFollow_Calc(&path_to_xiepo,status.leida.x,status.leida.y,&status.target_speed) ? 1U : 0U;
+                auto_path(&status);
             }
-            else
-            {
-                chassis_status.path_flag = 0U;
-            }
-
             //腿轮子任务
             leg_task(&status.target_speed, &status.leg_wheel_speed);
             M2006_wheel_ctrl(status.leg_wheel_speed);
 
-            //底盘任务
             if(status.chassis_emmergency_stop == 0)
             {
                 World_Change(&status);
@@ -61,7 +56,10 @@ void Chassis_Task_(void *argument)
                 chassis_speed_t stop = { .vx = 0.0f, .vy = 0.0f, .vw = 0.0f };
                 Chassis_SendSpeed(&hfdcan1, &stop);
             }
-            osMessageQueuePut(ChassisToStatus_QueueHandle, &chassis_status, 0U, 0U);
+            if (osMessageQueuePut(ChassisToStatus_QueueHandle, &chassis_status, 0U, 1U) == osOK)
+            {
+
+            }
 
             // if(dji_flag)
             // {
@@ -73,10 +71,10 @@ void Chassis_Task_(void *argument)
         }
         tick += period;
         osDelayUntil(tick);
+    
     }
 }
-
-void World_Change(send_to_chassis_t *send)
+void World_Change(send_to_chassis_t *send )
 {
     float chassis_vx = send->target_speed.vx;
     float chassis_vy = send->target_speed.vy;
@@ -84,4 +82,84 @@ void World_Change(send_to_chassis_t *send)
     float cost = cosf(send->current_yaw);
     send->target_speed.vx = chassis_vx * cost - chassis_vy *sint;
     send->target_speed.vy = chassis_vx * sint + chassis_vy *cost;
+}
+
+static void auto_path_follow(send_to_chassis_t *status, path_name_e path)
+{
+    PathFollow_Calc(&br_path[path], status->leida.x, status->leida.y,
+                    &status->target_speed);
+    if (br_path[path].finished)
+    {
+        path_name = PATH_STATE_NO;
+    }
+}
+
+void auto_path(send_to_chassis_t *status)
+{
+    static path_name_e yaw_path = PATH_STATE_NO;
+    static float yaw_start;
+
+    if (status == NULL)
+    {
+        return;
+    }
+                                                    
+    if (yaw_path != path_name)
+    {
+        yaw_path = path_name;
+        yaw_start = status->current_yaw;
+    }
+
+    switch (path_name)
+    {
+        case GO_TO_SLOPE: // 上斜坡路径
+        auto_path_follow(status, GO_TO_SLOPE);
+        if(br_path[GO_TO_SLOPE].finished)
+        {
+            chassis_status.path_flag = RUN_ROLL;
+            chassis_status.target_yaw = 1.57f;
+        }
+        break;
+        case TO_NEAR_L1_PUBLIC_BIG_BLOCK: // 去近的L1公共区放大地块
+        auto_path_follow(status, TO_NEAR_L1_PUBLIC_BIG_BLOCK);
+        chassis_status.path_flag = RUN_ROLL;
+        chassis_status.target_yaw = PathFollow_GetYaw(&br_path[TO_NEAR_L1_PUBLIC_BIG_BLOCK]) + 3.1415f;
+        break;
+        case TO_NEAR_L1_PRIVATE_BIG_BLOCK: // 去近的私有区放大地块
+            auto_path_follow(status, TO_NEAR_L1_PRIVATE_BIG_BLOCK);
+            break;
+        case TO_NEAR_L1_PRIVATE_SKY_BLOCK: // 去近的L1私有区放天空块
+            auto_path_follow(status, TO_NEAR_L1_PRIVATE_SKY_BLOCK);
+            break;
+        case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
+            auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
+            break;
+        case BACK_TO_HANDOFF_THEN_BALL_PICKUP: // 回到交接区后移动到拿球点
+            auto_path_follow(status, BACK_TO_HANDOFF_THEN_BALL_PICKUP);
+            break;
+        case BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF: // 从近的L1公共区回交接区
+            auto_path_follow(status, BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF);
+            break;
+        case BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF: // 从近的L1私有区回交接区
+            auto_path_follow(status, BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF);
+            break;
+        case TO_FIVE_COLOR_STONE_L2_PREP_POINT: // 去放五色石，达到准备上L2的点
+            auto_path_follow(status, TO_FIVE_COLOR_STONE_L2_PREP_POINT);
+            break;
+        case TO_FIVE_COLOR_STONE_PLACE: // 去五色石放置区
+            auto_path_follow(status, TO_FIVE_COLOR_STONE_PLACE);
+            break;
+        case PATH_STATE_NO: // 当前路径 清空标志位
+        {
+            chassis_status.path_flag = STOP_ROLL;
+            uint16_t i;
+            for (i = 0U; i < br_path_count; i++)
+            {
+                br_path[i].finished = false;
+            }
+            break;
+        }
+        default:
+            break;
+    }
 }

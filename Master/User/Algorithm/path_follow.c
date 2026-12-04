@@ -5,22 +5,13 @@
 #include <math.h>
 #include "stddef.h"
 
-path_follow_t path_to_xiepo;
+path_follow_t br_path[br_path_count];
+path_name_e path_name = 0;
 pid_t path_yaw = {
     .kp = 5,
     .output_limit = 6,
 };
 int path_index;
-
-typedef struct
-{
-    float x;
-    float y;
-    float theta;
-    float curvature;
-    float s;
-    float velocity;
-} path_point_t;
 
 static float PathFollow_Abs(float value)
 {
@@ -52,6 +43,29 @@ static float PathFollow_WrapPi(float angle)
         angle += 6.2831852f;
     }
     return angle;
+}
+
+static bool PathFollow_Distance_Check(float x_m,
+                                      float y_m,
+                                      const path_point_t *nearest)
+{
+    float dx;
+    float dy;
+
+    if (nearest == NULL)
+    {
+        return false;
+    }
+
+    dx = x_m - nearest->x;
+    dy = y_m - nearest->y;
+
+    if ((dx * dx + dy * dy) > 1.0f)
+    {
+        return false;
+    }
+
+    return true;
 }
 
 bool PathFollow_Init(path_follow_t *follow,     // 路径跟踪结构体
@@ -202,7 +216,11 @@ bool PathFollow_Calc(path_follow_t *follow,
         follow->finished = true;
         return true;
     }
-
+    /* 距离保护 */
+    if (!PathFollow_Distance_Check(x_m, y_m, nearest))
+    {
+        return false;
+    }
     /* 计算路径切线方向 */
     tangent_x = cosf(target->theta);
     tangent_y = -sinf(target->theta);
@@ -231,7 +249,57 @@ bool PathFollow_Calc(path_follow_t *follow,
 
     speed->vy = -(tangent_speed * tangent_y +
                 normal_speed * normal_y);
-    speed->vw = PID_Calc(&path_yaw,-target->theta,(g_imu.euler.yaw / CHASSIS_RAD_TO_DEG),0.002f);
+
     return true;
 }
 
+float PathFollow_GetYaw(const path_follow_t *follow)
+{
+    if ((follow == NULL) ||
+        (follow->path == NULL) ||
+        (follow->path_size == 0U) ||
+        (follow->nearest_index >= follow->path_size))
+    {
+        return 0.0f;
+    }
+
+    return ((const path_point_t *)follow->path)
+           [follow->nearest_index].yaw;
+}
+
+float PathFollow_GetTargetYaw(const path_follow_t *follow,
+                              float delta_yaw,
+                              float start_yaw,
+                              uint8_t begin_point,
+                              uint8_t end_point)
+{
+    float target_yaw;
+    float yaw_delta;
+
+    if ((follow == NULL) ||
+        (follow->path == NULL) ||
+        (follow->path_size == 0U) ||
+        (begin_point >= end_point) ||
+        (end_point > follow->path_size) ||
+        (follow->nearest_index >= follow->path_size))
+    {
+        return PathFollow_WrapPi(start_yaw);
+    }
+
+    target_yaw = PathFollow_WrapPi(start_yaw + delta_yaw);
+    yaw_delta = PathFollow_WrapPi(target_yaw - start_yaw);
+
+    if (follow->nearest_index <= begin_point)
+    {
+        return PathFollow_WrapPi(start_yaw);
+    }
+    if (follow->nearest_index >= end_point)
+    {
+        return target_yaw;
+    }
+
+    return PathFollow_WrapPi(
+        start_yaw + yaw_delta *
+        ((float)(follow->nearest_index - begin_point) /
+         (float)(end_point - begin_point)));
+}

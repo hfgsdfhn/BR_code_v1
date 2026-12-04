@@ -6,16 +6,23 @@
 
 void Chassis_Task_(void *argument);
 
-typedef struct 
+typedef enum
 {
-    uint8_t path_flag;
+    STOP_ROLL = 0,
+    RUN_ROLL ,
+}path_flag_e;
+
+typedef struct
+{
+    path_flag_e path_flag;
+    float target_yaw;
 }chassis_to_status_t;
 
 #define CHASSIS_STATUS_QUEUE_DEPTH 1U
 
 extern osMessageQueueId_t ChassisToStatus_QueueHandle;
 
-/* 创建底盘 -> 状态任务的队列，重复调用安全；返回 osOK 表示队列可用 */
+
 osStatus_t Chassis_StatusQueueInit(void);
 
 #endif

@@ -24,6 +24,7 @@ static uint8_t l2_down_flag;
 static uint8_t leg_up_flag;
 static uint8_t leg_down_flag;
 static uint8_t chassis_emmergency_stop;
+float Angle_Error(float target, float current);
 float chassis_pid[3][4] = {
     {3.0f, 0.0f, 0.0f,6.0f},        //3508位置环
     {1.5f, 0.0f, 0.0f, 6.0f},       //3508速度环
@@ -66,7 +67,33 @@ void chassis_init()
     PID_Init(&yaw_pid, chassis_pid[0][0], chassis_pid[0][1], chassis_pid[0][2],chassis_pid[0][3], 1.0f);
     PID_Init(&turn_pid, chassis_pid[1][0], chassis_pid[1][1],chassis_pid[1][2],chassis_pid[1][3], 1.0f);
     PID_Init(&dt35_pid, chassis_pid[2][0], chassis_pid[2][1],chassis_pid[2][2], chassis_pid[2][3], 0.0f);
-    PathFollow_Init(&path_to_xiepo,&path,PATH_SIZE, 0.005f,1.0f,1.0f,0.0f);
+    PathFollow_Init(&br_path[GO_TO_SLOPE],&path_1,PATH_1_SIZE, 0.005f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PUBLIC_BIG_BLOCK],&path_2,PATH_2_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PRIVATE_BIG_BLOCK],&path_3,PATH_3_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PRIVATE_SKY_BLOCK],&path_4,PATH_4_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK],&path_5,PATH_5_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[BACK_TO_HANDOFF_THEN_BALL_PICKUP],&path_6,PATH_6_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF],&path_7,PATH_7_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF],&path_8,PATH_8_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_L2_PREP_POINT],&path_9,PATH_9_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_PLACE],&path_10,PATH_10_SIZE, 0.05f,5.0f,1.2f,0.05f);
+}
+
+float Angle_Error(float target, float current)
+{
+    float error = target - current;
+
+    while (error > 3.14f)
+    {
+        error -= 6.28f;
+    }
+
+    while (error < -3.14f)
+    {
+        error += 6.28f;
+    }
+
+    return error;
 }
 
 void joy_to_mps(send_to_chassis_t *send)
@@ -114,9 +141,9 @@ void joy_to_mps(send_to_chassis_t *send)
         {
             send->target_yaw += target_yaw_step;
         }
-        float yaw_error = fabsf(send->target_yaw - send->current_yaw);
-        if(yaw_error < 1.57f && yaw_error >0.001f) target_vw = PID_Calc(&yaw_pid, send->target_yaw, send->current_yaw,0.002f);
-        else if(yaw_error >=1.57f)                 target_vw = PID_Calc(&turn_pid, send->target_yaw, send->current_yaw,0.002f);
+        float yaw_error = Angle_Error(send->target_yaw, send->current_yaw);
+        if(fabsf(yaw_error) < 1.57f && fabsf(yaw_error) >0.001f) target_vw = PID_Calc(&yaw_pid,yaw_error, 0 , 0.002f);
+        else if(fabsf(yaw_error) >=1.57f)                 target_vw = PID_Calc(&turn_pid, yaw_error, 0 , 0.002f);
         else target_vw = 0.0f;
         send->target_speed.vw = T_Speed_Control(send->target_speed.vw, target_vw,CHASSIS_ANGULAR_SPEED_STEP_RAD_S);
     }

@@ -6,6 +6,18 @@
 #include "chassis.h"
 #include <stdint.h>
 
+#define br_path_count 10
+
+typedef struct
+{
+    float x;
+    float y;
+    float theta;
+    float yaw;
+    float s;
+    float velocity;
+} path_point_t;
+
 typedef struct
 {
     const void *path;
@@ -19,6 +31,21 @@ typedef struct
     float finish_distance_m;
     bool finished;
 } path_follow_t;
+
+typedef enum
+{
+    GO_TO_SLOPE = 0,
+    TO_NEAR_L1_PUBLIC_BIG_BLOCK,
+    TO_NEAR_L1_PRIVATE_BIG_BLOCK,
+    TO_NEAR_L1_PRIVATE_SKY_BLOCK,
+    TO_NEAR_L1_PUBLIC_SKY_BLOCK,
+    BACK_TO_HANDOFF_THEN_BALL_PICKUP,
+    BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF,
+    BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF,
+    TO_FIVE_COLOR_STONE_L2_PREP_POINT,
+    TO_FIVE_COLOR_STONE_PLACE,
+    PATH_STATE_NO,
+}path_name_e;
 
 bool PathFollow_Init(path_follow_t *follow,     // 路径跟踪结构体
                      const void *path,          // 路径点数组
@@ -35,7 +62,13 @@ bool PathFollow_Calc(path_follow_t *follow,
                      float y_m,
                      chassis_speed_t *speed);
 
-extern path_follow_t path_to_xiepo;
-
+float PathFollow_GetYaw(const path_follow_t *follow);   //获取机器人位置的yaw
+float PathFollow_GetTargetYaw(const path_follow_t *follow,
+                              float delta_yaw,
+                              float start_yaw,
+                              uint8_t begin_point,
+                              uint8_t end_point);
+extern path_follow_t br_path[br_path_count];
+extern path_name_e path_name;
 
 #endif

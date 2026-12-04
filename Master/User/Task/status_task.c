@@ -47,6 +47,18 @@ void Status_InitGpio(void)
     gpio_pd1 = 0U; gpio_pd3 = 0U; gpio_pd4 = 0U; gpio_pd5 = 0U;
 }
 
+void receive_chassis(send_to_chassis_t *send)
+{
+    chassis_to_status_t status;
+    if (osMessageQueueGet(ChassisToStatus_QueueHandle, &status, NULL, 0U) == osOK)
+    {
+        if(PC3)
+        {
+            send->target_yaw = status.target_yaw;
+        }
+    }
+}
+
 void Status_ApplyGpio(void)
 {
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, gpio_pb6 ? GPIO_PIN_SET : GPIO_PIN_RESET);
@@ -57,7 +69,6 @@ void Status_ApplyGpio(void)
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_3, gpio_pd3 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_4, gpio_pd4 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_5, gpio_pd5 ? GPIO_PIN_SET : GPIO_PIN_RESET);
-
 
     if (HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_8) && gpio_pa8_flag < GPIO_INPUT_COUNT)gpio_pa8_flag++;
     else if(!HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_8) && gpio_pa8_flag >0)gpio_pa8_flag--;
@@ -95,43 +106,29 @@ void motor_to_world_speed(DJI_Board *real, status_common_t * common)
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vw = (w0 + w1 - w2 - w3) / (4.0f * 0.28853451f);
 
-    // /* 使用发送速度旋转的逆变换，将车体速度转换到路径坐标系 */
-    // float sin_yaw = sinf(common->current_yaw);
-    // float cos_yaw = cosf(common->current_yaw);
-    // float world_vx = common->current_speed.vx * cos_yaw - common->current_speed.vy * sin_yaw;
-    // float world_vy = common->current_speed.vx * sin_yaw + common->current_speed.vy * cos_yaw;
-    // chassis_walk.x += CHASSIS_CONTROL_PERIOD_S * world_vx;
-    // chassis_walk.y += CHASSIS_CONTROL_PERIOD_S * world_vy;
-    // chassis_walk.z += CHASSIS_CONTROL_PERIOD_S * common->current_speed.vw;
 }
 
 static void Status_ReadAll(void)
 {
-
     memset(&common.remote, 0, sizeof(common.remote));
 
-    if(osMessageQueueGet(ChassisToStatus_QueueHandle,&common.chassis_status,0,0) == osOK)
-    {
-        if(common.chassis_status.path_flag == 1)    common.target_yaw = common.current_yaw;
-    }
-    
     common.dt35_right = 0.0f;
     common.dt35_front = 0.0f;
     common.current_speed = (chassis_speed_t){0};
     common.chassis_walk.x = chassis_walk.x;
     common.chassis_walk.y = chassis_walk.y;
-    common.leida.x = g_br_pose.x_mm / 1000.0f + 0.35f;
-    common.leida.y = -g_br_pose.y_mm /1000.0f + 0.35f;
+    common.leida.x = g_br_pose.x_mm / 1000.0f;
+    common.leida.y = -g_br_pose.y_mm /1000.0f;
     common.leida.z = g_br_pose.z_mm /1000.0f;
     common.stp23l_up_distance_cm = 0.0f;
     common.stp23l_down_distance_cm = 0.0f;
     common.sequence = 0U;
-    (void)Remote_GetState(&common.remote);
+    Remote_GetState(&common.remote);
     common.current_yaw = g_imu.euler.yaw / CHASSIS_RAD_TO_DEG;
     motor_to_world_speed(&DJI_Board_FeedBack, &common);
     if ((g_imu.update_count != 0U) && !planned_yaw_initialized)
     {
-        common.target_yaw = Mins_Imu_GetContinuousYaw() / CHASSIS_RAD_TO_DEG;
+        common.target_yaw = common.current_yaw;
         planned_yaw_initialized = true;
     }
     common.stp23l_up_distance_cm = ustp23l_distance_cm;
@@ -146,7 +143,7 @@ static void Queue_PublishLatest(osMessageQueueId_t queue, const void *message)
         return;
     if (osMessageQueuePut(queue, message, 0U, 0U) != osOK &&
         osMessageQueueGet(queue, discarded, NULL, 0U) == osOK)
-        (void)osMessageQueuePut(queue, message, 0U, 0U);
+        osMessageQueuePut(queue, message, 0U, 0U);
 }
 
 void Send_to_Chassis(void)
@@ -155,11 +152,12 @@ void Send_to_Chassis(void)
     chassis.remote = common.remote;
     chassis.target_speed = common.target_speed;
     chassis.target_yaw = common.target_yaw;
-    chassis.current_yaw = Mins_Imu_GetContinuousYaw() / CHASSIS_RAD_TO_DEG;
+    chassis.current_yaw = g_imu.euler.yaw / CHASSIS_RAD_TO_DEG;
     chassis.chassis_walk = common.chassis_walk;
     chassis.leida = common.leida;
     key_to_chassis(&chassis);
     joy_to_mps(&chassis);
+    receive_chassis(&chassis);
     common.target_speed = chassis.target_speed;
     common.target_yaw = chassis.target_yaw;
     Queue_PublishLatest(Chassis_QueueHandle, &chassis);
@@ -234,8 +232,3 @@ void Status_Task(void *argument)
         osDelayUntil(tick);
     }
 }
-
-
-
-
-

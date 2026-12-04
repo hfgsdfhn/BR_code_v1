@@ -58,6 +58,7 @@ typedef struct
 typedef struct send_to_chassis_t send_to_chassis_t;
 
 void chassis_init();
+float Angle_Error(float target, float current);
 void M2006_wheel_ctrl(float speed);
 void joy_to_mps(send_to_chassis_t *send);
 void key_to_chassis(send_to_chassis_t *send);
