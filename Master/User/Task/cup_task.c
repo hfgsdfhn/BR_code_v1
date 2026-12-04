@@ -57,6 +57,7 @@ volatile float stp23l_down_distance_cm;
 static STP23L_Handle up_stp23l;
 static STP23L_Handle down_stp23l;
 
+/* Update the published value only after the official parser accepts a complete frame. */
 static void SuctionCup_UpdateDistance(STP23L_Handle *handle, volatile float *distance_cm)
 {
     uint16_t distance_mm;
@@ -66,17 +67,13 @@ static void SuctionCup_UpdateDistance(STP23L_Handle *handle, volatile float *dis
 
 void UStp23lRx(const uint8_t *data, uint16_t size)
 {
-    uint32_t previous_valid_frames = up_stp23l.stats.valid_frame_count;
-    STP23L_ParseBytes(&up_stp23l, data, size);
-    if (up_stp23l.stats.valid_frame_count != previous_valid_frames)
+    if (STP23L_ParseBytes(&up_stp23l, data, size) != 0U)
         SuctionCup_UpdateDistance(&up_stp23l, &stp23l_up_distance_cm);
 }
 
 void DStp23lRx(const uint8_t *data, uint16_t size)
 {
-    uint32_t previous_valid_frames = down_stp23l.stats.valid_frame_count;
-    STP23L_ParseBytes(&down_stp23l, data, size);
-    if (down_stp23l.stats.valid_frame_count != previous_valid_frames)
+    if (STP23L_ParseBytes(&down_stp23l, data, size) != 0U)
         SuctionCup_UpdateDistance(&down_stp23l, &stp23l_down_distance_cm);
 }
 

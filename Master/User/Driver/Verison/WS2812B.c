@@ -9,7 +9,7 @@ WS2812B_HandleTypeDef LEDStrip;
 volatile uint8_t LEDStrip_R = 255U;
 volatile uint8_t LEDStrip_G = 160U;
 volatile uint8_t LEDStrip_B = 40U;
-volatile float LEDStrip_Brightness = 0.01f;
+volatile float LEDStrip_Brightness = 0.005f;
 
 __ALIGNED(32) static uint16_t ws2812b_dma_buffer[WS2812B_TOTAL_BUFFER_SIZE];
 static uint8_t ws2812b_colors[WS2812B_MAX_LEDS][3];
@@ -31,11 +31,11 @@ static void ws2812b_rebuild_buffer(void)
 
     for (uint16_t led = 0U; led < LEDStrip.led_count; led++)
     {
-        ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][1]);
-        index += 8U;
         ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][0]);
         index += 8U;
         ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][2]);
+        index += 8U;
+        ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][1]);
         index += 8U;
     }
 }

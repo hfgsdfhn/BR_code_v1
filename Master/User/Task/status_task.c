@@ -95,7 +95,6 @@ void motor_to_world_speed(DJI_Board *real, status_common_t * common)
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vw = (w0 + w1 - w2 - w3) / (4.0f * 0.28853451f);
 
-    // /* 使用发送速度旋转的逆变换，将车体速度转换到路径坐标系 */
     // float sin_yaw = sinf(common->current_yaw);
     // float cos_yaw = cosf(common->current_yaw);
     // float world_vx = common->current_speed.vx * cos_yaw - common->current_speed.vy * sin_yaw;

@@ -6,7 +6,6 @@ volatile uint32_t can1_cnt;
 volatile uint32_t can2_cnt;
 volatile uint32_t can1_rx_overflow_count;
 volatile uint32_t can2_rx_overflow_count;
-/* Runtime diagnostics, updated from CAN ISR and transmit path. */
 volatile uint32_t can1_rx_fifo_overrun_count;
 volatile uint32_t can2_rx_fifo_overrun_count;
 volatile uint32_t can1_rx_202_count;

@@ -24,8 +24,6 @@
 #define M2006_CUR_MAX_A 10.0f
 
 #define M2006_ZERO_STABLE_FRAMES 10U
-#define M2006_ZERO_STILL_COUNTS 3
-#define M2006_ZERO_MIN_TRAVEL_COUNTS 512
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_STARTUP_ZERO_DELAY_FRAMES 300U
 #define M2006_ZERO_MAX_STEP_COUNTS 128
@@ -81,8 +79,6 @@ typedef struct
     m2006_mode_t mode;
     uint8_t zero_stable_frames;
     uint16_t zero_settle_frames;
-    bool zero_motion_seen;
-    int32_t zero_travel_counts;
     bool received;
     bool feedback_online;
     bool speed_reference_valid;

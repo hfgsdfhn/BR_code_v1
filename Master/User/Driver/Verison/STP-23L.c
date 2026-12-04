@@ -1,4 +1,4 @@
-﻿#include "STP-23L.h"
+#include "STP-23L.h"
 #include <string.h>
 
 
@@ -66,10 +66,11 @@ void STP23L_Reset(STP23L_Handle *h) {
     h->index = 0U;
 }
 
-void STP23L_ParseBytes(STP23L_Handle *h, const uint8_t *data, uint16_t size) {
+uint32_t STP23L_ParseBytes(STP23L_Handle *h, const uint8_t *data, uint16_t size) {
     uint16_t i;
+    uint32_t accepted_frames = 0U;
     if (h == NULL || data == NULL)
-        return;
+        return 0U;
     for (i = 0U; i < size; ++i) {
         uint8_t b = data[i];
         if (h->index < STP23L_HEADER_SIZE) {
@@ -84,10 +85,12 @@ void STP23L_ParseBytes(STP23L_Handle *h, const uint8_t *data, uint16_t size) {
             continue;
         if (ValidFrame(h) != 0U) {
             DecodeFrame(h);
+            ++accepted_frames;
             h->index = 0U;
         } else
             KeepHeader(h);
     }
+    return accepted_frames;
 }
 
 uint8_t STP23L_GetLatestFrame(const STP23L_Handle *h, STP23L_Frame *f) {

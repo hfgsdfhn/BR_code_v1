@@ -15,7 +15,7 @@
 #define M2006_TRAJECTORY_EPSILON 0.000001f
 #define M2006_DAMPING_GAIN_A_PER_RAD_S 1.0f
 #define M2006_DAMPING_CURRENT_LIMIT_A 2.0f
-#define M2006_FEEDBACK_TIMEOUT_CYCLES 250U /* 1ms 周期 => 500ms 反馈超时（原 250 周期 @2ms） */
+#define M2006_FEEDBACK_TIMEOUT_CYCLES 250U /* 1ms 周期 => 500ms 反馈超时（原 250 周期 @2ms�?*/
 #define M2006_MOTOR_COUNT 8U
 #define M2006_ENCODER_COUNT 8192.0f
 #define M2006_REDUCTION_RATIO 36.0f
@@ -23,12 +23,10 @@
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
 
-#define M2006_ZERO_STABLE_FRAMES 10U       /* 10 consecutive still frames */
-#define M2006_ZERO_STILL_COUNTS 3          /* 每帧编码器变化 <=3 个计数算"不动" */
-#define M2006_ZERO_MIN_TRAVEL_COUNTS 512   /* 累计转过 512 计数才算真的起步，防止一上电就被判成"已到位" */
+#define M2006_ZERO_STABLE_FRAMES 10U       /* 10 feedback frames after startup stabilization */
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 /* 电调上电后先等这么多帧反馈再开始找零：同时上电时电调内部还在启动，
-   编码器/自检会让前几百毫秒不可信，此时出力容易把找零判据带歪。 */
+   编码�?自检会让前几百毫秒不可信，此时出力容易把找零判据带歪�?*/
 #define M2006_STARTUP_ZERO_DELAY_FRAMES 300U
 #define M2006_ZERO_MAX_STEP_COUNTS 128
 #define M2006_ZERO_MAX_SPEED_RPM 30
@@ -82,8 +80,6 @@ typedef struct
     m2006_mode_t mode;
     uint8_t zero_stable_frames;
     uint16_t zero_settle_frames;
-    bool zero_motion_seen;
-    int32_t zero_travel_counts;
     bool received;
     bool feedback_online;
     bool speed_reference_valid;
@@ -153,3 +149,5 @@ void M2006_SetTargetDeferred(m2006_t *motor, m2006_mode_t mode, float target);
 #define M2006_SPEED_I_SEPARATION 3.141593f
 
 #endif
+
+

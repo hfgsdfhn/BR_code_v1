@@ -81,8 +81,6 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
     motor->zero_settle_frames = 0U;
-    motor->zero_motion_seen = false;
-    motor->zero_travel_counts = 0;
     motor->mode = M2006_MODE_SPEED;
     motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
     motor->speed_reference_valid = false;
@@ -283,14 +281,9 @@ bool M2006_OnFrame(m2006_t *motor,
             else
                 motor->zero_settle_frames++;
         }
-        motor->zero_travel_counts += step;
-        if (motor->zero_travel_counts >= M2006_ZERO_MIN_TRAVEL_COUNTS)
-            motor->zero_motion_seen = true;
-        if (step <= M2006_ZERO_STILL_COUNTS)
+        if (step == 0)
         {
-            bool ref_at_target = motor->reference_speed_rad_s <= (M2006_STARTUP_ZERO_SPEED_RAD_S + 0.5f);
-            if ((motor->zero_motion_seen || ref_at_target) &&
-                (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES))
+            if (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES)
                 motor->zero_stable_frames++;
         }
         else
@@ -329,8 +322,6 @@ bool M2006_OnFrame(m2006_t *motor,
         {
             motor->zero_settle_frames = 0U;
             motor->zero_stable_frames = 0U;
-            motor->zero_motion_seen = false;
-            motor->zero_travel_counts = 0;
             motor->speed_reference_valid = false;
         }
         if (motor->mode == M2006_MODE_POSITION)

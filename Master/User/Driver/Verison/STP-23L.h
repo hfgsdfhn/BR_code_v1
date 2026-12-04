@@ -1,4 +1,4 @@
-﻿#ifndef STP23L_H
+#ifndef STP23L_H
 #define STP23L_H
 #include "stm32h7xx_hal.h"
 #include <stdint.h>
@@ -21,7 +21,7 @@ typedef struct { uint32_t valid_frame_count; uint32_t checksum_error_count; uint
 typedef struct { uint8_t frame[STP23L_FRAME_SIZE]; uint16_t index; STP23L_Frame latest_frame; STP23L_Stats stats; } STP23L_Handle;
 void STP23L_Init(STP23L_Handle *handle);
 void STP23L_Reset(STP23L_Handle *handle);
-void STP23L_ParseBytes(STP23L_Handle *handle, const uint8_t *data, uint16_t size);
+uint32_t STP23L_ParseBytes(STP23L_Handle *handle, const uint8_t *data, uint16_t size);
 uint8_t STP23L_GetLatestFrame(const STP23L_Handle *handle, STP23L_Frame *frame);
 uint8_t STP23L_GetAverageDistance(const STP23L_Handle *handle, uint8_t minimum_confidence, uint16_t *distance_mm);
 uint8_t STP23L_IsOnline(const STP23L_Handle *handle, uint32_t timeout_ms);
