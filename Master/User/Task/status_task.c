@@ -106,6 +106,13 @@ void motor_to_world_speed(DJI_Board *real, status_common_t * common)
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vw = (w0 + w1 - w2 - w3) / (4.0f * 0.28853451f);
 
+    // float sin_yaw = sinf(common->current_yaw);
+    // float cos_yaw = cosf(common->current_yaw);
+    // float world_vx = common->current_speed.vx * cos_yaw - common->current_speed.vy * sin_yaw;
+    // float world_vy = common->current_speed.vx * sin_yaw + common->current_speed.vy * cos_yaw;
+    // chassis_walk.x += CHASSIS_CONTROL_PERIOD_S * world_vx;
+    // chassis_walk.y += CHASSIS_CONTROL_PERIOD_S * world_vy;
+    // chassis_walk.z += CHASSIS_CONTROL_PERIOD_S * common->current_speed.vw;
 }
 
 static void Status_ReadAll(void)
@@ -131,8 +138,8 @@ static void Status_ReadAll(void)
         common.target_yaw = common.current_yaw;
         planned_yaw_initialized = true;
     }
-    common.stp23l_up_distance_cm = ustp23l_distance_cm;
-    common.stp23l_down_distance_cm = dstp23l_distance_cm;
+    common.stp23l_up_distance_cm = stp23l_up_distance_cm;
+    common.stp23l_down_distance_cm = stp23l_down_distance_cm;
     common.sequence = ++status_sequence;
 }
 
@@ -205,11 +212,61 @@ void Status_Task(void *argument)
 
     Status_InitGpio();
     WS2812B_Init(&LEDStrip, &htim1, TIM_CHANNEL_2, 20U);
-    LEDStrip_setcolor(&LEDStrip, 1U, 20U, 255U, 255U, 255U);
+    osDelay(500U);
+    LEDStrip_setcolor(&LEDStrip, 1U, 20U, LEDStrip_R, LEDStrip_G, LEDStrip_B, LEDStrip_Brightness);
+    osDelay(10U);
+    LEDStrip_setcolor(&LEDStrip, 1U, 20U, LEDStrip_R, LEDStrip_G, LEDStrip_B, LEDStrip_Brightness);
+
+    uint8_t last_led_r = LEDStrip_R;
+    uint8_t last_led_g = LEDStrip_G;
+    uint8_t last_led_b = LEDStrip_B;
+    float last_led_brightness = LEDStrip_Brightness;
+    uint8_t pending_led_r = last_led_r;
+    uint8_t pending_led_g = last_led_g;
+    uint8_t pending_led_b = last_led_b;
+    float pending_led_brightness = last_led_brightness;
+    uint8_t led_parameter_stable_count = 0U;
+
     tick = osKernelGetTickCount();
 
     for (;;)
     {
+        uint8_t current_led_r = LEDStrip_R;
+        uint8_t current_led_g = LEDStrip_G;
+        uint8_t current_led_b = LEDStrip_B;
+        float current_led_brightness = LEDStrip_Brightness;
+
+        if ((current_led_r != pending_led_r) ||
+            (current_led_g != pending_led_g) ||
+            (current_led_b != pending_led_b) ||
+            (current_led_brightness != pending_led_brightness))
+        {
+            pending_led_r = current_led_r;
+            pending_led_g = current_led_g;
+            pending_led_b = current_led_b;
+            pending_led_brightness = current_led_brightness;
+            led_parameter_stable_count = 0U;
+        }
+        else if (led_parameter_stable_count < 10U)
+        {
+            led_parameter_stable_count++;
+        }
+
+        if ((led_parameter_stable_count >= 10U) &&
+            ((pending_led_r != last_led_r) ||
+             (pending_led_g != last_led_g) ||
+             (pending_led_b != last_led_b) ||
+             (pending_led_brightness != last_led_brightness)))
+        {
+            LEDStrip_setcolor(&LEDStrip, 1U, 20U,
+                              pending_led_r, pending_led_g, pending_led_b,
+                              pending_led_brightness);
+            last_led_r = pending_led_r;
+            last_led_g = pending_led_g;
+            last_led_b = pending_led_b;
+            last_led_brightness = pending_led_brightness;
+        }
+
         bool can1_bus_off = ((hfdcan1.Instance->PSR & FDCAN_PSR_BO) != 0U);
         bool can2_bus_off = ((hfdcan2.Instance->PSR & FDCAN_PSR_BO) != 0U);
         bool can3_bus_off = ((hfdcan3.Instance->PSR & FDCAN_PSR_BO) != 0U);

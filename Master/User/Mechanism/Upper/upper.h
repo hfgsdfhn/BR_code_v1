@@ -47,6 +47,8 @@ extern volatile float arm_feedback_angle[2][ARM_JOINT_COUNT];
 extern volatile float arm_end_position_world[2][3];
 extern volatile float arm_end_target_world[2][3];
 extern volatile uint8_t arm_ik_enable[2];
+extern volatile uint8_t arm_ik_vertical_enabled[2];
+void Upper_SetArmIKRotationBase(uint8_t arm, float degrees);
 extern volatile uint8_t arm_ik_second_rs00_prefer_small[2];
 extern upper_t upper_state;
 extern Arm_Pos Arm_larm, Arm_rarm;
@@ -88,7 +90,8 @@ bool Upper_SetJointDegrees(uint8_t arm, arm_joint_t joint, float degrees);
 void Upper_QueueArmPositions(bool enable);
 void Upper_SetArmIKTarget(uint8_t arm, float x_cm, float y_cm, float z_cm);
 void Upper_SetArmIKEnabled(uint8_t arm, bool enable);
-void Upper_RefreshArmIK(uint8_t arm);
+void Upper_RequestArmIKHold(uint8_t arm);
+void Upper_SetArmIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes);
 bool apply_arm(uint8_t arm, uint8_t joint_index, float target_degrees);
 bool apply_cup(uint8_t cup, uint8_t index, float target_degrees);
 

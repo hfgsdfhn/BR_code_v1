@@ -79,11 +79,11 @@ typedef struct
     bool mechanical_zero_request;
     bool zero_disable_sent;
     bool zero_command_sent;
+    volatile uint32_t zero_retry_tick;
     volatile bool feedback_recovery_pending;
     volatile bool enabled;
     volatile uint8_t feedback_state;
     float continuous_position;
-    float software_zero_offset;
     bool continuous_valid;
     bool angle_store_pending;
     volatile bool offline_latched;
@@ -93,6 +93,7 @@ typedef struct
     volatile uint32_t last_control_tick;
     bool trajectory_pending;
     bool trajectory_active;
+    bool trajectory_bypass;
     volatile bool startup_hold_active;
     volatile bool startup_hold_initialized;
 
@@ -140,7 +141,6 @@ void RS01_Service(rs01_t *motor);
 void RS01_GetPositionDegrees(const rs01_t *motor,
                              volatile float *position_degrees);
 
-void RS01_ResetSoftwareZero(rs01_t *motor);
 void RS01_StartMechanicalZeroCalibration(rs01_t *motor);
 bool RS01_IsMechanicalZeroCalibrationPending(const rs01_t *motor);
 void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor);

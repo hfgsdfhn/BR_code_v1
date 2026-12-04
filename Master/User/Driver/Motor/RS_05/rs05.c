@@ -8,6 +8,8 @@
 #include <math.h>
 #include <string.h>
 
+extern volatile uint8_t arm_enable;
+
 volatile float rs05_trajectory_max_speed_rad_s = 50.2655f;
 volatile float rs05_trajectory_max_acceleration_rad_s2 = 30.0f;
 
@@ -36,6 +38,17 @@ static float dec(uint16_t v, float lo, float hi)
 {
     return lo + (float)v * (hi - lo) / 65535.0f;
 }
+
+static float RS05_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * RS05_ANGLE_PERIOD, RS05_ANGLE_PERIOD);
+    if (angle < 0.0f)
+    {
+        angle += RS05_ANGLE_PERIOD;
+    }
+    return angle - 0.5f * RS05_ANGLE_PERIOD;
+}
+
 
 static uint16_t rdbe(const uint8_t *p)
 {
@@ -196,9 +209,10 @@ HAL_StatusTypeDef RS05_Init(rs05_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->hcan = hcan;
     m->id = id;
     m->direction = (direction < 0) ? -1 : 1;
-    m->mode = RS_MODE_STOP;
+    m->mode = (arm_enable != 0U) ? RS_MODE_MIT : RS_MODE_DAMPING;
     m->continuous_valid = false;
     m->continuous_position = 0.0f;
+    m->reconnect_retry_tick = HAL_GetTick() - 20U;
     (void)RS05_BuildSpecial(m, RS05_ENABLE);
     return HAL_OK;
 }
@@ -470,7 +484,7 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     recovering = !m->feedback_valid;
     if (!m->ever_feedback_received)
     {
-        m->continuous_position = m->single_position;
+        m->continuous_position = RS05_NormalizeAngle(m->single_position);
         m->continuous_valid = true;
 
     }
@@ -510,8 +524,12 @@ static bool RS05_SendSetZero(rs05_t *motor)
 
 void RS05_StartMechanicalZeroCalibration(rs05_t *motor)
 {
-    if (motor != NULL)
-        motor->mechanical_zero_request = true;
+    if (motor == NULL)
+        return;
+    motor->mechanical_zero_request = true;
+    motor->zero_disable_sent = false;
+    motor->zero_command_sent = false;
+    motor->zero_retry_tick = 0U;
 }
 
 bool RS05_IsMechanicalZeroCalibrationPending(const rs05_t *motor)
@@ -532,6 +550,9 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
     motor->trajectory_pending = false;
     motor->trajectory_active = false;
     motor->mechanical_zero_request = false;
+    motor->zero_disable_sent = false;
+    motor->zero_command_sent = false;
+    motor->zero_retry_tick = 0U;
     PID_Reset(&motor->cascade_position_pid);
     PID_Reset(&motor->cascade_speed_pid);
 }
@@ -583,6 +604,16 @@ void RS05_Service(rs05_t *m)
         }
     }
 
+    if (!m->feedback_valid || !m->enabled)
+    {
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS05_BuildSpecial(m, RS05_ENABLE);
+        }
+        return;
+    }
+
     if (m->mechanical_zero_request)
     {
         if (!m->zero_disable_sent)
@@ -595,22 +626,15 @@ void RS05_Service(rs05_t *m)
             if (RS05_SendSetZero(m))
                 m->zero_command_sent = true;
         }
-        else if (m->feedback_valid)
-            (void)RS05_PollFeedback(m);
-        return;
-    }
-    if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
-    {
-        m->reconnect_retry_tick = now;
-        (void)RS05_BuildSpecial(m, RS05_ENABLE);
-    }
-    if (m->mode == RS_MODE_STOP || !m->enabled)
-    {
-        if ((uint32_t)(now - m->last_control_tick) >= 2U)
+        else
         {
-            m->last_control_tick = now;
-            if (RS05_EnsureMitMode(m))
-                (void)RS05_PollFeedback(m);
+            (void)RS05_PollFeedback(m);
+            if ((uint32_t)(now - m->zero_retry_tick) >= 100U &&
+                (!m->feedback_valid || fabsf(m->single_position) > RS05_ZERO_POSITION_TOLERANCE_RAD))
+            {
+                if (RS05_SendSetZero(m))
+                    m->zero_retry_tick = now;
+            }
         }
         return;
     }

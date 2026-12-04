@@ -15,6 +15,7 @@ extern volatile uint8_t gpio_pd3;
 extern volatile uint8_t gpio_pd4;
 extern volatile uint8_t gpio_pd5;
 extern volatile uint8_t arm_low_low_mode_enable;
+/* 0: powered and damping, 1: powered and control mode. */
 extern volatile uint8_t arm_enable;
 extern volatile uint8_t arm_debug_ik_success[2];
 extern volatile uint8_t arm_debug_target_source[2];
@@ -42,7 +43,6 @@ extern volatile uint8_t arm_joint_zero_calibration[2][5];
 void Arm_TaskInit(void);
 void Arm_TaskStop(void);
 void Arm_Task(void *argument);
-void Arm_TxTask(void *argument);
 void Arm_OnFrame(const can_frame_t *frame);
 bool Arm_TxQueueInit(void);
 

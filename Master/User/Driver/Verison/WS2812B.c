@@ -1,13 +1,18 @@
 ﻿#include "WS2812B.h"
 #include "core_cm7.h"
 #include <string.h>
+#include <math.h>
 
 #define WS2812B_TOTAL_BUFFER_SIZE \
     (WS2812B_MAX_LEDS * WS2812B_BITS_PER_LED + WS2812B_RESET_SLOTS)
 
 WS2812B_HandleTypeDef LEDStrip;
+volatile uint8_t LEDStrip_R = 255U;
+volatile uint8_t LEDStrip_G = 160U;
+volatile uint8_t LEDStrip_B = 40U;
+volatile float LEDStrip_Brightness = 0.005f;
 
-static uint16_t ws2812b_dma_buffer[WS2812B_TOTAL_BUFFER_SIZE];
+__ALIGNED(32) static uint16_t ws2812b_dma_buffer[WS2812B_TOTAL_BUFFER_SIZE];
 static uint8_t ws2812b_colors[WS2812B_MAX_LEDS][3];
 
 static void ws2812b_encode_byte(uint16_t *destination, uint8_t value)
@@ -27,11 +32,11 @@ static void ws2812b_rebuild_buffer(void)
 
     for (uint16_t led = 0U; led < LEDStrip.led_count; led++)
     {
-        ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][1]);
-        index += 8U;
         ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][0]);
         index += 8U;
         ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][2]);
+        index += 8U;
+        ws2812b_encode_byte(&ws2812b_dma_buffer[index], ws2812b_colors[led][1]);
         index += 8U;
     }
 }
@@ -65,6 +70,9 @@ void WS2812B_Init(WS2812B_HandleTypeDef *strip,
 
     memset(ws2812b_colors, 0, sizeof(ws2812b_colors));
     ws2812b_rebuild_buffer();
+    strip->timer->Instance->CCR2 = 0U;
+    ws2812b_clean_cache(strip->dma_buffer,
+                        (uint32_t)strip->dma_length * sizeof(uint16_t));
 }
 
 void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
@@ -72,7 +80,8 @@ void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
                   uint16_t end_led,
                   uint8_t red,
                   uint8_t green,
-                  uint8_t blue)
+                  uint8_t blue,
+                  float brightness)
 {
     if ((strip == NULL) || (strip != &LEDStrip) ||
         (strip->initialized == 0U) ||
@@ -82,7 +91,15 @@ void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
         return;
     }
 
+    if (!isfinite(brightness)) brightness = 0.0f;
+    if (brightness < 0.0f) brightness = 0.0f;
+    if (brightness > 1.0f) brightness = 1.0f;
+    red = (uint8_t)((float)red * brightness + 0.5f);
+    green = (uint8_t)((float)green * brightness + 0.5f);
+    blue = (uint8_t)((float)blue * brightness + 0.5f);
+
     (void)HAL_TIM_PWM_Stop_DMA(strip->timer, strip->channel);
+    strip->timer->Instance->CCR2 = 0U;
 
     for (uint16_t led = start_led - 1U; led < end_led; led++)
     {
@@ -95,11 +112,24 @@ void LEDStrip_setcolor(WS2812B_HandleTypeDef *strip,
     ws2812b_clean_cache(strip->dma_buffer,
                         (uint32_t)strip->dma_length * sizeof(uint16_t));
 
-    (void)HAL_TIM_PWM_Start_DMA(strip->timer,
+    if (HAL_TIM_PWM_Start_DMA(strip->timer,
                                 strip->channel,
                                 (uint32_t *)strip->dma_buffer,
-                                strip->dma_length);
+                                strip->dma_length) != HAL_OK)
+    {
+        strip->timer->Instance->CCR2 = 0U;
+    }
 }
+
+
+
+
+
+
+
+
+
+
 
 
 

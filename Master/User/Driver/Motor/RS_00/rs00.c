@@ -1,5 +1,3 @@
-
-
 #include "rs00.h"
 #include "bsp_can.h"
 #include "my_main.h"
@@ -8,6 +6,19 @@
 #include "trapezoid_planner.h"
 #include <math.h>
 #include <string.h>
+
+extern volatile uint8_t arm_enable;
+
+static float RS00_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * RS00_ANGLE_PERIOD, RS00_ANGLE_PERIOD);
+    if (angle < 0.0f)
+    {
+        angle += RS00_ANGLE_PERIOD;
+    }
+    return angle - 0.5f * RS00_ANGLE_PERIOD;
+}
+
 
 volatile float rs00_trajectory_max_speed_rad_s = 32.9867f;
 volatile float rs00_trajectory_max_acceleration_rad_s2 = 30.0f;
@@ -107,6 +118,21 @@ static void RS00_UpdatePositionTrajectory(rs00_t *m, uint32_t now)
     plan.duration = (float)m->trajectory_duration_ms * 0.001f;
     plan.v_scale = plan.delta / plan.duration;
     Quintic_Sample(&plan, (float)elapsed_ms * 0.001f, &m->reference_position, &m->reference_velocity, NULL);
+}
+
+static void RS00_ServicePositionTrajectory(rs00_t *m, uint32_t now)
+{
+    if (m->trajectory_bypass)
+    {
+        m->trajectory_pending = false;
+        m->trajectory_active = false;
+        m->reference_position = m->target;
+        m->reference_velocity = 0.0f;
+        return;
+    }
+    if (m->trajectory_pending)
+        RS00_BeginPositionTrajectory(m, now);
+    RS00_UpdatePositionTrajectory(m, now);
 }
 
 static HAL_StatusTypeDef tx(FDCAN_HandleTypeDef *hcan, uint8_t cmd, uint16_t extra, uint8_t id, const uint8_t *data)
@@ -225,7 +251,7 @@ HAL_StatusTypeDef RS00_Init(rs00_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->hcan = hcan;
     m->id = id;
     m->direction = (direction < 0) ? -1 : 1;
-    m->mode = RS_MODE_STOP;
+    m->mode = (arm_enable != 0U) ? RS_MODE_MIT : RS_MODE_DAMPING;
     m->continuous_valid = false;
     m->continuous_position = 0.0f;
     (void)RS00_BuildSpecial(m, RS00_ENABLE);
@@ -375,9 +401,7 @@ bool RS00_Send(rs00_t *m)
     if (m->mode == RS_MODE_POSITION)
     {
         float speed_ref;
-        if (m->trajectory_pending)
-            RS00_BeginPositionTrajectory(m, now);
-        RS00_UpdatePositionTrajectory(m, now);
+        RS00_ServicePositionTrajectory(m, now);
         speed_ref = PID_Calc(&m->cascade_position_pid, m->reference_position, m->position, dt);
         tq = PID_Calc(&m->cascade_speed_pid, speed_ref, m->velocity, dt) + m->tau_ff_nm;
 
@@ -388,9 +412,7 @@ bool RS00_Send(rs00_t *m)
     }
     else if (m->mode == RS_MODE_MIT)
     {
-        if (m->trajectory_pending)
-            RS00_BeginPositionTrajectory(m, now);
-        RS00_UpdatePositionTrajectory(m, now);
+        RS00_ServicePositionTrajectory(m, now);
         pos = (float)m->direction * m->reference_position;
         vel = (float)m->direction * m->reference_velocity;
         kp = m->mit_kp;
@@ -451,7 +473,7 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
 
         if (!m->continuous_valid)
         {
-            m->continuous_position = m->single_position;
+            m->continuous_position = RS00_NormalizeAngle(m->single_position);
         }
 
         if (!m->ever_feedback_received)
@@ -580,19 +602,14 @@ void RS00_Service(rs00_t *m)
         return;
     }
 
-    if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+    if (!m->feedback_valid || !m->enabled)
     {
-        m->reconnect_retry_tick = now;
-        (void)RS00_BuildSpecial(m, RS00_ENABLE);
-    }
-    if (m->mode == RS_MODE_STOP || !m->enabled)
-    {
-        if ((uint32_t)(now - m->last_control_tick) >= 2U)
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
         {
-            m->last_control_tick = now;
-            if (RS00_EnsureMitMode(m))
-                (void)RS00_PollFeedback(m);
+            if (RS00_BuildSpecial(m, RS00_ENABLE))
+                m->reconnect_retry_tick = now;
         }
+        /* Wait for feedback to confirm enable before normal control. */
         return;
     }
     if (m->mode == RS_MODE_POSITION || m->mode == RS_MODE_SPEED || m->mode == RS_MODE_DAMPING || m->mode == RS_MODE_MIT)

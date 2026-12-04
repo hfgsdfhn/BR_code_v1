@@ -1073,6 +1073,16 @@
               <FileType>5</FileType>
               <FilePath>..\User\Communication\ethernet\br_protocol.h</FilePath>
             </File>
+            <File>
+              <FileName>xp_djboard.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\Communication\xp_djboard.c</FilePath>
+            </File>
+            <File>
+              <FileName>xp_djboard.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\Communication\xp_djboard.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

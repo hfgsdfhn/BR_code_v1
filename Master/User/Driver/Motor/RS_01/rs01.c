@@ -1,5 +1,15 @@
 
 #include "rs01.h"
+
+static float RS01_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * RS01_ANGLE_PERIOD, RS01_ANGLE_PERIOD);
+    if (angle < 0.0f)
+    {
+        angle += RS01_ANGLE_PERIOD;
+    }
+    return angle - 0.5f * RS01_ANGLE_PERIOD;
+}
 #include "bsp_can.h"
 #include "my_main.h"
 #include "quintic_planner.h"
@@ -7,6 +17,8 @@
 #include "trapezoid_planner.h"
 #include <math.h>
 #include <string.h>
+
+extern volatile uint8_t arm_enable;
 
 volatile float rs01_trajectory_max_speed_rad_s = 32.9867f;
 volatile float rs01_trajectory_max_acceleration_rad_s2 = 30.0f;
@@ -106,6 +118,21 @@ static void RS01_UpdatePositionTrajectory(rs01_t *m, uint32_t now)
     plan.duration = (float)m->trajectory_duration_ms * 0.001f;
     plan.v_scale = plan.delta / plan.duration;
     Quintic_Sample(&plan, (float)elapsed_ms * 0.001f, &m->reference_position, &m->reference_velocity, NULL);
+}
+
+static void RS01_ServicePositionTrajectory(rs01_t *m, uint32_t now)
+{
+    if (m->trajectory_bypass)
+    {
+        m->trajectory_pending = false;
+        m->trajectory_active = false;
+        m->reference_position = m->target;
+        m->reference_velocity = 0.0f;
+        return;
+    }
+    if (m->trajectory_pending)
+        RS01_BeginPositionTrajectory(m, now);
+    RS01_UpdatePositionTrajectory(m, now);
 }
 
 static HAL_StatusTypeDef tx(FDCAN_HandleTypeDef *hcan, uint8_t cmd, uint16_t extra, uint8_t id, const uint8_t *data)
@@ -217,9 +244,10 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->hcan = hcan;
     m->id = id;
     m->direction = (direction < 0) ? -1 : 1;
-    m->mode = RS_MODE_STOP;
+    m->mode = (arm_enable != 0U) ? RS_MODE_MIT : RS_MODE_DAMPING;
     m->target = 0.0f;
     m->continuous_valid = false;
+    m->reconnect_retry_tick = HAL_GetTick() - 20U;
     (void)RS01_BuildSpecial(m, RS01_ENABLE);
     return HAL_OK;
 }
@@ -347,7 +375,8 @@ bool RS01_Send(rs01_t *m)
         if (!RS01_EnsureSpeedMode(m))
             return false;
 
-        return RS01_WriteParamFloat(m, RS01_IDX_SPD_REF, RS01_PlanSpeed(m, m->target));
+        return RS01_WriteParamFloat(m, RS01_IDX_SPD_REF,
+                                     (float)m->direction * RS01_PlanSpeed(m, m->target));
     }
     if (!RS01_EnsureMitMode(m))
         return false;
@@ -368,11 +397,10 @@ bool RS01_Send(rs01_t *m)
     if (m->mode == RS_MODE_POSITION)
     {
         float speed_ref;
-        if (m->trajectory_pending)
-            RS01_BeginPositionTrajectory(m, now);
-        RS01_UpdatePositionTrajectory(m, now);
+        RS01_ServicePositionTrajectory(m, now);
         speed_ref = PID_Calc(&m->cascade_position_pid, m->reference_position, m->position, dt);
-        tq = PID_Calc(&m->cascade_speed_pid, speed_ref, m->velocity, dt) + m->tau_ff_nm;
+        tq = (float)m->direction *
+             (PID_Calc(&m->cascade_speed_pid, speed_ref, m->velocity, dt) + m->tau_ff_nm);
 
     }
     else if (m->mode == RS_MODE_DAMPING)
@@ -381,9 +409,7 @@ bool RS01_Send(rs01_t *m)
     }
     else if (m->mode == RS_MODE_MIT)
     {
-        if (m->trajectory_pending)
-            RS01_BeginPositionTrajectory(m, now);
-        RS01_UpdatePositionTrajectory(m, now);
+        RS01_ServicePositionTrajectory(m, now);
         pos = (float)m->direction * m->reference_position;
         vel = (float)m->direction * m->reference_velocity;
         kp = m->mit_kp;
@@ -412,8 +438,6 @@ bool RS01_Send(rs01_t *m)
 bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
 {
     uint8_t cmd;
-    bool recovering;
-    bool had_feedback;
 
     if (!m || !f || f->hfdcan != m->hcan || f->id_type != FDCAN_EXTENDED_ID || f->length != 8U)
     {
@@ -433,16 +457,14 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
 
     m->single_position = (float)m->direction * dec(rdbe(&f->data[0]), RS01_POSITION_MIN, RS01_POSITION_MAX);
 
-    m->velocity = dec(rdbe(&f->data[2]), -RS01_VELOCITY_MAX, RS01_VELOCITY_MAX);
+    m->velocity = (float)m->direction *
+                  dec(rdbe(&f->data[2]), -RS01_VELOCITY_MAX, RS01_VELOCITY_MAX);
 
     m->torque = dec(rdbe(&f->data[4]), -RS01_TORQUE_MAX, RS01_TORQUE_MAX);
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
-
-    recovering = !m->feedback_valid;
-    had_feedback = m->ever_feedback_received;
     if (!m->ever_feedback_received)
     {
-        m->continuous_position = m->single_position;
+        m->continuous_position = RS01_NormalizeAngle(m->single_position);
         m->continuous_valid = true;
     }
     else if (m->continuous_valid)
@@ -455,17 +477,6 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->feedback_valid = true;
     m->feedback_recovery_pending = false;
 
-    if (recovering && had_feedback)
-    {
-        m->hold_position = m->position;
-        m->reference_position = m->position;
-        m->reference_velocity = 0.0f;
-        m->target = m->position;
-        m->trajectory_pending = false;
-        m->trajectory_active = false;
-        m->startup_hold_active = false;
-        m->recovery_trajectory = false;
-    }
 
     m->offline_latched = false;
     m->feedback_recovery_pending = false;
@@ -487,6 +498,7 @@ void RS01_StartMechanicalZeroCalibration(rs01_t *motor)
         motor->mechanical_zero_request = true;
         motor->zero_disable_sent = false;
         motor->zero_command_sent = false;
+        motor->zero_retry_tick = 0U;
     }
 }
 
@@ -500,7 +512,6 @@ void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor)
     if (motor == NULL)
         return;
     motor->continuous_position = 0.0f;
-    motor->software_zero_offset = 0.0f;
     motor->position = 0.0f;
     motor->hold_position = 0.0f;
     motor->reference_position = 0.0f;
@@ -510,27 +521,10 @@ void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor)
     motor->mechanical_zero_request = false;
     motor->zero_disable_sent = false;
     motor->zero_command_sent = false;
+    motor->zero_retry_tick = 0U;
     PID_Reset(&motor->cascade_position_pid);
     PID_Reset(&motor->cascade_speed_pid);
 }
-void RS01_ResetSoftwareZero(rs01_t *motor)
-{
-    if (motor == NULL || !motor->continuous_valid)
-        return;
-    motor->software_zero_offset = motor->continuous_position;
-    motor->position = 0.0f;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->target = 0.0f;
-    motor->trajectory_start_position = 0.0f;
-    motor->trajectory_delta_position = 0.0f;
-    motor->trajectory_duration_ms = 0U;
-    motor->trajectory_pending = false;
-    motor->trajectory_active = false;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
-}
-
 void RS01_GetPositionDegrees(const rs01_t *m, volatile float *position_degrees)
 {
     if (position_degrees != NULL)
@@ -564,6 +558,16 @@ void RS01_Service(rs01_t *m)
         }
     }
 
+    if (!m->feedback_valid || !m->enabled)
+    {
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS01_BuildSpecial(m, RS01_ENABLE);
+        }
+        return;
+    }
+
     if (m->mechanical_zero_request)
     {
         if (!m->zero_disable_sent)
@@ -576,14 +580,24 @@ void RS01_Service(rs01_t *m)
             if (RS01_SendSetZero(m))
                 m->zero_command_sent = true;
         }
-        else if (m->feedback_valid)
+        else
+        {
             (void)RS01_PollFeedback(m);
+            if (m->feedback_valid && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
+            {
+                RS01_CompleteMechanicalZeroCalibration(m);
+                m->reconnect_retry_tick = now;
+                (void)RS01_BuildSpecial(m, RS01_ENABLE);
+                return;
+            }
+            if ((uint32_t)(now - m->zero_retry_tick) >= 20U &&
+                (!m->feedback_valid || fabsf(m->single_position) > RS01_ZERO_POSITION_TOLERANCE_RAD))
+            {
+                if (RS01_SendSetZero(m))
+                    m->zero_retry_tick = now;
+            }
+        }
         return;
-    }
-    if (!m->enabled && (uint32_t)(now - m->reconnect_retry_tick) >= 2U)
-    {
-        m->reconnect_retry_tick = now;
-        (void)RS01_BuildSpecial(m, RS01_ENABLE);
     }
     if (m->mode == RS_MODE_STOP)
     {

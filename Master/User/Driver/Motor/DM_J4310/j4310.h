@@ -26,7 +26,7 @@
 #define J4310_STATE_ENABLED 0x01U
 #define J4310_STARTUP_HOLD_KP 30.0f
 #define J4310_STARTUP_HOLD_KD 0.95f
-#define J4310_STARTUP_ENABLE_RETRY_CYCLES 20U
+#define J4310_STARTUP_ENABLE_RETRY_CYCLES 10U
 #define J4310_SPD_MAX_RAD_S J4310_SPEED_MAX
 #define J4310_SPEED_ID_OFFSET 0x200U
 #define J4310_TRAJECTORY_PERIOD_MS 1U
@@ -105,6 +105,7 @@ typedef struct
     bool fault_recovery_pending;
     bool trajectory_pending;
     bool trajectory_active;
+    bool trajectory_bypass;
     trapezoid_t speed_planner;
     uint32_t speed_planner_tick;
     bool speed_planner_valid;

@@ -16,6 +16,8 @@ volatile float j4310_tau_ff_nm = 0.0f;
 
 #include <string.h>
 
+extern volatile uint8_t arm_enable;
+
 static j4310_online_mit_state_t j4310_online_mit;
 static uint32_t j4310_feedback_sequence;
 static uint32_t j4310_online_feedback_sequence;
@@ -39,6 +41,16 @@ static float J4310_OnlineClamp(float value, float minimum, float maximum)
 static float J4310_OnlineApproach(float current, float target, float smoothing)
 {
     return current + (target - current) * smoothing;
+}
+
+static float J4310_NormalizeAngle(float angle)
+{
+    angle = fmodf(angle + 0.5f * J4310_TWO_PI, J4310_TWO_PI);
+    if (angle < 0.0f)
+    {
+        angle += J4310_TWO_PI;
+    }
+    return angle - 0.5f * J4310_TWO_PI;
 }
 
 static bool J4310_IsFaultState(uint8_t state)
@@ -260,6 +272,21 @@ static void J4310_SamplePositionTrajectory(j4310_t *motor, uint32_t now)
                    NULL);
 }
 
+static void J4310_ServicePositionTrajectory(j4310_t *motor, uint32_t now)
+{
+    if (motor->trajectory_bypass)
+    {
+        motor->trajectory_pending = false;
+        motor->trajectory_active = false;
+        motor->reference_position_rad = motor->target_position_rad;
+        motor->reference_speed_rad_s = 0.0f;
+        return;
+    }
+    if (motor->trajectory_pending)
+        J4310_BeginPositionTrajectory(motor, now);
+    J4310_SamplePositionTrajectory(motor, now);
+}
+
 HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
                              uint8_t motor_id, int direction)
 {
@@ -274,8 +301,13 @@ HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
     motor->motor_id = motor_id;
     motor->master_id = J4310_DEFAULT_MASTER_ID;
     motor->direction = (direction < 0) ? -1 : 1;
-    motor->mode = J4310_MODE_POSITION;
+    motor->mode = (arm_enable != 0U) ? J4310_MODE_MIT : J4310_MODE_DAMPING;
     motor->startup_hold_pending = true;
+    {
+        can_frame_t frame;
+        J4310_BuildEnable(motor, &frame);
+        (void)BspCan_Send(&frame);
+    }
     memset(&j4310_online_mit, 0, sizeof(j4310_online_mit));
     j4310_online_mit.enabled = true;
     j4310_feedback_sequence = 0U;
@@ -319,6 +351,11 @@ bool J4310_Stop(j4310_t *motor)
     motor->trajectory_pending = false;
     motor->trajectory_active = false;
     motor->recovery_trajectory = false;
+    {
+        can_frame_t frame;
+        J4310_BuildDisable(motor, &frame);
+        (void)BspCan_Send(&frame);
+    }
     return true;
 }
 
@@ -441,7 +478,7 @@ bool J4310_OnFrame(j4310_t *motor,
     raw_position_rad = motor->direction * J4310_UintToFloat(position, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
     if (!motor->position_tracking_valid)
     {
-        motor->feedback.position_rad = raw_position_rad;
+        motor->feedback.position_rad = J4310_NormalizeAngle(raw_position_rad);
         motor->position_tracking_valid = true;
         motor->set_zero_position_request = 1U;
     }
@@ -712,9 +749,7 @@ bool J4310_BuildControlFrame(j4310_t *motor,
                      J4310_TORQUE_LIMIT, J4310_SPEED_PID_I_LIMIT);
             motor->cascade_configured = true;
         }
-        if (motor->trajectory_pending)
-            J4310_BeginPositionTrajectory(motor, now);
-        J4310_SamplePositionTrajectory(motor, now);
+        J4310_ServicePositionTrajectory(motor, now);
         speed_ref =
             PID_Calc(&motor->cascade_position_pid, motor->reference_position_rad, motor->feedback.position_rad, dt);
         tq = PID_Calc(&motor->cascade_speed_pid, speed_ref, motor->feedback.speed_rad_s, dt) + additional_torque_nm;
@@ -724,9 +759,7 @@ bool J4310_BuildControlFrame(j4310_t *motor,
         J4310_BuildMit(motor, motor->feedback.position_rad, 0, 0, J4310_DAMPING_KD, additional_torque_nm, frame);
     else if (motor->mode == J4310_MODE_MIT)
     {
-        if (motor->trajectory_pending)
-            J4310_BeginPositionTrajectory(motor, now);
-        J4310_SamplePositionTrajectory(motor, now);
+        J4310_ServicePositionTrajectory(motor, now);
         J4310_BuildMit(motor,
                        (float)motor->direction * motor->reference_position_rad,
                        (float)motor->direction * motor->reference_speed_rad_s,

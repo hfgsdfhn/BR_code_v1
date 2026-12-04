@@ -302,20 +302,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     HAL_IncTick();
   }
   /* USER CODE BEGIN Callback 1 */
-  {
-    static uint8_t can_poll_divider;
-
-    if (htim->Instance == TIM6)
-    {
-      can_poll_divider++;
-      if (can_poll_divider >= 2U)
-      {
-        can_poll_divider = 0U;
-        BspCan_Poll(&hfdcan2);
-        BspCan_Poll(&hfdcan3);
-      }
-    }
-  }
+  /* CAN RX is handled by FDCAN FIFO0 interrupts. */
   /* USER CODE END Callback 1 */
 }
 
