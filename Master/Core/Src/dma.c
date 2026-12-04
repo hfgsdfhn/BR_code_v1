@@ -21,7 +21,6 @@
 /* Includes ------------------------------------------------------------------*/
 #include "dma.h"
 
-DMA_HandleTypeDef hdma_tim1_ch2;
 
 /* USER CODE BEGIN 0 */
 

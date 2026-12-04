@@ -398,7 +398,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
 
     if (!pa6_low_mode && pa5_low_mode)
     {
-        uint8_t sample = (uint8_t)((guangdian_state >> 2U) & 1U);
+        uint8_t sample = (uint8_t)WUSESHI_JIGUANG;
         if (!guangdian_mode_active) { guangdian_mode_active = true; guangdian_interrupted = false; guangdian_candidate = sample; guangdian_stable = sample; guangdian_count = 1U; guangdian_action = (sample == 0U && pressed_keys == 0U) ? 1U : 0U; }
         if (pressed_keys != 0U) guangdian_interrupted = true;
         if (sample != guangdian_candidate) { guangdian_candidate = sample; guangdian_count = 1U; } else if (guangdian_count < 3U) guangdian_count++;

@@ -15,6 +15,7 @@ typedef enum
 typedef struct
 {
     path_flag_e path_flag;
+    path_name_e is_path_finish;
     float target_yaw;
 }chassis_to_status_t;
 

@@ -10,7 +10,7 @@
       <TargetName>H723VGT6</TargetName>
       <ToolsetNumber>0x4</ToolsetNumber>
       <ToolsetName>ARM-ADS</ToolsetName>
-      <pCCUsed>6180000::V6.18::ARMCLANG</pCCUsed>
+      <pCCUsed>6240000::V6.24::ARMCLANG</pCCUsed>
       <uAC6>1</uAC6>
       <TargetOption>
         <TargetCommonOption>
@@ -1268,7 +1268,16 @@
               <FileType>5</FileType>
               <FilePath>..\User\Task\chassis_task.h</FilePath>
             </File>
-          </Files>
+                      <File>
+              <FileName>final_task.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\Task\final_task.c</FilePath>
+            </File>
+            <File>
+              <FileName>final_task.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\Task\final_task.h</FilePath>
+            </File></Files>
         </Group>
         <Group>
           <GroupName>::CMSIS</GroupName>
