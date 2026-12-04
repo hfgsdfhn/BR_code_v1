@@ -1,4 +1,4 @@
-﻿#include "cup_task.h"
+#include "cup_task.h"
 
 #include "../Mechanism/Chassis/chassis.h"
 #include "../Mechanism/Upper/cup_config.h"
@@ -51,8 +51,8 @@ volatile uint32_t cup_motor_recover_count = 0U;
 static bool cup_motor_online_prev[5];
 
 __ALIGNED(32) volatile float suction_feedback_angle[2][3];
-volatile float ustp23l_distance_cm;
-volatile float dstp23l_distance_cm;
+volatile float stp23l_up_distance_cm;
+volatile float stp23l_down_distance_cm;
 
 static STP23L_Handle up_stp23l;
 static STP23L_Handle down_stp23l;
@@ -66,14 +66,18 @@ static void SuctionCup_UpdateDistance(STP23L_Handle *handle, volatile float *dis
 
 void UStp23lRx(const uint8_t *data, uint16_t size)
 {
+    uint32_t previous_valid_frames = up_stp23l.stats.valid_frame_count;
     STP23L_ParseBytes(&up_stp23l, data, size);
-    SuctionCup_UpdateDistance(&up_stp23l, &ustp23l_distance_cm);
+    if (up_stp23l.stats.valid_frame_count != previous_valid_frames)
+        SuctionCup_UpdateDistance(&up_stp23l, &stp23l_up_distance_cm);
 }
 
 void DStp23lRx(const uint8_t *data, uint16_t size)
 {
+    uint32_t previous_valid_frames = down_stp23l.stats.valid_frame_count;
     STP23L_ParseBytes(&down_stp23l, data, size);
-    SuctionCup_UpdateDistance(&down_stp23l, &dstp23l_distance_cm);
+    if (down_stp23l.stats.valid_frame_count != previous_valid_frames)
+        SuctionCup_UpdateDistance(&down_stp23l, &stp23l_down_distance_cm);
 }
 
 void SuctionCup_Init(void)
@@ -196,7 +200,7 @@ static void SuctionCup_MotorWatchdog(void)
 static void SuctionCup_ServicePd13StpLink(void)
 {
     m2006_t *motors[2] = {&m2006_ucup[0], &m2006_dcup[0]};
-    const volatile float *distances[2] = {&ustp23l_distance_cm, &dstp23l_distance_cm};
+    const volatile float *distances[2] = {&stp23l_up_distance_cm, &stp23l_down_distance_cm};
     unsigned side;
     if (pd13_stp_state == 1U)
     {

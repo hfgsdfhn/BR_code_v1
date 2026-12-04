@@ -24,7 +24,10 @@
 #define M2006_CUR_MAX_A 10.0f
 
 #define M2006_ZERO_STABLE_FRAMES 10U
+#define M2006_ZERO_STILL_COUNTS 3
+#define M2006_ZERO_MIN_TRAVEL_COUNTS 512
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
+#define M2006_STARTUP_ZERO_DELAY_FRAMES 300U
 #define M2006_ZERO_MAX_STEP_COUNTS 128
 #define M2006_ZERO_MAX_SPEED_RPM 30
 #define RPM_TO_RAD_S 0.10471975512f
@@ -77,6 +80,9 @@ typedef struct
     pid_t speed_pid;
     m2006_mode_t mode;
     uint8_t zero_stable_frames;
+    uint16_t zero_settle_frames;
+    bool zero_motion_seen;
+    int32_t zero_travel_counts;
     bool received;
     bool feedback_online;
     bool speed_reference_valid;

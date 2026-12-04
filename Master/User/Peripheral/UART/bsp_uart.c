@@ -1,4 +1,4 @@
-#include "bsp_uart.h"
+﻿#include "bsp_uart.h"
 #include <string.h>
 #include "cmsis_os2.h"
 #include "guangdian.h"
@@ -74,9 +74,9 @@ static HAL_StatusTypeDef BspUart_StartReceive(bsp_uart_t *uart)
         SCB_CleanInvalidateDCache_by_Addr(aligned_buffer, (int32_t)aligned_size);                                                                                                   
     }                                                                                                   
     status = HAL_UART_Receive_DMA(uart->handle, uart->buffer, UART_RX_BUFFER_SIZE);                                                                                                 
-    /* 关掉 UART 错误中断：NE/FE/ORE 一旦触发，HAL 会调�?UART_EndRxTransfer �?DMA 接收整个拆掉�?
-       丢掉的正是正在收的半帧。改成在任务里轮询错误标志（�?BspUart_Task），只清标志、不打断接收�?
-       坏字节最多毁掉当帧，解析器靠 0xAA 0xAA 0xAA 0xAA 自己重同�?*/
+    /* 关掉 UART 错误中断：NE/FE/ORE 一旦触发，HAL 会调��?UART_EndRxTransfer ��?DMA 接收整个拆掉��?
+       丢掉的正是正在收的半帧。改成在任务里轮询错误标志（��?BspUart_Task），只清标志、不打断接收��?
+       坏字节最多毁掉当帧，解析器靠 0xAA 0xAA 0xAA 0xAA 自己重同��?*/
     __HAL_UART_DISABLE_IT(uart->handle, UART_IT_ERR);
     if (status == HAL_OK) __HAL_DMA_DISABLE_IT(uart->handle->hdmarx, DMA_IT_HT);                                                                                                    
     return status;                                                                                                  
@@ -121,7 +121,7 @@ void BspUart_Task(void *argument)
                 continue;                                                                                                   
             }                                                                                                   
                                                                                                             
-            /* 轮询并清除噪�?帧错�?溢出标志：只统计，不重启接收（错误中断已关，�?BspUart_StartReceive�?*/
+            /* 轮询并清除噪��?帧错��?溢出标志：只统计，不重启接收（错误中断已关，��?BspUart_StartReceive��?*/
             {
                 uint32_t isr = uart->handle->Instance->ISR;
                 uint32_t err = 0U;

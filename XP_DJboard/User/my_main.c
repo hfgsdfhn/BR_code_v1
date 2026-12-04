@@ -81,6 +81,7 @@ void BspCan_OnFrame(const can_frame_t *frame)
 
 void My_Main(void)
 {
+    
 }
 
 void Board_CupTaskInit(void)
@@ -93,16 +94,20 @@ void Board_CupTaskInit(void)
         Error_Handler();
 
     XpDjBoard_H723_ApplyLocalConfig(board_m2006);
-    M2006_StartSoftwareZeroCalibration(&board_m2006[0]);
-    M2006_StartSoftwareZeroCalibration(&board_m2006[1]);
+
+    /* Disable startup homing. First feedback position is software zero. */
+    for (uint8_t i = 0U; i < 2U; i++)
+    {
+        board_m2006[i].startup_zero_calibrating = false;
+        board_m2006[i].startup_zero_complete = true;
+        board_m2006[i].mode = M2006_MODE_STOP;
+    }
     board_seconds_per_tick = 1.0f / (float)osKernelGetTickFreq();
     board_last_step_tick = osKernelGetTickCount();
 
     if (BspCan_Init() != HAL_OK)
         Error_Handler();
 
-    /* Keep CAN reception active immediately, but hold motor current commands
-       until the motor power stages and CAN transceivers have settled. */
     board_can2_startup_deadline_tick = HAL_GetTick() + BOARD_CAN2_STARTUP_DELAY_MS;
 }
 
@@ -125,8 +130,6 @@ void Board_CupTaskStep(void)
         XpDjBoard_H723_SendFeedback(&board_m2006[i]);
     }
 
-    /* Wait for a motor feedback frame before transmitting 0x200. This avoids
-       filling the CAN2 mailboxes while the motor controllers are booting. */
     if ((int32_t)(HAL_GetTick() - board_can2_startup_deadline_tick) >= 0 &&
         board_m2006[0].feedback_online && board_m2006[1].feedback_online &&
         can2_rx_202_count >= 10U && can2_rx_203_count >= 10U)

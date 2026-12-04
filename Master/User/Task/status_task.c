@@ -1,4 +1,4 @@
-ï»¿#include "status_task.h"
+#include "status_task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -95,7 +95,7 @@ void motor_to_world_speed(DJI_Board *real, status_common_t * common)
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vw = (w0 + w1 - w2 - w3) / (4.0f * 0.28853451f);
 
-    // /* ä½¿ç”¨å‘é€é€Ÿåº¦æ—‹è½¬çš„é€†å˜æ¢ï¼Œå°†è½¦ä½“é€Ÿåº¦è½¬æ¢åˆ°è·¯å¾„åæ ‡ç³» */
+    // /* Ê¹ÓÃ·¢ËÍËÙ¶ÈÐý×ªµÄÄæ±ä»»£¬½«³µÌåËÙ¶È×ª»»µ½Â·¾¶×ø±êÏµ */
     // float sin_yaw = sinf(common->current_yaw);
     // float cos_yaw = cosf(common->current_yaw);
     // float world_vx = common->current_speed.vx * cos_yaw - common->current_speed.vy * sin_yaw;
@@ -134,8 +134,8 @@ static void Status_ReadAll(void)
         common.target_yaw = Mins_Imu_GetContinuousYaw() / CHASSIS_RAD_TO_DEG;
         planned_yaw_initialized = true;
     }
-    common.stp23l_up_distance_cm = ustp23l_distance_cm;
-    common.stp23l_down_distance_cm = dstp23l_distance_cm;
+    common.stp23l_up_distance_cm = stp23l_up_distance_cm;
+    common.stp23l_down_distance_cm = stp23l_down_distance_cm;
     common.sequence = ++status_sequence;
 }
 

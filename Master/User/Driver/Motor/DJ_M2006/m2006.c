@@ -80,6 +80,9 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
+    motor->zero_settle_frames = 0U;
+    motor->zero_motion_seen = false;
+    motor->zero_travel_counts = 0;
     motor->mode = M2006_MODE_SPEED;
     motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
     motor->speed_reference_valid = false;
@@ -259,10 +262,9 @@ bool M2006_OnFrame(m2006_t *motor,
 
     if (!motor->received)
     {
-
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 1U;
+        motor->zero_stable_frames = 0U;
         motor->received = true;
         difference = 0;
     }
@@ -272,9 +274,23 @@ bool M2006_OnFrame(m2006_t *motor,
     }
     if (motor->startup_zero_calibrating)
     {
-        if (motor->encoder == motor->last_encoder)
+        int32_t step = (difference >= 0) ? difference : -difference;
+        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
         {
-            if (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES)
+            int16_t rpm = motor->speed_rpm;
+            if ((rpm > M2006_ZERO_MAX_SPEED_RPM) || (rpm < -M2006_ZERO_MAX_SPEED_RPM))
+                motor->zero_settle_frames = 0U;
+            else
+                motor->zero_settle_frames++;
+        }
+        motor->zero_travel_counts += step;
+        if (motor->zero_travel_counts >= M2006_ZERO_MIN_TRAVEL_COUNTS)
+            motor->zero_motion_seen = true;
+        if (step <= M2006_ZERO_STILL_COUNTS)
+        {
+            bool ref_at_target = motor->reference_speed_rad_s <= (M2006_STARTUP_ZERO_SPEED_RAD_S + 0.5f);
+            if ((motor->zero_motion_seen || ref_at_target) &&
+                (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES))
                 motor->zero_stable_frames++;
         }
         else
@@ -309,6 +325,14 @@ bool M2006_OnFrame(m2006_t *motor,
     }
     if (feedback_needs_reanchor && motor->received)
     {
+        if (motor->startup_zero_calibrating)
+        {
+            motor->zero_settle_frames = 0U;
+            motor->zero_stable_frames = 0U;
+            motor->zero_motion_seen = false;
+            motor->zero_travel_counts = 0;
+            motor->speed_reference_valid = false;
+        }
         if (motor->mode == M2006_MODE_POSITION)
         {
             motor->target_position_rad = motor->position_rad;

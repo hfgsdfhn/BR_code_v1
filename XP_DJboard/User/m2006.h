@@ -15,7 +15,7 @@
 #define M2006_TRAJECTORY_EPSILON 0.000001f
 #define M2006_DAMPING_GAIN_A_PER_RAD_S 1.0f
 #define M2006_DAMPING_CURRENT_LIMIT_A 2.0f
-#define M2006_FEEDBACK_TIMEOUT_CYCLES 500U /* 1ms 周期 => 500ms 反馈超时（原 250 周期 @2ms） */
+#define M2006_FEEDBACK_TIMEOUT_CYCLES 250U /* 1ms 周期 => 500ms 反馈超时（原 250 周期 @2ms） */
 #define M2006_MOTOR_COUNT 8U
 #define M2006_ENCODER_COUNT 8192.0f
 #define M2006_REDUCTION_RATIO 36.0f
@@ -23,7 +23,7 @@
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
 
-#define M2006_ZERO_STABLE_FRAMES 20U       /* 顶到限位后连续 20 帧不动才算到位（原 10 帧≈10ms 太短） */
+#define M2006_ZERO_STABLE_FRAMES 10U       /* 10 consecutive still frames */
 #define M2006_ZERO_STILL_COUNTS 3          /* 每帧编码器变化 <=3 个计数算"不动" */
 #define M2006_ZERO_MIN_TRAVEL_COUNTS 512   /* 累计转过 512 计数才算真的起步，防止一上电就被判成"已到位" */
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
