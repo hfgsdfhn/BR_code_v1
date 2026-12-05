@@ -1,4 +1,4 @@
-﻿#include "status_task.h"
+#include "status_task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -14,6 +14,7 @@ osMessageQueueId_t Chassis_QueueHandle;
 osMessageQueueId_t Arm_QueueHandle;
 osMessageQueueId_t Climb_QueueHandle;
 osMessageQueueId_t Cup_QueueHandle;
+osMessageQueueId_t Final_QueueHandle;
 
 volatile uint8_t gpio_pb6 = 0U;
 volatile uint8_t gpio_pb7 = 0U;
@@ -92,6 +93,7 @@ void Queue_Init(void)
     Arm_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_arm_t), NULL);
     Climb_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_climb_t), NULL);
     Cup_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_cup_t), NULL);
+    Final_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_final_t), NULL);
     Chassis_StatusQueueInit();
 }
 
@@ -145,11 +147,17 @@ static void Status_ReadAll(void)
 
 static void Queue_PublishLatest(osMessageQueueId_t queue, const void *message)
 {
-    uint8_t discarded[sizeof(send_to_chassis_t) > sizeof(send_to_arm_t) ? sizeof(send_to_chassis_t) : sizeof(send_to_arm_t)];
+    union
+    {
+        send_to_chassis_t chassis;
+        send_to_arm_t arm;
+        send_to_cup_t cup;
+        send_to_final_t final_state;
+    } discarded;
     if (queue == NULL || message == NULL)
         return;
     if (osMessageQueuePut(queue, message, 0U, 0U) != osOK &&
-        osMessageQueueGet(queue, discarded, NULL, 0U) == osOK)
+        osMessageQueueGet(queue, &discarded, NULL, 0U) == osOK)
         osMessageQueuePut(queue, message, 0U, 0U);
 }
 
@@ -165,6 +173,12 @@ void Send_to_Chassis(void)
     chassis.leida = common.leida;
     key_to_chassis(&chassis);
     joy_to_mps(&chassis);
+    if (final_chassis_approach_active != 0U)
+    {
+        chassis.target_speed.vx = 0.0f;
+        chassis.target_speed.vy = CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
+        chassis.target_speed.vw = 0.0f;
+    }
     receive_chassis(&chassis);
     common.target_speed = chassis.target_speed;
     common.target_yaw = chassis.target_yaw;
@@ -177,6 +191,9 @@ void Send_to_Arm(void)
     arm.dt35_right = common.dt35_right;
     arm.dt35_front = common.dt35_front;
     arm.remote = common.remote;
+    arm.path_flag = common.chassis_status.path_flag;
+    arm.is_path_finish = common.chassis_status.is_path_finish;
+    arm.target_yaw = common.chassis_status.target_yaw;
     arm.sequence = common.sequence;
     Queue_PublishLatest(Arm_QueueHandle, &arm);
 }
@@ -197,12 +214,30 @@ void Send_to_Cup(void)
     cup.dt35_right = common.dt35_right;
     cup.dt35_front = common.dt35_front;
     cup.remote = common.remote;
+    cup.path_flag = common.chassis_status.path_flag;
+    cup.is_path_finish = common.chassis_status.is_path_finish;
+    cup.target_yaw = common.chassis_status.target_yaw;
     cup.stp23l_up_distance_cm = common.stp23l_up_distance_cm;
     cup.stp23l_down_distance_cm = common.stp23l_down_distance_cm;
     cup.sequence = common.sequence;
     Queue_PublishLatest(Cup_QueueHandle, &cup);
 }
 
+void Send_to_Final(void)
+{
+    send_to_final_t final_state = {0};
+    final_state.dt35_right = common.dt35_right;
+    final_state.dt35_front = common.dt35_front;
+    final_state.remote = common.remote;
+    final_state.path_flag = common.chassis_status.path_flag;
+    final_state.is_path_finish = common.chassis_status.is_path_finish;
+    final_state.target_yaw = common.chassis_status.target_yaw;
+    final_state.current_yaw = common.current_yaw;
+    final_state.stp23l_up_distance_cm = common.stp23l_up_distance_cm;
+    final_state.stp23l_down_distance_cm = common.stp23l_down_distance_cm;
+    final_state.sequence = common.sequence;
+    Queue_PublishLatest(Final_QueueHandle, &final_state);
+}
 void Status_Task(void *argument)
 {
     (void)argument;
@@ -285,6 +320,7 @@ void Status_Task(void *argument)
         Send_to_Arm();
         Send_to_Climb();
         Send_to_Cup();
+        Send_to_Final();
         Status_ApplyGpio();
         tick += 2U;
         osDelayUntil(tick);

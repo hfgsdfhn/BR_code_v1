@@ -1,4 +1,4 @@
-﻿#ifndef CAN_BOARD_CUP_TASK_H
+#ifndef CAN_BOARD_CUP_TASK_H
 #define CAN_BOARD_CUP_TASK_H
 #ifdef __cplusplus
 extern "C"

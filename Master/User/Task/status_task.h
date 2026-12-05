@@ -50,6 +50,18 @@ typedef struct
     float dt35_front;
     remote_t remote;
     uint32_t sequence;
+} send_to_climb_t;
+
+typedef struct
+{
+    float dt35_right;
+    float dt35_front;
+    remote_t remote;
+    path_flag_e path_flag;
+    path_name_e is_path_finish;
+    float target_yaw;
+    float current_yaw;
+    uint32_t sequence;
 } send_to_arm_t;
 
 typedef struct
@@ -57,17 +69,34 @@ typedef struct
     float dt35_right;
     float dt35_front;
     remote_t remote;
+    path_flag_e path_flag;
+    path_name_e is_path_finish;
+    float target_yaw;
     float stp23l_up_distance_cm;
     float stp23l_down_distance_cm;
     uint32_t sequence;
 } send_to_cup_t;
 
-typedef send_to_arm_t send_to_climb_t;
+typedef struct
+{
+    float dt35_right;
+    float dt35_front;
+    remote_t remote;
+    path_flag_e path_flag;
+    path_name_e is_path_finish;
+    float target_yaw;
+    float current_yaw;
+    float stp23l_up_distance_cm;
+    float stp23l_down_distance_cm;
+    uint32_t sequence;
+} send_to_final_t;
 
 extern osMessageQueueId_t Chassis_QueueHandle;
 extern osMessageQueueId_t Arm_QueueHandle;
 extern osMessageQueueId_t Climb_QueueHandle;
 extern osMessageQueueId_t Cup_QueueHandle;
+extern osMessageQueueId_t Final_QueueHandle;
+extern volatile uint8_t final_chassis_approach_active;
 
 extern volatile uint8_t gpio_pb6, gpio_pb7, gpio_pd7, gpio_pd6;
 extern volatile uint8_t gpio_pd1, gpio_pd3, gpio_pd4, gpio_pd5;
@@ -82,6 +111,7 @@ void Send_to_Chassis(void);
 void Send_to_Arm(void);
 void Send_to_Climb(void);
 void Send_to_Cup(void);
+void Send_to_Final(void);
 void Status_Task(void *argument);
 
 #endif

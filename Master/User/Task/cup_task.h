@@ -22,10 +22,16 @@ extern volatile float stp23l_down_distance_cm;
 void UStp23lRx(const uint8_t *data, uint16_t size);
 void DStp23lRx(const uint8_t *data, uint16_t size);
 
+void Cup_ResetAction(void);
+extern volatile uint8_t stp23l_state;
+extern bool stp23l_started[2];
+extern bool stp23l_done[2];
+void Cup_ServiceLFirstCatchStp23l(void);
+
 void SuctionCup_Init(void);
 void SuctionCup_OnFrame(const can_frame_t *frame);
 void SuctionCup_Service(void);
+void Cup_SetTarget(float ux, float dx, float y);
+
 void SuctionCup_Task(void *argument);
 #endif
-
-

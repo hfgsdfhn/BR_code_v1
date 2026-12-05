@@ -80,8 +80,8 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
-        motor->mode = M2006_MODE_SPEED;
-    motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
+    motor->mode = M2006_MODE_STOP;
+    motor->target_speed_rad_s = 0.0f;
     motor->speed_reference_valid = false;
 }
 bool M2006_IsSoftwareZeroCalibrated(const m2006_t *motor)
@@ -499,6 +499,8 @@ void M2006_SetPositionDegrees(m2006_t *motor,
 int16_t M2006_Calc(m2006_t *motor,
                    float dt_s)
 {
+    if (motor == NULL || !motor->received || !motor->feedback_online)
+        return 0;
 
     motor->position_pid.output_limit = m2006_trajectory_max_speed_rad_s;
     float target_speed;

@@ -1,4 +1,4 @@
-﻿#include "ethernet.h"
+#include "ethernet.h"
 #include "br_protocol.h"
 #include "spi.h"
 #include "wizchip_conf.h"
@@ -83,8 +83,10 @@ static void W5500_SendArmFeedback(void)
         BR_BuildArmFeedbackFrame(arm_type, ++s_tx_sequence, frame);
         if (s_udp_socket_mutex != NULL)
             (void)osMutexAcquire(s_udp_socket_mutex, osWaitForever);
+        s_spi_dma_enabled = 1U;
         if (W5500_UdpSocketEnsure() != 0U)
             (void)sendto(W5500_UDP_SOCKET, frame, sizeof(frame), destination_ip, BR_PC_PORT);
+        s_spi_dma_enabled = 0U;
         if (s_udp_socket_mutex != NULL)
             (void)osMutexRelease(s_udp_socket_mutex);
     }

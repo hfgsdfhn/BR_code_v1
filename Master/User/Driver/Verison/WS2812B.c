@@ -1,4 +1,4 @@
-﻿#include "WS2812B.h"
+#include "WS2812B.h"
 #include "core_cm7.h"
 #include <string.h>
 #include <math.h>
