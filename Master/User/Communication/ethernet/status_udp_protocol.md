@@ -1,4 +1,4 @@
-﻿# W5500 UDP 网口协议（MCU 侧）
+# W5500 UDP 网口协议（MCU 侧）
 
 协议标准以 BR 小电脑仓库的 `docs/MCU_ETHERNET.md` 为准，这里只记 MCU 这端实际收发的部分。
 

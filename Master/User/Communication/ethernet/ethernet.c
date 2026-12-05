@@ -1,4 +1,4 @@
-﻿#include "ethernet.h"
+#include "ethernet.h"
 #include "br_protocol.h"
 #include "spi.h"
 #include "wizchip_conf.h"
@@ -34,6 +34,8 @@ static osThreadId_t s_udp_task_handle = NULL;
 static osMutexId_t s_udp_socket_mutex = NULL;
 static uint32_t s_tx_sequence;
 static osSemaphoreId_t s_spi_dma_done;
+static volatile uint8_t s_spi_dma_enabled;
+static volatile uint8_t s_spi_dma_error;
 static uint8_t s_spi_dma_tx[2048] __ALIGNED(32);
 static uint8_t s_spi_dma_rx[2048] __ALIGNED(32);
 
@@ -87,8 +89,10 @@ static void W5500_SendArmFeedback(void)
         BR_BuildArmFeedbackFrame(arm_type, ++s_tx_sequence, frame);
         if (s_udp_socket_mutex != NULL)
             (void)osMutexAcquire(s_udp_socket_mutex, osWaitForever);
+        s_spi_dma_enabled = 1U;
         if (W5500_UdpSocketEnsure() != 0U)
             (void)sendto(W5500_UDP_SOCKET, frame, sizeof(frame), destination_ip, BR_PC_PORT);
+        s_spi_dma_enabled = 0U;
         if (s_udp_socket_mutex != NULL)
             (void)osMutexRelease(s_udp_socket_mutex);
     }
@@ -129,15 +133,17 @@ static HAL_StatusTypeDef SPI_DMA_Transfer(const uint8_t *tx, uint8_t *rx, uint16
 {
     uint32_t cache_len = (uint32_t)((len + 31U) & ~31U);
     if (len == 0U || len > sizeof(s_spi_dma_tx)) return HAL_ERROR;
-    if (osKernelGetState() != osKernelRunning)
+    if (s_spi_dma_enabled == 0U || osKernelGetState() != osKernelRunning)
         return HAL_SPI_TransmitReceive(&hspi6, (uint8_t *)tx, rx, len, 100U);
     if (s_spi_dma_done == NULL) return HAL_ERROR;
     memcpy(s_spi_dma_tx, tx, len);
     SCB_CleanDCache_by_Addr((uint32_t *)s_spi_dma_tx, (int32_t)cache_len);
     SCB_InvalidateDCache_by_Addr((uint32_t *)s_spi_dma_rx, (int32_t)cache_len);
+    s_spi_dma_error = 0U;
     (void)osSemaphoreAcquire(s_spi_dma_done, 0U);
     if (HAL_SPI_TransmitReceive_DMA(&hspi6, s_spi_dma_tx, s_spi_dma_rx, len) != HAL_OK) return HAL_ERROR;
     if (osSemaphoreAcquire(s_spi_dma_done, 100U) != osOK) { (void)HAL_SPI_Abort(&hspi6); return HAL_TIMEOUT; }
+    if (s_spi_dma_error != 0U) return HAL_ERROR;
     SCB_InvalidateDCache_by_Addr((uint32_t *)s_spi_dma_rx, (int32_t)cache_len);
     if (rx != NULL) memcpy(rx, s_spi_dma_rx, len);
     return HAL_OK;
@@ -174,7 +180,11 @@ void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi)
 
 void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
 {
-    if (hspi == &hspi6 && s_spi_dma_done != NULL) (void)osSemaphoreRelease(s_spi_dma_done);
+    if (hspi == &hspi6 && s_spi_dma_done != NULL)
+    {
+        s_spi_dma_error = 1U;
+        (void)osSemaphoreRelease(s_spi_dma_done);
+    }
 }
 
 /* W5500 鍒濆锟?*/

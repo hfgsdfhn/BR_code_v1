@@ -1,4 +1,4 @@
-﻿#ifndef WS2812B_H
+#ifndef WS2812B_H
 #define WS2812B_H
 
 #include <stdint.h>

@@ -1268,7 +1268,7 @@
               <FileType>5</FileType>
               <FilePath>..\User\Task\chassis_task.h</FilePath>
             </File>
-                      <File>
+            <File>
               <FileName>final_task.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\Task\final_task.c</FilePath>
@@ -1277,7 +1277,8 @@
               <FileName>final_task.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\User\Task\final_task.h</FilePath>
-            </File></Files>
+            </File>
+          </Files>
         </Group>
         <Group>
           <GroupName>::CMSIS</GroupName>

@@ -1,4 +1,4 @@
-﻿#ifndef STATUS_TASK_H
+#ifndef STATUS_TASK_H
 #define STATUS_TASK_H
 
 #include "remote.h"
@@ -27,7 +27,7 @@ typedef struct
     uint32_t sequence;
 } status_common_t;
 
-typedef struct
+struct send_to_chassis_t
 {
     float dt35_right;
     float dt35_front;
@@ -42,7 +42,15 @@ typedef struct
     uint8_t leg_up_flag;
     uint8_t leg_back_flag;
     uint8_t chassis_emmergency_stop;
-} send_to_chassis_t;
+};
+
+typedef struct
+{
+    float dt35_right;
+    float dt35_front;
+    remote_t remote;
+    uint32_t sequence;
+} send_to_climb_t;
 
 typedef struct
 {
@@ -88,6 +96,7 @@ extern osMessageQueueId_t Arm_QueueHandle;
 extern osMessageQueueId_t Climb_QueueHandle;
 extern osMessageQueueId_t Cup_QueueHandle;
 extern osMessageQueueId_t Final_QueueHandle;
+extern volatile uint8_t final_chassis_approach_active;
 
 extern volatile uint8_t gpio_pb6, gpio_pb7, gpio_pd7, gpio_pd6;
 extern volatile uint8_t gpio_pd1, gpio_pd3, gpio_pd4, gpio_pd5;

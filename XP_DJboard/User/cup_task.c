@@ -9,7 +9,6 @@ extern void XpDjBoard_H723_SendFeedback(const m2006_t *motor);
 #define BOARD_CUP_MAX_DT_S 0.05f
 #define BOARD_CAN2_STARTUP_DELAY_MS 500U
 #define BOARD_CAN2_READY_STABLE_CYCLES 100U
-
 static uint32_t cup_last_step_tick;
 static float cup_seconds_per_tick = 0.001f;
 static uint16_t cup_can2_ready_cycles;
@@ -58,7 +57,13 @@ void SuctionCup_Task(void *argument)
         }
 
         if (cup_can2_ready_cycles >= BOARD_CAN2_READY_STABLE_CYCLES)
-            (void)M2006_SendGroup(&hcan2, 1U);
+        {
+            if (M2006_SendGroup(&hcan2, 1U))
+            {
+                M2006_MarkZeroDriveSent(&board_m2006[0]);
+                M2006_MarkZeroDriveSent(&board_m2006[1]);
+            }
+        }
         else
             can2_tx_200_skipped_no_feedback_count++;
 
@@ -68,5 +73,3 @@ void SuctionCup_Task(void *argument)
         (void)osDelayUntil(next_tick);
     }
 }
-
-

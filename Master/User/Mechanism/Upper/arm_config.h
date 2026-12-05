@@ -6,6 +6,24 @@
 #include "../../Driver/Motor/RS_01/rs01.h"
 #include "../../Driver/Motor/RS_05/rs05.h"
 
+typedef enum
+{
+    ARM_PREPARE = 0U,
+    ARM_LFIRST_CATCH,
+    ARM_LFIRST_PLACE,
+    ARM_LSECOND_CATCH,
+    ARM_LSECOND_PLACE,
+    ARM_LTHIRD_CATCH,
+    ARM_LTHIRD_PLACE,
+    ARM_RFIRST_CATCH,
+    ARM_RFIRST_PLACE,
+    ARM_RSECOND_CATCH,
+    ARM_RSECOND_PLACE,
+    ARM_RTHIRD_CATCH,
+    ARM_RTHIRD_PLACE,
+    ARM_END
+} Arm_act_t;
+
 extern volatile float br_root_m2006_trajectory_time_s;
 extern volatile float br_root_rs01_trajectory_time_s;
 extern volatile float br_big_arm_rs00_trajectory_time_s;

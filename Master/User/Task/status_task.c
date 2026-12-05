@@ -1,4 +1,4 @@
-﻿#include "status_task.h"
+#include "status_task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -152,6 +152,7 @@ static void Queue_PublishLatest(osMessageQueueId_t queue, const void *message)
         send_to_chassis_t chassis;
         send_to_arm_t arm;
         send_to_cup_t cup;
+        send_to_final_t final_state;
     } discarded;
     if (queue == NULL || message == NULL)
         return;
@@ -172,6 +173,12 @@ void Send_to_Chassis(void)
     chassis.leida = common.leida;
     key_to_chassis(&chassis);
     joy_to_mps(&chassis);
+    if (final_chassis_approach_active != 0U)
+    {
+        chassis.target_speed.vx = 0.0f;
+        chassis.target_speed.vy = CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
+        chassis.target_speed.vw = 0.0f;
+    }
     receive_chassis(&chassis);
     common.target_speed = chassis.target_speed;
     common.target_yaw = chassis.target_yaw;

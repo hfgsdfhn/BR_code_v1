@@ -1,4 +1,4 @@
-#include "bsp_can.h"
+﻿#include "bsp_can.h"
 #include "can.h"
 #include "m2006.h"
 #include "my_main.h"
@@ -24,8 +24,8 @@ void XpDjBoard_H723_ApplyLocalConfig(m2006_t motors[2])
 {
     if (!motors)
         return;
-    ConfigureMotor(&motors[0], 890.0f, 0.0f, 60.247779608f, 50.359877560f, 2.0f, 2.0f);
-    ConfigureMotor(&motors[1], 190.0f, 2.0f, 60.247779608f, 50.359877560f, 2.0f, 2.0f);
+    ConfigureMotor(&motors[0], 890.0f, 0.0f, 80.247779608f, 200.359877560f, 2.0f, 10.0f);
+    ConfigureMotor(&motors[1], 190.0f, 1.0f, 80.247779608f, 200.359877560f, 2.0f, 10.0f);
 }
 static int16_t ReadS16(const uint8_t *p)
 {
@@ -46,7 +46,7 @@ void XpDjBoard_H723_OnHostFrame(const can_frame_t *frame, m2006_t motors[2])
         {
             float current = motors[i].position_rad / M2006_DEG_TO_RAD;
             motors[i].trajectory_time_s =
-                (target > 100.0f || (target <= 10.0f && current > 100.0f)) ? 4.0f : 2.0f;
+                (target > 100.0f || (target <= 10.0f && current > 100.0f)) ? 2.0f : 1.0f;
         }
         if (!motors[i].startup_zero_complete)
         {

@@ -78,10 +78,18 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
-        motor->mode = M2006_MODE_SPEED;
-    motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
+    motor->zero_settle_frames = 0U;
+    motor->zero_drive_enabled = false;
+    motor->mode = M2006_MODE_STOP;
+    motor->target_speed_rad_s = 0.0f;
     motor->speed_reference_valid = false;
 }
+void M2006_MarkZeroDriveSent(m2006_t *motor)
+{
+    if (motor != NULL && motor->startup_zero_calibrating)
+        motor->zero_drive_enabled = true;
+}
+
 bool M2006_IsSoftwareZeroCalibrated(const m2006_t *motor)
 {
     return motor != NULL && motor->startup_zero_complete;
@@ -265,7 +273,7 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
 
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 1U;
+        motor->zero_stable_frames = 0U;
         motor->received = true;
         difference = 0;
     }
@@ -275,7 +283,11 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     }
     if (motor->startup_zero_calibrating)
     {
-        if (motor->encoder == motor->last_encoder)
+        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
+        {
+            motor->zero_settle_frames++;
+        }
+        else if (motor->zero_drive_enabled && motor->encoder == motor->last_encoder)
         {
             if (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES)
                 motor->zero_stable_frames++;
@@ -317,6 +329,7 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
         {
             /* 找零过程中掉过反馈（电调掉电/复位/冷启动）：编码器已经不是同一个基准，重新找零 */
                         motor->zero_stable_frames = 0U;
+            motor->zero_settle_frames = 0U;
             motor->speed_reference_valid = false;
         }
         if (motor->mode == M2006_MODE_POSITION)
@@ -471,7 +484,7 @@ void M2006_SetTarget(m2006_t *motor, m2006_mode_t mode, float target)
     }
 }
 
-/* 只算电流、不发帧：算完由调用者在本周期末尾统一发一�?0x200�?*/
+/* 只算电流、不发帧：算完由调用者在本周期末尾统一发一�?0x200�?*/
 int16_t M2006_Update(m2006_t *motor, float dt_s)
 {
     uint8_t index;
@@ -499,8 +512,8 @@ int16_t M2006_Update(m2006_t *motor, float dt_s)
     return m2006_command_current[index];
 }
 
-/* 一�?0x200 一次带 4 个电机的电流：一个控制周期只调用一次，
-   不要每台电机各发一帧（�?ID �?TX 邮箱，实测每周期只出去一帧）�?*/
+/* 一�?0x200 一次带 4 个电机的电流：一个控制周期只调用一次，
+   不要每台电机各发一帧（�?ID �?TX 邮箱，实测每周期只出去一帧）�?*/
 bool M2006_SendGroup(CAN_HandleTypeDef *hcan, uint8_t first_id)
 {
     can_frame_t frame;
@@ -516,7 +529,7 @@ bool M2006_SendGroup(CAN_HandleTypeDef *hcan, uint8_t first_id)
     return BspCan_Send(&frame);
 }
 
-/* 兼容旧调用：单台电机自己�?+ 自己发（只在没有组发送的场合使用）�?*/
+/* 兼容旧调用：单台电机自己�?+ 自己发（只在没有组发送的场合使用）�?*/
 void M2006_Service(m2006_t *motor, float dt_s)
 {
     if (motor == NULL)
@@ -557,14 +570,18 @@ int16_t M2006_Calc(m2006_t *motor, float dt_s)
 
     if (motor->startup_zero_calibrating)
     {
-        /* 电调刚上电的几百毫秒先不出力，等它的编码�?内部状态稳�?*/
+        /* 电调刚上电的几百毫秒先不出力，等它的编码�?内部状态稳�?*/
 
-        if (motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
+        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
+            return 0;
+
+        if (motor->zero_settle_frames >= M2006_STARTUP_ZERO_DELAY_FRAMES &&
+            motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
         {
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 0.0f);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 5.0f);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;

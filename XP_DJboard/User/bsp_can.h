@@ -39,6 +39,14 @@ extern volatile uint32_t can2_tx_mailbox_full_count;
 extern volatile uint32_t can2_tx_abort_count;
 extern volatile uint32_t can2_tx_200_count;
 extern volatile uint32_t can2_tx_200_skipped_no_feedback_count;
+extern volatile uint32_t can2_error_count;
+extern volatile uint32_t can2_busoff_count;
+extern volatile uint32_t can2_error_warning_count;
+extern volatile uint32_t can2_error_passive_count;
+extern volatile uint32_t can2_last_error_code;
+extern volatile uint32_t can2_tx_complete_count;
+extern volatile uint32_t can_init_fail_count;
+extern volatile uint32_t can_init_last_error;
 
 bool BspCan_RxQueueInit(void);
 HAL_StatusTypeDef BspCan_Init(void);

@@ -23,6 +23,14 @@ volatile uint32_t can2_tx_mailbox_full_count;
 volatile uint32_t can2_tx_abort_count;
 volatile uint32_t can2_tx_200_count;
 volatile uint32_t can2_tx_200_skipped_no_feedback_count;
+volatile uint32_t can2_error_count;
+volatile uint32_t can2_busoff_count;
+volatile uint32_t can2_error_warning_count;
+volatile uint32_t can2_error_passive_count;
+volatile uint32_t can2_last_error_code;
+volatile uint32_t can2_tx_complete_count;
+volatile uint32_t can_init_fail_count;
+volatile uint32_t can_init_last_error;
 
 static osMessageQueueId_t rx_queue;
 static uint32_t can2_rate_last_tick;
@@ -51,17 +59,45 @@ static HAL_StatusTypeDef BspCan_Start(CAN_HandleTypeDef *h, uint32_t bank, uint3
     {
         return HAL_ERROR;
     }
-    return HAL_CAN_ActivateNotification(h, fifo == CAN_FILTER_FIFO0
-        ? (CAN_IT_RX_FIFO0_MSG_PENDING | CAN_IT_RX_FIFO0_OVERRUN)
-        : (CAN_IT_RX_FIFO1_MSG_PENDING | CAN_IT_RX_FIFO1_OVERRUN));
+    if (h == &hcan2)
+    {
+        return HAL_CAN_ActivateNotification(h,
+            CAN_IT_RX_FIFO1_MSG_PENDING | CAN_IT_RX_FIFO1_OVERRUN |
+            CAN_IT_TX_MAILBOX_EMPTY | CAN_IT_ERROR | CAN_IT_ERROR_WARNING |
+            CAN_IT_ERROR_PASSIVE | CAN_IT_BUSOFF | CAN_IT_LAST_ERROR_CODE);
+    }
+
+    return HAL_CAN_ActivateNotification(h, CAN_IT_RX_FIFO0_MSG_PENDING |
+        CAN_IT_RX_FIFO0_OVERRUN);
 }
 
 HAL_StatusTypeDef BspCan_Init(void)
 {
-    if (!rx_queue || BspCan_Start(&hcan1, 0U, CAN_FILTER_FIFO0) != HAL_OK ||
-        BspCan_Start(&hcan2, 14U, CAN_FILTER_FIFO1) != HAL_OK)
+    HAL_StatusTypeDef can1_status = HAL_OK;
+    HAL_StatusTypeDef can2_status = HAL_OK;
+
+    if (!rx_queue)
+    {
+        can_init_fail_count++;
+        can_init_last_error = 1U;
         return HAL_ERROR;
-    return HAL_OK;
+    }
+
+    can1_status = BspCan_Start(&hcan1, 0U, CAN_FILTER_FIFO0);
+    if (can1_status != HAL_OK)
+    {
+        can_init_fail_count++;
+        can_init_last_error = 2U;
+    }
+
+    can2_status = BspCan_Start(&hcan2, 14U, CAN_FILTER_FIFO1);
+    if (can2_status != HAL_OK)
+    {
+        can_init_fail_count++;
+        can_init_last_error = 3U;
+    }
+
+    return (can1_status == HAL_OK && can2_status == HAL_OK) ? HAL_OK : HAL_ERROR;
 }
 
 bool BspCan_Send(const can_frame_t *f)
@@ -196,6 +232,24 @@ void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *h)
     BspCan_Receive(h, CAN_RX_FIFO1);
 }
 
+void HAL_CAN_TxMailbox0CompleteCallback(CAN_HandleTypeDef *h)
+{
+    if (h == &hcan2)
+        can2_tx_complete_count++;
+}
+
+void HAL_CAN_TxMailbox1CompleteCallback(CAN_HandleTypeDef *h)
+{
+    if (h == &hcan2)
+        can2_tx_complete_count++;
+}
+
+void HAL_CAN_TxMailbox2CompleteCallback(CAN_HandleTypeDef *h)
+{
+    if (h == &hcan2)
+        can2_tx_complete_count++;
+}
+
 void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *h)
 {
     if (h == &hcan1)
@@ -206,6 +260,14 @@ void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *h)
     }
     else if (h == &hcan2)
     {
+        can2_error_count++;
+        can2_last_error_code = h->ErrorCode;
+        if ((h->ErrorCode & HAL_CAN_ERROR_BOF) != 0U)
+            can2_busoff_count++;
+        if ((h->ErrorCode & HAL_CAN_ERROR_EWG) != 0U)
+            can2_error_warning_count++;
+        if ((h->ErrorCode & HAL_CAN_ERROR_EPV) != 0U)
+            can2_error_passive_count++;
         if ((h->ErrorCode & HAL_CAN_ERROR_RX_FOV0) != 0U ||
             (h->ErrorCode & HAL_CAN_ERROR_RX_FOV1) != 0U)
             can2_rx_fifo_overrun_count++;

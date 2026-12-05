@@ -1,4 +1,4 @@
-﻿
+
 #ifndef ARM_TASK_H
 #define ARM_TASK_H
 #include "../Mechanism/Upper/upper.h"
@@ -39,6 +39,9 @@ extern volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT];
 
 
 extern volatile uint8_t arm_joint_zero_calibration[2][5];
+
+void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
+void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
 
 void Arm_TaskInit(void);
 void Arm_TaskStop(void);

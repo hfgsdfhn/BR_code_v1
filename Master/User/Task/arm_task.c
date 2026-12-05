@@ -1,4 +1,4 @@
-﻿#include "arm_task.h"
+#include "arm_task.h"
 #include "../Communication/guangdian.h"
 #include "../Peripheral/CAN/bsp_can.h"
 #include "cmsis_os2.h"
@@ -30,6 +30,8 @@ static uint32_t pd13_pd5_low_deadline;
 
 static void Arm_ResetSoftwareZeros(void);
 static void Arm_RequestAllJointMechanicalZeros(void);
+void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
+                                               const volatile float right_pose[ARM_JOINT_COUNT]);
 
 static uint8_t Arm_SelectedRemoteArm(void)
 {
@@ -183,7 +185,7 @@ static void Arm_ApplyRemotePose(const volatile float pose[2][ARM_JOINT_COUNT], b
     osMutexRelease(br_mutex);
 }
 
-static void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
+void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
                               const volatile float right_pose[ARM_JOINT_COUNT])
 {
     if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
@@ -196,7 +198,8 @@ static void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
     }
     osMutexRelease(br_mutex);
 }
-static void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
+
+void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
                                                const volatile float right_pose[ARM_JOINT_COUNT])
 {
     if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
