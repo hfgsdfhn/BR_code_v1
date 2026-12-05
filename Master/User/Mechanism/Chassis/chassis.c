@@ -20,8 +20,8 @@ pid_t yaw_pid;
 pid_t turn_pid;
 pid_t dt35_pid;
 float persent = 0.0f;
-static uint8_t l2_up_flag;
-static uint8_t l2_down_flag;
+uint8_t l2_up_flag;
+uint8_t l2_down_flag;
 static uint8_t leg_up_flag;
 static uint8_t leg_down_flag;
 static uint8_t chassis_emmergency_stop;
@@ -319,6 +319,18 @@ static uint8_t L2_LEG_MOVING()
     }
     return 0;
 }
+uint8_t is_leg_out()
+{
+    for(uint8_t i = 0; i<4 ; i++)
+    {
+        if(DJI_Board_FeedBack.leg_height_mm[i] >1.0f)    //伸出状态
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 
 void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed)
 {

@@ -19,7 +19,8 @@
                 "${workspaceFolder}/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2",
                 "${workspaceFolder}/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1",
                 "${workspaceFolder}/MDK-ARM/RTE/_H723VGT6",
-                "${workspaceFolder}/User/**"
+                "${workspaceFolder}/User/**",
+                "${workspaceFolder}/Drivers/CMSIS/DSP/Include"
             ],
             "defines": [
                 "USE_PWR_LDO_SUPPLY",

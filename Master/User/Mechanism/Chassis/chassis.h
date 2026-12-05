@@ -1,6 +1,7 @@
 #ifndef CHASSIS_H
 #define CHASSIS_H
 #include "pid.h"
+#include "stdint.h"
 
 #define CHASSIS_JOYSTICK_MAX_LINEAR_MPS       1.5f
 #define CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow       0.8f
@@ -66,6 +67,9 @@ void M2006_wheel_ctrl(float speed);
 void set_target_position(float posa,float front, float behind);
 void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed);
 float T_Speed_Control(float current, float target, float step);
+uint8_t is_leg_out();
 extern pid_t yaw_pid;
 extern pid_t dt35_pid;
+extern uint8_t l2_up_flag;
+extern uint8_t l2_down_flag;
 #endif

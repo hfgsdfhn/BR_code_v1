@@ -30,6 +30,8 @@ typedef struct
     float yaw_speed_limit;
     float finish_distance_m;
     bool finished;
+    float start_yaw;
+    uint8_t start_yaw_ok;
 } path_follow_t;
 
 typedef enum
@@ -45,6 +47,7 @@ typedef enum
     TO_FIVE_COLOR_STONE_L2_PREP_POINT,
     TO_FIVE_COLOR_STONE_PLACE,
     DUI_KUAI_DADI,
+    SHANG_L2,
     PATH_STATE_NO,
 }path_name_e;
 
@@ -64,8 +67,8 @@ bool PathFollow_Calc(path_follow_t *follow,
                      chassis_speed_t *speed);
 
 float PathFollow_GetYaw(const path_follow_t *follow);   //获取机器人位置的yaw
-float PathFollow_GetTargetYaw(const path_follow_t *follow,
-                              float delta_yaw,
+float PathFollow_GetTargetYaw(path_follow_t *follow,
+                              float target_yaw,
                               float start_yaw,
                               uint8_t begin_point,
                               uint8_t end_point);
