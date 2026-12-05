@@ -33,13 +33,9 @@ static uint8_t s_udp_receive_buffer[2048];
 static osThreadId_t s_udp_task_handle = NULL;
 static osMutexId_t s_udp_socket_mutex = NULL;
 static uint32_t s_tx_sequence;
-static osSemaphoreId_t s_spi_dma_done;
-static uint8_t s_spi_dma_tx[2048] __ALIGNED(32);
-static uint8_t s_spi_dma_rx[2048] __ALIGNED(32);
 
 static void W5500_UdpTask(void *argument);
 static uint8_t W5500_UdpSocketEnsure(void);
-static HAL_StatusTypeDef SPI_DMA_Transfer(const uint8_t *tx, uint8_t *rx, uint16_t len);
 
 static void BR_WriteU32(uint8_t *p, uint32_t value)
 {
@@ -125,56 +121,58 @@ static void SPI_CrisExit(void)
 }
 
 /* SPI 鍗曞瓧鑺傝锟?*/
-static HAL_StatusTypeDef SPI_DMA_Transfer(const uint8_t *tx, uint8_t *rx, uint16_t len)
-{
-    uint32_t cache_len = (uint32_t)((len + 31U) & ~31U);
-    if (len == 0U || len > sizeof(s_spi_dma_tx)) return HAL_ERROR;
-    if (osKernelGetState() != osKernelRunning)
-        return HAL_SPI_TransmitReceive(&hspi6, (uint8_t *)tx, rx, len, 100U);
-    if (s_spi_dma_done == NULL) return HAL_ERROR;
-    memcpy(s_spi_dma_tx, tx, len);
-    SCB_CleanDCache_by_Addr((uint32_t *)s_spi_dma_tx, (int32_t)cache_len);
-    SCB_InvalidateDCache_by_Addr((uint32_t *)s_spi_dma_rx, (int32_t)cache_len);
-    (void)osSemaphoreAcquire(s_spi_dma_done, 0U);
-    if (HAL_SPI_TransmitReceive_DMA(&hspi6, s_spi_dma_tx, s_spi_dma_rx, len) != HAL_OK) return HAL_ERROR;
-    if (osSemaphoreAcquire(s_spi_dma_done, 100U) != osOK) { (void)HAL_SPI_Abort(&hspi6); return HAL_TIMEOUT; }
-    SCB_InvalidateDCache_by_Addr((uint32_t *)s_spi_dma_rx, (int32_t)cache_len);
-    if (rx != NULL) memcpy(rx, s_spi_dma_rx, len);
-    return HAL_OK;
-}
-
 static uint8_t SPI_ReadByte(void)
 {
-    uint8_t tx = 0xFFU, rx = 0U;
-    (void)SPI_DMA_Transfer(&tx, &rx, 1U);
-    return rx;
+    uint8_t rx_data = 0U;
+    uint8_t tx_data = 0xFFU;
+
+    if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &rx_data, 1U, 100U) != HAL_OK)
+    {
+        return 0U;
+    }
+
+    return rx_data;
 }
 
+/* SPI 单字节写入 */
 static void SPI_WriteByte(uint8_t wb)
 {
-    uint8_t rx = 0U;
-    (void)SPI_DMA_Transfer(&wb, &rx, 1U);
+    uint8_t rx_data = 0U;
+
+    HAL_SPI_TransmitReceive(&hspi6, &wb, &rx_data, 1U, 100U);
 }
 
+/* SPI 批量读取 */
 static void SPI_BusRead(uint8_t *pBuf, uint16_t len)
 {
-    memset(s_spi_dma_tx, 0xFF, len);
-    if (SPI_DMA_Transfer(s_spi_dma_tx, pBuf, len) != HAL_OK) memset(pBuf, 0, len);
+    uint8_t tx_data = 0xFFU;
+
+    for (uint16_t i = 0U; i < len; i++)
+    {
+        if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &pBuf[i], 1U, 100U) != HAL_OK)
+        {
+            pBuf[i] = 0U;
+        }
+    }
 }
 
+/* SPI 批量写入 */
 static void SPI_BusWrite(uint8_t *pBuf, uint16_t len)
 {
-    (void)SPI_DMA_Transfer(pBuf, NULL, len);
-}
+    uint8_t rx_data[32];
 
-void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi)
-{
-    if (hspi == &hspi6 && s_spi_dma_done != NULL) (void)osSemaphoreRelease(s_spi_dma_done);
-}
+    while (len > 0U)
+    {
+        uint16_t chunk = (len > sizeof(rx_data)) ? (uint16_t)sizeof(rx_data) : len;
 
-void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
-{
-    if (hspi == &hspi6 && s_spi_dma_done != NULL) (void)osSemaphoreRelease(s_spi_dma_done);
+        if (HAL_SPI_TransmitReceive(&hspi6, pBuf, rx_data, chunk, 100U) != HAL_OK)
+        {
+            return;
+        }
+
+        pBuf += chunk;
+        len = (uint16_t)(len - chunk);
+    }
 }
 
 /* W5500 鍒濆锟?*/
@@ -250,8 +248,6 @@ void W5500_UdpInit(void)
 
     if (s_udp_socket_mutex == NULL)
         s_udp_socket_mutex = osMutexNew(NULL);
-    if (s_spi_dma_done == NULL)
-        s_spi_dma_done = osSemaphoreNew(1U, 0U, NULL);
 
     if (s_udp_task_handle == NULL)
         s_udp_task_handle = osThreadNew(W5500_UdpTask, NULL, &udp_task_attributes);

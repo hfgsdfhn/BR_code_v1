@@ -9,6 +9,7 @@
 #include "fdcan.h"
 send_to_chassis_t chassis_data_;
 chassis_to_status_t chassis_status;
+        static uint8_t is_l2_up;
 uint8_t dji_flag = 1;   //调试用
 uint8_t path_to_xiepo_flag = 0;
 
@@ -88,7 +89,7 @@ static void auto_path_follow(send_to_chassis_t *status, path_name_e path)
 {
     PathFollow_Calc(&br_path[path], status->leida.x, status->leida.y,
                     &status->target_speed);
-    if (br_path[path].finished)
+    if (br_path[path].finished && fabsf(status->current_yaw - chassis_status.target_yaw) < 0.05f)
     {
         chassis_status.is_path_finish = path;
         path_name = PATH_STATE_NO;
@@ -97,8 +98,6 @@ static void auto_path_follow(send_to_chassis_t *status, path_name_e path)
 
 void auto_path(send_to_chassis_t *status)
 {
-    static path_name_e yaw_path = PATH_STATE_NO;
-    static float yaw_start;
 
     if (status == NULL)
     {
@@ -109,10 +108,10 @@ void auto_path(send_to_chassis_t *status)
     {
         case GO_TO_SLOPE: // 上斜坡路径
         auto_path_follow(status, GO_TO_SLOPE);
+        chassis_status.target_yaw = 1.57f;
         if(br_path[GO_TO_SLOPE].finished)
         {
             chassis_status.path_flag = RUN_ROLL;
-            chassis_status.target_yaw = 1.57f;
         }
         break;
         case TO_NEAR_L1_PUBLIC_BIG_BLOCK: // 去近的L1公共区放大地块
@@ -128,18 +127,52 @@ void auto_path(send_to_chassis_t *status)
             break;
         case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
+            chassis_status.path_flag = RUN_ROLL;
+            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK])+ 3.14f;
             break;
         case BACK_TO_HANDOFF_THEN_BALL_PICKUP: // 回到交接区后移动到拿球点
             auto_path_follow(status, BACK_TO_HANDOFF_THEN_BALL_PICKUP);
+            chassis_status.target_yaw = 0.0f;
+            if(br_path[BACK_TO_HANDOFF_THEN_BALL_PICKUP].finished)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF: // 从近的L1公共区回交接区
             auto_path_follow(status, BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF);
+            chassis_status.target_yaw = 0.0f;
+            if(br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF].finished)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF: // 从近的L1私有区回交接区
             auto_path_follow(status, BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF);
+            chassis_status.target_yaw = 0.0f;
+            if(br_path[BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF].finished)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case TO_FIVE_COLOR_STONE_L2_PREP_POINT: // 去放五色石，达到准备上L2的点
             auto_path_follow(status, TO_FIVE_COLOR_STONE_L2_PREP_POINT);
+            chassis_status.target_yaw = 1.57f;
+            if(br_path[TO_FIVE_COLOR_STONE_L2_PREP_POINT].finished)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
+            if(chassis_status.is_path_finish == TO_FIVE_COLOR_STONE_L2_PREP_POINT) path_name = SHANG_L2;
+            break;
+        case SHANG_L2:
+            if(l2_up_flag ==0 && is_l2_up ==0)
+            {
+                l2_up_flag = 1;
+                is_l2_up =1;
+            }
+            if(l2_up_flag ==0 && is_l2_up ==1 && !is_leg_out())
+            {
+              path_name =  TO_FIVE_COLOR_STONE_PLACE;
+            }
             break;
         case TO_FIVE_COLOR_STONE_PLACE: // 去五色石放置区
             auto_path_follow(status, TO_FIVE_COLOR_STONE_PLACE);
@@ -165,8 +198,8 @@ void auto_path(send_to_chassis_t *status)
 
 bool duikuai(send_to_chassis_t *s)
 {
-    if(LEFT_JIGUANG) s->target_speed.vy = T_Speed_Control(s->current_speed.vy,0.5f,0.018f); 
-    if(RIGTH_JIGUANG) s->target_speed.vy =T_Speed_Control(s->current_speed.vy,-0.5f,0.018f); 
+    if(LEFT_JIGUANG) s->target_speed.vy = T_Speed_Control(s->current_speed.vy,0.5f,0.012f); 
+    if(RIGTH_JIGUANG) s->target_speed.vy =T_Speed_Control(s->current_speed.vy,-0.5f,0.012f); 
     if(!LEFT_JIGUANG && !RIGTH_JIGUANG) return true;   //对块完成
     else return false;  //对块没完成
 }

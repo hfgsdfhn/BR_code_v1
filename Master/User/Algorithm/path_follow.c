@@ -103,6 +103,8 @@ void PathFollow_Reset(path_follow_t *follow)
     {
         follow->nearest_index = 0U;
         follow->finished = false;
+        follow->start_yaw = 0.0f;
+        follow->start_yaw_ok = 0U;
     }
 }
 
@@ -267,13 +269,12 @@ float PathFollow_GetYaw(const path_follow_t *follow)
            [follow->nearest_index].yaw;
 }
 
-float PathFollow_GetTargetYaw(const path_follow_t *follow,
-                              float delta_yaw,
+float PathFollow_GetTargetYaw(path_follow_t *follow,
+                              float target_yaw,
                               float start_yaw,
                               uint8_t begin_point,
                               uint8_t end_point)
 {
-    float target_yaw;
     float yaw_delta;
 
     if ((follow == NULL) ||
@@ -285,9 +286,12 @@ float PathFollow_GetTargetYaw(const path_follow_t *follow,
     {
         return PathFollow_WrapPi(start_yaw);
     }
-
-    target_yaw = PathFollow_WrapPi(start_yaw + delta_yaw);
-    yaw_delta = PathFollow_WrapPi(target_yaw - start_yaw);
+    if(!follow->start_yaw_ok)
+    {
+        follow->start_yaw = start_yaw;
+        follow->start_yaw_ok = 1;
+    }
+    yaw_delta = PathFollow_WrapPi(target_yaw - follow->start_yaw);
 
     if (follow->nearest_index <= begin_point)
     {
@@ -299,7 +303,7 @@ float PathFollow_GetTargetYaw(const path_follow_t *follow,
     }
 
     return PathFollow_WrapPi(
-        start_yaw + yaw_delta *
+        follow->start_yaw + yaw_delta *
         ((float)(follow->nearest_index - begin_point) /
          (float)(end_point - begin_point)));
 }
