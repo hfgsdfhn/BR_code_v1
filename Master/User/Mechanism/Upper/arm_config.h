@@ -1,10 +1,34 @@
-
+﻿
 #ifndef BR_ARM_CONFIG_H
 #define BR_ARM_CONFIG_H
 #include "../../Driver/Motor/DM_J4310/j4310.h"
 #include "../../Driver/Motor/RS_00/rs00.h"
 #include "../../Driver/Motor/RS_01/rs01.h"
 #include "../../Driver/Motor/RS_05/rs05.h"
+
+#define BR_ROOT_M2006_TRAJECTORY_TIME_S 0.0f
+#define BR_ROOT_RS01_TRAJECTORY_TIME_S 0.5f
+#define BR_BIG_ARM_RS00_TRAJECTORY_TIME_S 1.5f
+#define BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S 1.0f
+#define BR_J4310_TRAJECTORY_TIME_S 0.5f
+#define BR_RS05_TRAJECTORY_TIME_S 0.0f
+
+#define BR_ROOT_RS01_KP 500.0f
+#define BR_ROOT_RS01_KD 200.0f
+#define BR_SHOULDER_KP 100.0f
+#define BR_SHOULDER_KD 10.0f
+#define BR_ELBOW_KP 100.0f
+#define BR_ELBOW_KD 10.0f
+#define BR_WRIST_KP 60.0f
+#define BR_WRIST_KD 1.5f
+#define BR_ROTATION_KP 50.0f
+#define BR_ROTATION_KD 5.0f
+#define BR_ROOT_M2006_POSITION_KP 70.247779608f
+#define BR_ROOT_M2006_POSITION_KI 500.359877560f
+#define BR_ROOT_M2006_POSITION_KD 0.0f
+#define BR_ROOT_M2006_SPEED_KP 2.0f
+#define BR_ROOT_M2006_SPEED_KI 10.0f
+#define BR_ROOT_M2006_SPEED_KD 0.0f
 
 typedef enum
 {

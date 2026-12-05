@@ -476,8 +476,6 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
             m->continuous_position = RS00_NormalizeAngle(m->single_position);
         }
 
-        if (!m->ever_feedback_received)
-            m->set_zero_position_request = 1U;
 
         m->continuous_valid = true;
         m->feedback_valid = true;

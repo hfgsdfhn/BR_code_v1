@@ -9,6 +9,8 @@
 #include <math.h>
 #include <string.h>
 
+extern volatile uint8_t final_auto_mode;
+
 osMutexId_t br_mutex;
 volatile float arm_target[2][ARM_JOINT_COUNT];
 volatile float br_mit_tau[2][ARM_JOINT_COUNT];
@@ -365,6 +367,15 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         return;
 
     /* Reset edge baselines while the remote is offline. */
+    if (final_auto_mode != 0U && (status->remote.switch_state & (1U << 5U)) != 0U)
+    {
+        previous_keys_valid = false;
+        previous_mode_valid = false;
+        previous_pose_mode_valid = false;
+        Upper_SetArmIKJog(0U, 0U, 0U);
+        return;
+    }
+
     if (status->remote.online == 0U)
     {
         previous_pa4_valid = false;
@@ -402,14 +413,35 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (!pa6_low_mode && pa5_low_mode)
     {
         uint8_t sample = (uint8_t)WUSESHI_JIGUANG;
-        if (!guangdian_mode_active) { guangdian_mode_active = true; guangdian_interrupted = false; guangdian_candidate = sample; guangdian_stable = sample; guangdian_count = 1U; guangdian_action = (sample == 0U && pressed_keys == 0U) ? 1U : 0U; }
-        if (pressed_keys != 0U) guangdian_interrupted = true;
-        if (sample != guangdian_candidate) { guangdian_candidate = sample; guangdian_count = 1U; } else if (guangdian_count < 3U) guangdian_count++;
-        if (guangdian_count >= 3U) { if (guangdian_stable != guangdian_candidate) guangdian_stable = guangdian_candidate; if (!guangdian_interrupted && guangdian_stable == 0U && guangdian_action == 0U) guangdian_action = 1U; else if (!guangdian_interrupted && guangdian_stable == 1U && guangdian_action == 1U) guangdian_action = 2U; }
-    }
-    else
-    {
-        guangdian_mode_active = false; guangdian_interrupted = false; guangdian_count = 0U; guangdian_action = 0U;
+        uint16_t other_pressed_keys = (uint16_t)(pressed_keys & (uint16_t)~(1U << 5));
+        if (other_pressed_keys != 0U)
+        {
+            guangdian_mode_active = false;
+            guangdian_interrupted = true;
+            guangdian_action = 0U;
+        }
+        else if ((pressed_keys & (1U << 5)) != 0U)
+        {
+            guangdian_mode_active = true; guangdian_interrupted = false;
+            guangdian_candidate = sample; guangdian_stable = sample;
+            guangdian_count = 0U; guangdian_action = 0U;
+        }
+        else if (!guangdian_mode_active && !guangdian_interrupted)
+        {
+            guangdian_mode_active = true; guangdian_candidate = sample;
+            guangdian_stable = sample; guangdian_count = 0U; guangdian_action = 0U;
+        }
+        if (guangdian_mode_active && !guangdian_interrupted)
+        {
+            if (sample != guangdian_candidate) { guangdian_candidate = sample; guangdian_count = 1U; }
+            else if (guangdian_count < 3U) guangdian_count++;
+            if (guangdian_count >= 3U && guangdian_stable == 0U && guangdian_candidate != 0U)
+            { guangdian_stable = guangdian_candidate; guangdian_action = 2U; }
+            else if (guangdian_count >= 3U && guangdian_stable != guangdian_candidate)
+                guangdian_stable = guangdian_candidate;
+            else if (guangdian_count >= 3U && guangdian_action == 0U && guangdian_stable == 0U)
+                guangdian_action = 1U;
+        }
     }
     if (previous_mode_valid && (previous_pa6_low_mode != pa6_low_mode || previous_pa5_low_mode != pa5_low_mode))
     {
@@ -542,9 +574,20 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (!pa6_low_mode && !pa5_low_mode)
     {
         uint8_t arm = Arm_SelectedRemoteArm();
-        if ((pressed_keys & (1U << 3)) != 0U && pd13_wait_gpio_low[arm] == 0U)
+        if ((pressed_keys & (1U << 3)) != 0U)
         {
-            if (pd13_11_by_arm[arm] == 0U)
+            if (pd13_wait_gpio_low[arm] != 0U)
+            {
+                pd13_wait_gpio_low[arm] = 0U;
+                pd13_11_by_arm[arm] = 0U;
+                if (arm == ARM_LARM_INDEX)
+                    gpio_pd5 = 1U;
+                else
+                    gpio_pd6 = 1U;
+                Arm_ApplyRemotePose(arm_pose_pd13, false);
+                pd15_11_by_arm[arm] = 0U;
+            }
+            else if (pd13_11_by_arm[arm] == 0U)
             {
                 if (arm == ARM_LARM_INDEX)
                     gpio_pd5 = 1U;
@@ -564,6 +607,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         {
             Arm_ApplyRemotePose(arm_pose_pd14, false);
             pd13_11_by_arm[arm] = 0U;
+            pd13_wait_gpio_low[arm] = 0U;
             pd15_11_by_arm[arm] = 0U;
         }
         if (pd13_wait_gpio_low[arm] != 0U)
@@ -588,6 +632,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             }
             pd15_11_by_arm[arm] = (uint8_t)((pd15_11_by_arm[arm] + 1U) % 2U);
             pd13_11_by_arm[arm] = 0U;
+            pd13_wait_gpio_low[arm] = 0U;
             pd14_11_by_arm[arm] = 0U;
         }
         if ((pressed_keys & (1U << 1)) != 0U)
@@ -595,14 +640,15 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             Arm_ApplyRemotePose(arm_pose_pd11, false);
             pd13_11_by_arm[arm] = 0U;
             pd14_11_by_arm[arm] = 0U;
+            pd13_wait_gpio_low[arm] = 0U;
             pd15_11_by_arm[arm] = 0U;
         }
     }
     else if (!pa6_low_mode && pa5_low_mode)
     {
-        if (pressed_keys == 0U && !guangdian_interrupted && (guangdian_action == 1U || guangdian_action == 2U))
+        if (!guangdian_interrupted && (guangdian_action == 1U || guangdian_action == 2U))
         {
-            if (guangdian_action == 1U) { Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]); xarm_pd15_rotation_deadline = HAL_GetTick() + 500U; xarm_pd15_rotation_pending = true; }
+            if (guangdian_action == 1U) { Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]); xarm_pd15_rotation_deadline = HAL_GetTick() + 200U; xarm_pd15_rotation_pending = true; }
             else { Arm_ApplyDualPose(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]); xarm_pd15_rotation_pending = false; }
             guangdian_action = (guangdian_action == 1U) ? 3U : 4U;
         }
@@ -621,24 +667,14 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         {
             /* PD14 remains decoded but has no action in this mode. */
         }
-        if ((pressed_keys & (1U << 5)) != 0U)
+        if ((pressed_keys & (1U << 5)) != 0U && (pressed_keys & (uint16_t)~(1U << 5)) == 0U)
         {
-            if (pd15_10_index == 0U)
-            {
-                Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
-                xarm_pd15_rotation_deadline = HAL_GetTick() + 500U;
-                xarm_pd15_rotation_pending = true;
-            }
-            else
-            {
-                Arm_ApplyDualPose(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]);
-                xarm_pd15_rotation_pending = false;
-            }
-            pd15_10_index = (uint8_t)((pd15_10_index + 1U) % 2U);
-            pd13_10_index = 0U;
-            pd14_10_index = 0U;
-            dual_pose_sequence = 0U;
-            dual_pose_sequence_stage = 0U;
+            guangdian_mode_active = true; guangdian_interrupted = false;
+            guangdian_candidate = (uint8_t)WUSESHI_JIGUANG;
+            guangdian_stable = guangdian_candidate; guangdian_count = 0U; guangdian_action = 0U;
+            xarm_pd15_rotation_pending = false;
+            pd13_10_index = 0U; pd14_10_index = 0U;
+            dual_pose_sequence = 0U; dual_pose_sequence_stage = 0U;
         }
         if ((pressed_keys & (1U << 1)) != 0U)
         {

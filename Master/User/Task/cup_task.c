@@ -16,6 +16,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+extern volatile uint8_t final_auto_mode;
+
 volatile uint8_t suction_enable = 1U;
 volatile float suction_target[2][3] = {{5.0f, 5.0f, 5.0f}, {5.0f, 5.0f, 5.0f}};
 volatile uint8_t stp23l_state;
@@ -23,7 +25,7 @@ bool stp23l_started[2];
 bool stp23l_done[2];
 static bool pd13_position_second_group;
 static bool id3_wait_for_id2;
-static float id3_hold_target[2];
+static float id2_hold_target[2];
 static bool id3_id2_released[2];
 typedef enum
 {
@@ -134,7 +136,6 @@ static void SuctionCup_SendGroupFrames(void)
 
     XpDjBoard_SendTargets(suction_enable);
 }
-
 static void SuctionCup_MotorWatchdog(void)
 {
     bool online_now[5];
@@ -268,15 +269,14 @@ void SuctionCup_Service(void)
             float down_rotation_target = suction_target[dcup][1U];
             if (id3_wait_for_id2)
             {
-                if (suction_feedback_angle[ucup][0U] > 300.0f || suction_feedback_angle[dcup][0U] > 300.0f)
-                {
+                if (fabsf(suction_feedback_angle[ucup][1U] - suction_target[ucup][1U]) <= 5.0f)
                     id3_id2_released[ucup] = true;
+                if (fabsf(suction_feedback_angle[dcup][1U] - suction_target[dcup][1U]) <= 5.0f)
                     id3_id2_released[dcup] = true;
-                }
                 if (!id3_id2_released[ucup])
-                    up_rotation_target = id3_hold_target[ucup];
+                    up_rotation_target = id2_hold_target[ucup];
                 if (!id3_id2_released[dcup])
-                    down_rotation_target = id3_hold_target[dcup];
+                    down_rotation_target = id2_hold_target[dcup];
             }
             m2006_dcup[1].trajectory_time_s =
                 ((down_rotation_target > 100.0f ||
@@ -287,7 +287,7 @@ void SuctionCup_Service(void)
 
         bool up_ready = m2006_ucup[i].feedback_online;
         float up_target = (i == 1U && id3_wait_for_id2 && !id3_id2_released[ucup])
-                              ? id3_hold_target[ucup] : suction_target[ucup][i];
+                              ? id2_hold_target[ucup] : suction_target[ucup][i];
 
         if (!(i == 0U && (stp23l_state == 1U || stp23l_state == 2U) && stp23l_started[0] && !stp23l_done[0]))
             M2006_SetTargetDeferred(&m2006_ucup[i], (enabled && up_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
@@ -297,7 +297,7 @@ void SuctionCup_Service(void)
         if (!(i == 0U && (stp23l_state == 1U || stp23l_state == 2U) && stp23l_started[1] && !stp23l_done[1]))
             M2006_SetTargetDeferred(&m2006_dcup[i], (enabled && down_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
                                     (enabled && down_ready) ? ((i == 1U && id3_wait_for_id2 && !id3_id2_released[dcup])
-                                                                   ? id3_hold_target[dcup]
+                                                                   ? id2_hold_target[dcup]
                                                                    : suction_target[dcup][i])
                                                             : 0.0f);
     }
@@ -319,6 +319,25 @@ void Cup_ResetAction(void)
     stp23l_done[0] = false;
     stp23l_done[1] = false;
     id3_wait_for_id2 = false;
+    id3_id2_released[ucup] = false;
+    id3_id2_released[dcup] = false;
+}
+
+static void Cup_BeginId3FirstSequence(void)
+{
+    id2_hold_target[ucup] = suction_feedback_angle[ucup][0U];
+    id2_hold_target[dcup] = suction_feedback_angle[dcup][0U];
+    id3_id2_released[ucup] = false;
+    id3_id2_released[dcup] = false;
+    id3_wait_for_id2 = true;
+}
+
+static bool Cup_IsSimultaneousTarget(void)
+{
+    return fabsf(suction_target[ucup][0U] - 125.0f) <= 0.001f &&
+           fabsf(suction_target[dcup][0U] - 125.0f) <= 0.001f &&
+           fabsf(suction_target[ucup][1U] - 100.0f) <= 0.001f &&
+           fabsf(suction_target[dcup][1U] - 100.0f) <= 0.001f;
 }
 
 void Cup_SetTarget(float ux, float dx, float y)
@@ -431,6 +450,13 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
 
     if (status == NULL)
         return;
+
+    if (final_auto_mode != 0U && (status->remote.switch_state & (1U << 5U)) != 0U)
+    {
+        previous_keys_valid = false;
+        Cup_ResetAction();
+        return;
+    }
 
     if ((status->remote.switch_state & (1U << 0U)) == 0U)
     {
@@ -651,6 +677,14 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
             suction_target[dcup][0U] = 125.0f;
             suction_target[dcup][1U] = 100.0f;
         }
+    }
+
+    if ((pressed & 0x01FBU) != 0U)
+    {
+        if (Cup_IsSimultaneousTarget())
+            id3_wait_for_id2 = false;
+        else
+            Cup_BeginId3FirstSequence();
     }
 
     previous_keys = keys;

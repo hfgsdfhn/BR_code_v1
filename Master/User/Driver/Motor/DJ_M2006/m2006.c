@@ -14,7 +14,6 @@ volatile float m2006_trajectory_time_s = 0.0f;
 
 static int16_t m2006_command_current[M2006_MOTOR_COUNT];
 
-
 static uint16_t M2006_ReadU16(const uint8_t *data)
 {
     return ((uint16_t)data[0] << 8U) | data[1];
@@ -80,8 +79,8 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
-    motor->mode = M2006_MODE_STOP;
-    motor->target_speed_rad_s = 0.0f;
+    motor->mode = M2006_MODE_SPEED;
+    motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
     motor->speed_reference_valid = false;
 }
 bool M2006_IsSoftwareZeroCalibrated(const m2006_t *motor)
@@ -244,7 +243,6 @@ bool M2006_OnFrame(m2006_t *motor,
     motor->encoder = M2006_ReadU16(&frame->data[0]);
     motor->speed_rpm = (int16_t)M2006_ReadU16(&frame->data[2]);
     motor->current_raw = (int16_t)(motor->direction * (float)(int16_t)M2006_ReadU16(&frame->data[4]));
-    motor->temperature = frame->data[6];
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - motor->last_encoder;
@@ -259,6 +257,7 @@ bool M2006_OnFrame(m2006_t *motor,
 
     if (!motor->received)
     {
+
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
         motor->zero_stable_frames = 1U;
@@ -308,11 +307,6 @@ bool M2006_OnFrame(m2006_t *motor,
     }
     if (feedback_needs_reanchor && motor->received)
     {
-        if (motor->startup_zero_calibrating)
-        {
-                        motor->zero_stable_frames = 0U;
-            motor->speed_reference_valid = false;
-        }
         if (motor->mode == M2006_MODE_POSITION)
         {
             motor->target_position_rad = motor->position_rad;
@@ -391,7 +385,7 @@ void M2006_SetTargetDeferred(m2006_t *motor,
         motor->target_position_rad = target_position_rad;
         if (target_changed)
         {
-            if (motor->trajectory_enabled && !motor->trajectory_bypass)
+            if (motor->trajectory_enabled)
             {
                 motor->trajectory_pending = true;
             }
@@ -499,8 +493,6 @@ void M2006_SetPositionDegrees(m2006_t *motor,
 int16_t M2006_Calc(m2006_t *motor,
                    float dt_s)
 {
-    if (motor == NULL || !motor->received || !motor->feedback_online)
-        return 0;
 
     motor->position_pid.output_limit = m2006_trajectory_max_speed_rad_s;
     float target_speed;
@@ -514,7 +506,7 @@ int16_t M2006_Calc(m2006_t *motor,
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 0.0f);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 10.0f);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;
@@ -548,7 +540,7 @@ int16_t M2006_Calc(m2006_t *motor,
     else if (motor->mode == M2006_MODE_POSITION)
     {
         float speed_limit = m2006_trajectory_max_speed_rad_s;
-        if (motor->trajectory_enabled && !motor->trajectory_bypass)
+        if (motor->trajectory_enabled)
         {
             if (motor->trajectory_pending)
             {
@@ -558,8 +550,6 @@ int16_t M2006_Calc(m2006_t *motor,
         }
         else
         {
-            motor->trajectory_pending = false;
-            motor->trajectory_active = false;
             motor->reference_position_rad = motor->target_position_rad;
             motor->reference_speed_rad_s = 0.0f;
             motor->reference_acceleration_rad_s2 = 0.0f;
@@ -604,7 +594,7 @@ m2006_output_current:
     }
     return (int16_t)(current_raw - 0.5f);
 }
- 
+
 void M2006_GetPositionDegrees(const m2006_t *motor, volatile float *position_degrees)
 {
     if (position_degrees != NULL)
@@ -647,5 +637,4 @@ void M2006_BuildSpecial(m2006_t *motor, uint8_t command)
         motor->target_position_rad = motor->position_rad;
     }
 }
-
 

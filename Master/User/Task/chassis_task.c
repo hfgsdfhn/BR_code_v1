@@ -13,6 +13,7 @@ uint8_t dji_flag = 1;   //调试用
 uint8_t path_to_xiepo_flag = 0;
 
 osMessageQueueId_t ChassisToStatus_QueueHandle;
+extern volatile uint8_t final_auto_mode;
 
 osStatus_t Chassis_StatusQueueInit(void)
 {
@@ -37,7 +38,7 @@ void Chassis_Task_(void *argument)
         send_to_chassis_t status;
         if (osMessageQueueGet(Chassis_QueueHandle, &status, NULL, 0U) == osOK)
         {
-            if(PC3)
+            if (PC3 == 0U && (path_name != PATH_STATE_NO || final_auto_mode == 0U))
             {
                 auto_path(&status);
             }

@@ -23,7 +23,7 @@
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
 
-#define M2006_ZERO_STABLE_FRAMES 10U
+#define M2006_ZERO_STABLE_FRAMES 20U
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_ZERO_MAX_STEP_COUNTS 128
 #define M2006_ZERO_MAX_SPEED_RPM 30
@@ -55,7 +55,6 @@ typedef struct
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
     int16_t current_raw;
-    uint8_t temperature;
     float position_rad;
     bool recovery_trajectory;
     float speed_rad_s;
@@ -82,7 +81,6 @@ typedef struct
     bool speed_reference_valid;
     bool trajectory_pending;
     bool trajectory_active;
-    bool trajectory_bypass;
     bool startup_hold_active;
     bool startup_zero_calibrating;
     bool startup_zero_complete;
@@ -156,4 +154,3 @@ void M2006_SetTargetDeferred(m2006_t *motor, m2006_mode_t mode, float target);
 #define M2006_SPEED_I_SEPARATION 3.141593f
 
 #endif
-

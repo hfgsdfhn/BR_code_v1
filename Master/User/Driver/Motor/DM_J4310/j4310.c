@@ -480,7 +480,6 @@ bool J4310_OnFrame(j4310_t *motor,
     {
         motor->feedback.position_rad = J4310_NormalizeAngle(raw_position_rad);
         motor->position_tracking_valid = true;
-        motor->set_zero_position_request = 1U;
     }
     else
     {

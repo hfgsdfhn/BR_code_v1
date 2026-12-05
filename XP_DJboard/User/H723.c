@@ -1,4 +1,4 @@
-﻿#include "bsp_can.h"
+#include "bsp_can.h"
 #include "can.h"
 #include "m2006.h"
 #include "my_main.h"
@@ -66,13 +66,14 @@ void XpDjBoard_H723_SendFeedback(const m2006_t *motor)
     f.id_type = CAN_ID_STD;
     f.id = XP_DJBOARD_FB_ID_BASE + (motor->id - 2U);
     f.length = 8U;
-    f.data[0] = (uint8_t)(motor->encoder >> 8U);
-    f.data[1] = (uint8_t)motor->encoder;
-    f.data[2] = (uint8_t)(motor->speed_rpm >> 8U);
-    f.data[3] = (uint8_t)motor->speed_rpm;
-    f.data[4] = (uint8_t)(motor->current_raw >> 8U);
-    f.data[5] = (uint8_t)motor->current_raw;
-    f.data[6] = motor->temperature;
+    /* Return the software-zeroed cumulative encoder so a master reset preserves angle. */
+    f.data[0] = (uint8_t)((uint32_t)motor->total_encoder >> 24U);
+    f.data[1] = (uint8_t)((uint32_t)motor->total_encoder >> 16U);
+    f.data[2] = (uint8_t)((uint32_t)motor->total_encoder >> 8U);
+    f.data[3] = (uint8_t)motor->total_encoder;
+    f.data[4] = (uint8_t)(motor->speed_rpm >> 8U);
+    f.data[5] = (uint8_t)motor->speed_rpm;
+    f.data[6] = (uint8_t)motor->current_raw;
     f.data[7] = (uint8_t)((motor->startup_zero_complete ? 1U : 0U) |
                           ((motor->feedback_online ? 1U : 0U) << 1U) |
                           ((motor->trajectory_active ? 1U : 0U) << 2U) |

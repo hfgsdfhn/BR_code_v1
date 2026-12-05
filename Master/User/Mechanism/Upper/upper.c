@@ -1,4 +1,4 @@
-﻿#include "upper.h"
+#include "upper.h"
 #include "cup_config.h"
 #include "cup_task.h"
 #include "arm_task.h"
@@ -38,29 +38,29 @@ static volatile bool arm_ik_hold_requested[2];
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
 
-volatile float br_root_m2006_trajectory_time_s = 1.0f;
-volatile float br_root_rs01_trajectory_time_s = 0.5f;
-volatile float br_big_arm_rs00_trajectory_time_s = 1.4f;
-volatile float br_small_arm_rs00_trajectory_time_s = 1.0f;
-volatile float br_j4310_trajectory_time_s = 0.5f;
-volatile float br_rs05_trajectory_time_s = 0.0f;
+volatile float br_root_m2006_trajectory_time_s = BR_ROOT_M2006_TRAJECTORY_TIME_S;
+volatile float br_root_rs01_trajectory_time_s = BR_ROOT_RS01_TRAJECTORY_TIME_S;
+volatile float br_big_arm_rs00_trajectory_time_s = BR_BIG_ARM_RS00_TRAJECTORY_TIME_S;
+volatile float br_small_arm_rs00_trajectory_time_s = BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S;
+volatile float br_j4310_trajectory_time_s = BR_J4310_TRAJECTORY_TIME_S;
+volatile float br_rs05_trajectory_time_s = BR_RS05_TRAJECTORY_TIME_S;
 
-volatile float br_root_rs01_kp = 500.0f;
-volatile float br_root_rs01_kd = 200.0f;
-volatile float br_shoulder_kp = 100.0f;
-volatile float br_shoulder_kd = 10.0f;
-volatile float br_elbow_kp = 100.0f;
-volatile float br_elbow_kd = 10.0f;
-volatile float br_wrist_kp = 60.0f;
-volatile float br_wrist_kd = 1.5f;
-volatile float br_rotation_kp = 50.0f;
-volatile float br_rotation_kd = 5.0f;
-volatile float br_root_m2006_position_kp = 75.247779608f;
-volatile float br_root_m2006_position_ki = 200.359877560f;
-volatile float br_root_m2006_position_kd = 0.0f;
-volatile float br_root_m2006_speed_kp = 2.0f;
-volatile float br_root_m2006_speed_ki = 10.0f;
-volatile float br_root_m2006_speed_kd = 0.0f;
+volatile float br_root_rs01_kp = BR_ROOT_RS01_KP;
+volatile float br_root_rs01_kd = BR_ROOT_RS01_KD;
+volatile float br_shoulder_kp = BR_SHOULDER_KP;
+volatile float br_shoulder_kd = BR_SHOULDER_KD;
+volatile float br_elbow_kp = BR_ELBOW_KP;
+volatile float br_elbow_kd = BR_ELBOW_KD;
+volatile float br_wrist_kp = BR_WRIST_KP;
+volatile float br_wrist_kd = BR_WRIST_KD;
+volatile float br_rotation_kp = BR_ROTATION_KP;
+volatile float br_rotation_kd = BR_ROTATION_KD;
+volatile float br_root_m2006_position_kp = BR_ROOT_M2006_POSITION_KP;
+volatile float br_root_m2006_position_ki = BR_ROOT_M2006_POSITION_KI;
+volatile float br_root_m2006_position_kd = BR_ROOT_M2006_POSITION_KD;
+volatile float br_root_m2006_speed_kp = BR_ROOT_M2006_SPEED_KP;
+volatile float br_root_m2006_speed_ki = BR_ROOT_M2006_SPEED_KI;
+volatile float br_root_m2006_speed_kd = BR_ROOT_M2006_SPEED_KD;
 
 volatile float br_m2006_cup0_position_kp = BR_M2006_CUP0_POSITION_KP;
 volatile float br_m2006_cup0_position_ki = BR_M2006_CUP0_POSITION_KI;
@@ -752,9 +752,7 @@ void Upper_Service(uint32_t now) {
       Upper_ApplyRecoveryState(a, true);
     /* Apply IK joint targets directly, except during overtemperature recovery. */
     bool bypass_trajectory = arm_ik_enable[a] != 0U && !arm_overtemp_latched[a];
-    if (a == ARM_LARM_INDEX)
-      m2006_larm.trajectory_bypass = bypass_trajectory;
-    else
+    if (a != ARM_LARM_INDEX)
       rs01_rarm.trajectory_bypass = bypass_trajectory;
     rs00[0].trajectory_bypass = bypass_trajectory;
     rs00[1].trajectory_bypass = bypass_trajectory;

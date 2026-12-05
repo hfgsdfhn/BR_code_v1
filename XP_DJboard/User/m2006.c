@@ -78,16 +78,9 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
     motor->zero_stable_frames = 0U;
-    motor->zero_settle_frames = 0U;
-    motor->zero_drive_enabled = false;
-    motor->mode = M2006_MODE_STOP;
-    motor->target_speed_rad_s = 0.0f;
+    motor->mode = M2006_MODE_SPEED;
+    motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
     motor->speed_reference_valid = false;
-}
-void M2006_MarkZeroDriveSent(m2006_t *motor)
-{
-    if (motor != NULL && motor->startup_zero_calibrating)
-        motor->zero_drive_enabled = true;
 }
 
 bool M2006_IsSoftwareZeroCalibrated(const m2006_t *motor)
@@ -255,7 +248,6 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     motor->speed_rpm = (int16_t)M2006_ReadU16(&frame->data[2]);
     motor->current_raw =
         (int16_t)(motor->direction * (float)(int16_t)M2006_ReadU16(&frame->data[4]));
-    motor->temperature = frame->data[6];
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - motor->last_encoder;
@@ -273,8 +265,8 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
 
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
-        motor->zero_stable_frames = 0U;
-        motor->received = true;
+        motor->zero_stable_frames = 1U;
+				motor->received = true;
         difference = 0;
     }
     else
@@ -283,11 +275,7 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     }
     if (motor->startup_zero_calibrating)
     {
-        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
-        {
-            motor->zero_settle_frames++;
-        }
-        else if (motor->zero_drive_enabled && motor->encoder == motor->last_encoder)
+        if (motor->encoder == motor->last_encoder)
         {
             if (motor->zero_stable_frames < M2006_ZERO_STABLE_FRAMES)
                 motor->zero_stable_frames++;
@@ -325,13 +313,6 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     }
     if (feedback_needs_reanchor && motor->received)
     {
-        if (motor->startup_zero_calibrating)
-        {
-            /* 找零过程中掉过反馈（电调掉电/复位/冷启动）：编码器已经不是同一个基准，重新找零 */
-                        motor->zero_stable_frames = 0U;
-            motor->zero_settle_frames = 0U;
-            motor->speed_reference_valid = false;
-        }
         if (motor->mode == M2006_MODE_POSITION)
         {
             motor->target_position_rad = motor->position_rad;
@@ -411,7 +392,7 @@ void M2006_SetTargetDeferred(m2006_t *motor, m2006_mode_t mode, float target)
         motor->target_position_rad = target_position_rad;
         if (target_changed)
         {
-            if (motor->trajectory_enabled && !motor->trajectory_bypass)
+            if (motor->trajectory_enabled)
             {
                 motor->trajectory_pending = true;
             }
@@ -475,7 +456,7 @@ void M2006_SetTarget(m2006_t *motor, m2006_mode_t mode, float target)
         uint8_t first_id = (motor->id <= 4U) ? 1U : 5U;
 
         m2006_command_current[index] =
-            (motor->received && motor->feedback_online)
+            (motor->received)
                 ? M2006_Calc(motor, M2006_TARGET_UPDATE_PERIOD_S)
                 : 0;
         M2006_BuildGroupFrame(first_id, &m2006_command_current[group_offset], &frame);
@@ -508,7 +489,7 @@ int16_t M2006_Update(m2006_t *motor, float dt_s)
 
     index = (uint8_t)(motor->id - 1U);
     m2006_command_current[index] =
-        (motor->received && motor->feedback_online) ? M2006_Calc(motor, dt_s) : 0;
+        motor->received ? M2006_Calc(motor, dt_s) : 0;
     return m2006_command_current[index];
 }
 
@@ -559,9 +540,6 @@ void M2006_SetPositionDegrees(m2006_t *motor, float degrees)
 
 int16_t M2006_Calc(m2006_t *motor, float dt_s)
 {
-    if (motor == NULL || !motor->received || !motor->feedback_online)
-        return 0;
-
     motor->position_pid.output_limit = m2006_trajectory_max_speed_rad_s;
     float target_speed;
     float current;
@@ -570,13 +548,8 @@ int16_t M2006_Calc(m2006_t *motor, float dt_s)
 
     if (motor->startup_zero_calibrating)
     {
-        /* 电调刚上电的几百毫秒先不出力，等它的编码�?内部状态稳�?*/
 
-        if (motor->zero_settle_frames < M2006_STARTUP_ZERO_DELAY_FRAMES)
-            return 0;
-
-        if (motor->zero_settle_frames >= M2006_STARTUP_ZERO_DELAY_FRAMES &&
-            motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
+        if (motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
         {
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
@@ -618,7 +591,7 @@ int16_t M2006_Calc(m2006_t *motor, float dt_s)
     else if (motor->mode == M2006_MODE_POSITION)
     {
         float speed_limit = m2006_trajectory_max_speed_rad_s;
-        if (motor->trajectory_enabled && !motor->trajectory_bypass)
+        if (motor->trajectory_enabled)
         {
             if (motor->trajectory_pending)
             {
