@@ -11,7 +11,6 @@ send_to_chassis_t chassis_data_;
 chassis_to_status_t chassis_status;
         static uint8_t is_l2_up;
 uint8_t dji_flag = 1;   //调试用
-uint8_t path_to_xiepo_flag = 0;
 
 osMessageQueueId_t ChassisToStatus_QueueHandle;
 extern volatile uint8_t final_auto_mode;
@@ -141,7 +140,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF: // 从近的L1公共区回交接区
             auto_path_follow(status, BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF);
-            chassis_status.target_yaw = 0.0f;
+            chassis_status.target_yaw = 1.57f;
             if(br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF].finished)
             {
                 chassis_status.path_flag = RUN_ROLL;
@@ -149,7 +148,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF: // 从近的L1私有区回交接区
             auto_path_follow(status, BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF);
-            chassis_status.target_yaw = 0.0f;
+            chassis_status.target_yaw = 1.57f;
             if(br_path[BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF].finished)
             {
                 chassis_status.path_flag = RUN_ROLL;
