@@ -464,7 +464,8 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
     if (!m->ever_feedback_received)
     {
-        m->continuous_position = RS01_NormalizeAngle(m->single_position);
+        /* 暂时不在首次反馈时归一化到 ±180°。 */
+        m->continuous_position = m->single_position;
         m->continuous_valid = true;
     }
     else if (m->continuous_valid)

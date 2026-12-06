@@ -478,7 +478,8 @@ bool J4310_OnFrame(j4310_t *motor,
     raw_position_rad = motor->direction * J4310_UintToFloat(position, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
     if (!motor->position_tracking_valid)
     {
-        motor->feedback.position_rad = J4310_NormalizeAngle(raw_position_rad);
+        /* 暂时不在首次反馈时归一化到 ±180°。 */
+        motor->feedback.position_rad = raw_position_rad;
         motor->position_tracking_valid = true;
     }
     else

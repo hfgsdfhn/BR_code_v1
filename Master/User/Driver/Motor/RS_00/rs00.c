@@ -473,7 +473,8 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
 
         if (!m->continuous_valid)
         {
-            m->continuous_position = RS00_NormalizeAngle(m->single_position);
+            /* 暂时不在首次反馈时归一化到 ±180°。 */
+            m->continuous_position = m->single_position;
         }
 
 

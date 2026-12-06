@@ -484,7 +484,8 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     recovering = !m->feedback_valid;
     if (!m->ever_feedback_received)
     {
-        m->continuous_position = RS05_NormalizeAngle(m->single_position);
+        /* 暂时不在首次反馈时归一化到 ±180°。 */
+        m->continuous_position = m->single_position;
         m->continuous_valid = true;
 
     }

@@ -1,5 +1,7 @@
 #include "cup_task.h"
 
+extern volatile uint8_t final_auto_mode;
+
 #include "../Mechanism/Chassis/chassis.h"
 #include "../Mechanism/Upper/cup_config.h"
 #include "STP-23L.h"
@@ -438,6 +440,13 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
 
     if (status == NULL)
         return;
+
+    if (final_auto_mode != 0U)
+    {
+        previous_keys_valid = false;
+        Cup_ResetAction();
+        return;
+    }
 
     if ((status->remote.switch_state & (1U << 0U)) == 0U)
     {

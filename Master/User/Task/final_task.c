@@ -570,7 +570,7 @@ static void Final_ProcessPD13(void)
         case PD13_FLOW_ARM1:
             if (Final_ArmPoseReached(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]) && laser_rising)
             {
-                pd13_wait_deadline = HAL_GetTick() + 200U;
+                pd13_wait_deadline = HAL_GetTick() + 500U;
                 laser_rising = false;
                 pd13_flow = PD13_FLOW_LASER_WAIT;
             }

@@ -367,7 +367,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         return;
 
     /* Reset edge baselines while the remote is offline. */
-    if (final_auto_mode != 0U && (status->remote.switch_state & (1U << 5U)) != 0U)
+    if (final_auto_mode != 0U)
     {
         previous_keys_valid = false;
         previous_mode_valid = false;
