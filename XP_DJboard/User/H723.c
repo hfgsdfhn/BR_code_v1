@@ -1,4 +1,4 @@
-#include "bsp_can.h"
+﻿#include "bsp_can.h"
 #include "can.h"
 #include "m2006.h"
 #include "my_main.h"

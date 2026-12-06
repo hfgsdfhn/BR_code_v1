@@ -55,8 +55,8 @@ static float Arm_RotationCommand(uint8_t arm, float base_degrees)
     return base_degrees;
 }
 
-volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, -1.43f, 24.09f, 0.0f}, 
-                                                    {0.0f, 0.0f, -1.28f, 25.1f, 0.0f}};
+volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.69f, 24.09f, 0.0f}, 
+                                                    {0.0f, 0.0f, 0.44f, 25.1f, 0.0f}};
 volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 130.0f, 98.57f, 9.09f, 0.0f},
                                                       {0.0f, 130.0f, 98.72f, 10.1f, 0.0f}};
 volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 155.0f, 110.57f, 14.09f, 0.0f},
@@ -638,6 +638,10 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         if ((pressed_keys & (1U << 1)) != 0U)
         {
             Arm_ApplyRemotePose(arm_pose_pd11, false);
+            if (arm == ARM_LARM_INDEX)
+                gpio_pd5 = 0U;
+            else
+                gpio_pd6 = 0U;
             pd13_11_by_arm[arm] = 0U;
             pd14_11_by_arm[arm] = 0U;
             pd13_wait_gpio_low[arm] = 0U;
@@ -679,6 +683,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         if ((pressed_keys & (1U << 1)) != 0U)
         {
             Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
+            gpio_pd5 = 0U;
+            gpio_pd6 = 0U;
             pd13_10_index = 0U;
             pd14_10_index = 0U;
             pd15_10_index = 0U;

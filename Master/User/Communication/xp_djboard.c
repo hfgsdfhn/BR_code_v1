@@ -16,7 +16,7 @@ void XpDjBoard_SendTargets(uint8_t enable)
     for (uint8_t i = 0U; i < 2U; i++)
     {
         float target_deg = enable ? m2006_ucup[i].target : 0.0f;
-        int16_t target_raw = (int16_t)fmaxf(-3276.7f, fminf(3276.7f, target_deg * 10.0f));
+        int16_t target_raw = (int16_t)fmaxf(-32767.0f, fminf(32767.0f, target_deg * 10.0f));
         f.data[i * 4U] = (uint8_t)target_raw;
         f.data[i * 4U + 1U] = (uint8_t)((uint16_t)target_raw >> 8U);
         f.data[i * 4U + 2U] = enable ? (uint8_t)m2006_ucup[i].mode : M2006_MODE_STOP;

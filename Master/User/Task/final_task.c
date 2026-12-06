@@ -1,4 +1,4 @@
-#include "final_task.h"
+﻿#include "final_task.h"
 #include "../Communication/guangdian.h"
 #include <math.h>
 #include <string.h>
@@ -15,7 +15,7 @@ osThreadId_t Arm_TaskHandle;
 osThreadId_t Chassis_TaskHandle;
 
 send_to_final_t g_final_state;
-volatile uint8_t final_auto_mode = 0U;
+volatile uint8_t final_auto_mode = 1U;
 volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
