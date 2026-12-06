@@ -1,4 +1,4 @@
-﻿#include "cup_task.h"
+#include "cup_task.h"
 
 #include "../Mechanism/Chassis/chassis.h"
 #include "../Mechanism/Upper/cup_config.h"
@@ -364,7 +364,7 @@ static void Cup_ServiceAction(void)
             Cup_SetTarget(880.0f, 780.0f, 100.0f);
             cup_act_step = 1U;
         }
-        else if (cup_act_step == 2U && suction_feedback_angle[dcup][2U] > 280.0f && suction_feedback_angle[dcup][2U] < 300.0f)
+        else if (cup_act_step == 2U && suction_feedback_angle[dcup][2U] >= 280.0f && suction_feedback_angle[dcup][2U] <= 300.0f)
         {
             Cup_SetTarget(125.0f, 125.0f, 100.0f);
             cup_act_step = 3U;

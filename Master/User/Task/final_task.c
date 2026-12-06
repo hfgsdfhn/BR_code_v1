@@ -1,4 +1,4 @@
-﻿#include "final_task.h"
+#include "final_task.h"
 #include "../Communication/guangdian.h"
 #include <math.h>
 #include <string.h>
@@ -186,7 +186,7 @@ typedef enum
     PD13_FLOW_DONE
 } pd13_flow_e;
 
-enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD13 = 13U };
+enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD14 = 14U };
 
 static pd10_stage_e pd10_stage = PD10_FIRST_PRESS;
 static pd11_stage_e pd11_stage = PD11_FIRST_PRESS;
@@ -200,7 +200,10 @@ static uint32_t pd13_wait_deadline;
 static uint8_t active_key = AUTO_KEY_NONE;
 static bool pd10_pressed;
 static bool pd11_pressed;
+static bool pd12_pressed;
 static bool pd13_pressed;
+static bool pd14_pressed;
+static bool pd10_slope_active;
 static bool laser_rising;
 static bool laser_stable_state;
 
@@ -243,14 +246,36 @@ static void Final_ResetAllAutoState(void)
     pd11_flow = PD11_FLOW_IDLE;
     pd13_flow = PD13_FLOW_IDLE;
     active_key = AUTO_KEY_NONE;
+    pd10_slope_active = false;
 }
 
 static bool Final_AutoPending(void)
 {
     return active_key != AUTO_KEY_NONE ||
+           pd10_slope_active ||
            pd10_stage != PD10_FIRST_PRESS || pd10_flow != PD10_FLOW_IDLE ||
            pd11_stage != PD11_FIRST_PRESS || pd11_flow != PD11_FLOW_IDLE ||
            pd13_stage != PD13_FIRST_PRESS || pd13_flow != PD13_FLOW_IDLE;
+}
+
+static void Final_ProcessPD10Slope(void)
+{
+    if (!pd10_slope_active)
+    {
+        if (pd10_pressed)
+        {
+            path_name = GO_TO_SLOPE;
+            pd10_slope_active = true;
+        }
+        return;
+    }
+
+    if (path_name == PATH_STATE_NO &&
+        g_final_state.is_path_finish == GO_TO_SLOPE)
+    {
+        pd10_slope_active = false;
+        active_key = AUTO_KEY_NONE;
+    }
 }
 
 static void Final_CancelByRemote(void)
@@ -267,17 +292,17 @@ static void Final_CancelByRemote(void)
 
 static void Final_ResetOtherKeys(uint8_t key)
 {
-    if (key != AUTO_KEY_PD10)
+    if (key != AUTO_KEY_PD11)
     {
         pd10_stage = PD10_FIRST_PRESS;
         pd10_flow = PD10_FLOW_IDLE;
     }
-    if (key != AUTO_KEY_PD11)
+    if (key != AUTO_KEY_PD12)
     {
         pd11_stage = PD11_FIRST_PRESS;
         pd11_flow = PD11_FLOW_IDLE;
     }
-    if (key != AUTO_KEY_PD13)
+    if (key != AUTO_KEY_PD14)
     {
         pd13_stage = PD13_FIRST_PRESS;
         pd13_flow = PD13_FLOW_IDLE;
@@ -291,7 +316,7 @@ static void Final_ProcessPD10(void)
         switch (pd10_flow)
         {
         case PD10_FLOW_IDLE:
-            if (pd10_pressed)
+            if (pd11_pressed)
             {
                 path_name = TO_NEAR_L1_PRIVATE_BIG_BLOCK;
                 pd10_flow = PD10_FLOW_PATH1;
@@ -313,7 +338,7 @@ static void Final_ProcessPD10(void)
             }
             break;
         case PD10_FLOW_CATCH1:
-            if (Final_CupM2006Reached(880.0f, 780.0f, 100.0f) && pd10_pressed)
+            if (Final_CupM2006Reached(880.0f, 780.0f, 100.0f) && pd11_pressed)
             {
                 suction_target[dcup][2U] = 300.0f;
                 gpio_pd3 = 1U;
@@ -338,7 +363,7 @@ static void Final_ProcessPD10(void)
         switch (pd10_flow)
         {
         case PD10_FLOW_WAIT_SECOND:
-            if (pd10_pressed && Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            if (pd11_pressed && Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
             {
                 path_name = TO_NEAR_L1_PUBLIC_SKY_BLOCK;
                 pd10_flow = PD10_FLOW_PATH2;
@@ -410,7 +435,7 @@ static void Final_ProcessPD11(void)
         switch (pd11_flow)
         {
         case PD11_FLOW_IDLE:
-            if (pd11_pressed)
+            if (pd12_pressed)
             {
                 path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
                 pd11_flow = PD11_FLOW_PATH1;
@@ -432,7 +457,7 @@ static void Final_ProcessPD11(void)
             }
             break;
         case PD11_FLOW_CATCH1:
-            if (Final_CupM2006Reached(880.0f, 780.0f, 100.0f) && pd11_pressed)
+            if (Final_CupM2006Reached(880.0f, 780.0f, 100.0f) && pd12_pressed)
             {
                 suction_target[dcup][2U] = 300.0f;
                 gpio_pd3 = 1U;
@@ -457,7 +482,7 @@ static void Final_ProcessPD11(void)
         switch (pd11_flow)
         {
         case PD11_FLOW_WAIT_SECOND:
-            if (pd11_pressed && Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            if (pd12_pressed && Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
             {
                 path_name = TO_NEAR_L1_PRIVATE_SKY_BLOCK;
                 pd11_flow = PD11_FLOW_PATH2;
@@ -529,7 +554,7 @@ static void Final_ProcessPD13(void)
         switch (pd13_flow)
         {
         case PD13_FLOW_IDLE:
-            if (pd13_pressed)
+            if (pd14_pressed)
             {
                 path_name = BACK_TO_HANDOFF_THEN_BALL_PICKUP;
                 pd13_flow = PD13_FLOW_PATH1;
@@ -581,11 +606,11 @@ static void Final_ProcessPD13(void)
         switch (pd13_flow)
         {
         case PD13_FLOW_IDLE:
-            if (pd13_pressed)
+            if (pd14_pressed)
             {
                 Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
                 pd13_flow = PD13_FLOW_ARM_PREPARE;
-                active_key = AUTO_KEY_PD13;
+                active_key = AUTO_KEY_PD14;
             }
             break;
         case PD13_FLOW_ARM_PREPARE:
@@ -681,7 +706,9 @@ static void Final_AutoStep(void)
         laser_count = 0U;
         pd10_pressed = false;
         pd11_pressed = false;
+        pd12_pressed = false;
         pd13_pressed = false;
+        pd14_pressed = false;
         laser_rising = false;
         return;
     }
@@ -707,7 +734,9 @@ static void Final_AutoStep(void)
 
     pd10_pressed = (pressed_keys[0] & (1U << 0U)) != 0U;
     pd11_pressed = (pressed_keys[0] & (1U << 1U)) != 0U;
+    pd12_pressed = (pressed_keys[0] & (1U << 2U)) != 0U;
     pd13_pressed = (pressed_keys[0] & (1U << 3U)) != 0U;
+    pd14_pressed = (pressed_keys[0] & (1U << 4U)) != 0U;
     laser = WUSESHI_JIGUANG;
     if (laser != laser_candidate)
     {
@@ -747,12 +776,19 @@ static void Final_AutoStep(void)
         Final_ResetOtherKeys(AUTO_KEY_PD11);
         active_key = AUTO_KEY_PD11;
     }
-    else if (pd13_pressed)
+    else if (pd12_pressed)
     {
-        if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD13)
+        if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD12)
             Final_ResetAllAutoState();
-        Final_ResetOtherKeys(AUTO_KEY_PD13);
-        active_key = AUTO_KEY_PD13;
+        Final_ResetOtherKeys(AUTO_KEY_PD12);
+        active_key = AUTO_KEY_PD12;
+    }
+    else if (pd14_pressed)
+    {
+        if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD14)
+            Final_ResetAllAutoState();
+        Final_ResetOtherKeys(AUTO_KEY_PD14);
+        active_key = AUTO_KEY_PD14;
     }
 
     final_auto_control_lock = active_key != AUTO_KEY_NONE ? 1U : 0U;
@@ -760,12 +796,15 @@ static void Final_AutoStep(void)
     switch (active_key)
     {
     case AUTO_KEY_PD10:
-        Final_ProcessPD10();
+        Final_ProcessPD10Slope();
         break;
     case AUTO_KEY_PD11:
+        Final_ProcessPD10();
+        break;
+    case AUTO_KEY_PD12:
         Final_ProcessPD11();
         break;
-    case AUTO_KEY_PD13:
+    case AUTO_KEY_PD14:
         Final_ProcessPD13();
         break;
     default:
