@@ -32,6 +32,7 @@ volatile uint8_t gpio_pc8 = 0U;
 
 static uint32_t status_sequence;
 static bool planned_yaw_initialized;
+extern volatile uint8_t final_auto_control_lock;
 
 status_common_t common;
 chassis_walk_t chassis_walk = {
@@ -53,7 +54,7 @@ void receive_chassis(send_to_chassis_t *send)
     chassis_to_status_t status;
     if (osMessageQueueGet(ChassisToStatus_QueueHandle, &status, NULL, 0U) == osOK)
     {
-        if(PC3 && status.path_flag == RUN_ROLL)
+        if(PC3 == 0U && status.path_flag == RUN_ROLL)
         {
             send->target_yaw = status.target_yaw;
         }
@@ -177,6 +178,12 @@ void Send_to_Chassis(void)
     {
         chassis.target_speed.vx = 0.0f;
         chassis.target_speed.vy = CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
+        chassis.target_speed.vw = 0.0f;
+    }
+    if (final_auto_control_lock != 0U)
+    {
+        chassis.target_speed.vx = 0.0f;
+        chassis.target_speed.vy = 0.0f;
         chassis.target_speed.vw = 0.0f;
     }
     receive_chassis(&chassis);
