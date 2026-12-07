@@ -37,7 +37,7 @@ static const float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model
 volatile float br_mass_003_kg = 0.770000000000f;
 volatile float br_mass_004_kg = 0.172000000000f;
 volatile float br_mass_005_kg = 0.530000000000f;
-volatile float br_mass_006_kg = 1.108000000000f;
+volatile float br_mass_006_kg = 0.7765f;
 static const float br_com_37_m = 0.21244607f;
 static const float br_com_6_m = 0.049223881f;
 static const float br_com_21_5_m = 0.049902387f;

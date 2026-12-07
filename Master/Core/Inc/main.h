@@ -97,10 +97,6 @@ void Error_Handler(void);
 #define RS485_1_TX_GPIO_Port GPIOB
 #define RS485_1_RX_Pin GPIO_PIN_15
 #define RS485_1_RX_GPIO_Port GPIOB
-#define RS485_DE_Pin GPIO_PIN_10
-#define RS485_DE_GPIO_Port GPIOD
-#define RS485_RE_Pin GPIO_PIN_11
-#define RS485_RE_GPIO_Port GPIOD
 #define CAN3_RX_Pin GPIO_PIN_12
 #define CAN3_RX_GPIO_Port GPIOD
 #define CAN3_TX_Pin GPIO_PIN_13

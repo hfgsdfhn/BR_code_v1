@@ -79,7 +79,6 @@ void UART7_IRQHandler(void);
 void UART8_IRQHandler(void);
 void SPI6_IRQHandler(void);
 void BDMA_Channel0_IRQHandler(void);
-void BDMA_Channel1_IRQHandler(void);
 void UART9_IRQHandler(void);
 void USART10_IRQHandler(void);
 void FDCAN3_IT0_IRQHandler(void);
