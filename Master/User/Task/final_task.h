@@ -12,7 +12,6 @@ extern osThreadId_t SuctionCup_TaskHandle;
 extern osThreadId_t Arm_TaskHandle;
 extern osThreadId_t Chassis_TaskHandle;
 extern send_to_final_t g_final_state;
-extern volatile uint8_t final_auto_mode;
 extern volatile uint8_t final_depth_block_detected;
 extern volatile uint8_t final_chassis_approach_active;
 

@@ -954,16 +954,6 @@
           <GroupName>Communication</GroupName>
           <Files>
             <File>
-              <FileName>scram.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\User\Communication\scram.c</FilePath>
-            </File>
-            <File>
-              <FileName>scram.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\User\Communication\scram.h</FilePath>
-            </File>
-            <File>
               <FileName>remote.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\Communication\remote.c</FilePath>

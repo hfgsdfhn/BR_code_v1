@@ -15,7 +15,6 @@ osThreadId_t Arm_TaskHandle;
 osThreadId_t Chassis_TaskHandle;
 
 send_to_final_t g_final_state;
-volatile uint8_t final_auto_mode = 1U;
 volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
@@ -132,25 +131,11 @@ void Final_Task_Init(void)
     Final_TaskHandle = osThreadNew(Final_Task, NULL, &final_task_attributes);
 }
 
-typedef enum { PD10_FIRST_PRESS = 0U, PD10_SECOND_PRESS } pd10_stage_e;
 typedef enum { PD11_FIRST_PRESS = 0U, PD11_SECOND_PRESS } pd11_stage_e;
-typedef enum { PD13_FIRST_PRESS = 0U, PD13_SECOND_PRESS } pd13_stage_e;
-
-typedef enum
-{
-    PD10_FLOW_IDLE = 0U,
-    PD10_FLOW_PATH1,
-    PD10_FLOW_PREPARE1,
-    PD10_FLOW_CATCH1,
-    PD10_FLOW_MOTOR1,
-    PD10_FLOW_WAIT_SECOND,
-    PD10_FLOW_PATH2,
-    PD10_FLOW_CATCH2,
-    PD10_FLOW_MOTOR2,
-    PD10_FLOW_HOLD2,
-    PD10_FLOW_RETURN_PREPARE,
-    PD10_FLOW_RETURN
-} pd10_flow_e;
+typedef enum { PD12_FIRST_PRESS = 0U, PD12_SECOND_PRESS } pd12_stage_e;
+typedef enum { PD15_FIRST_PRESS = 0U, PD15_SECOND_PRESS } pd15_stage_e;
+typedef enum { PD13_FLOW_IDLE = 0U, PD13_FLOW_PREPARE, PD13_FLOW_PATH, PD13_FLOW_PLACE } pd13_flow_e;
+typedef enum { PD14_FLOW_IDLE = 0U, PD14_FLOW_PREPARE, PD14_FLOW_PATH, PD14_FLOW_PLACE } pd14_flow_e;
 
 typedef enum
 {
@@ -160,6 +145,7 @@ typedef enum
     PD11_FLOW_CATCH1,
     PD11_FLOW_MOTOR1,
     PD11_FLOW_WAIT_SECOND,
+    PD11_FLOW_WAIT_SECOND_CUP,
     PD11_FLOW_PATH2,
     PD11_FLOW_CATCH2,
     PD11_FLOW_MOTOR2,
@@ -170,42 +156,68 @@ typedef enum
 
 typedef enum
 {
-    PD13_FLOW_IDLE = 0U,
-    PD13_FLOW_PATH1,
-    PD13_FLOW_ARM1,
-    PD13_FLOW_LASER_WAIT,
-    PD13_FLOW_ARM2,
-    PD13_FLOW_PATH2,
-    PD13_FLOW_ARM_PREPARE,
-    PD13_FLOW_ARM1_PLACE,
-    PD13_FLOW_PLACE_DELAY,
-    PD13_FLOW_ARM2_PLACE,
-    PD13_FLOW_ARM3_PLACE,
-    PD13_FLOW_ARM4_PLACE,
-    PD13_FLOW_PLACE_PATH,
-    PD13_FLOW_DONE
-} pd13_flow_e;
+    PD12_FLOW_IDLE = 0U,
+    PD12_FLOW_PATH1,
+    PD12_FLOW_PREPARE1,
+    PD12_FLOW_CATCH1,
+    PD12_FLOW_MOTOR1,
+    PD12_FLOW_WAIT_SECOND,
+    PD12_FLOW_WAIT_SECOND_CUP,
+    PD12_FLOW_PATH2,
+    PD12_FLOW_CATCH2,
+    PD12_FLOW_MOTOR2,
+    PD12_FLOW_HOLD2,
+    PD12_FLOW_RETURN_PREPARE,
+    PD12_FLOW_RETURN
+} pd12_flow_e;
 
-enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD14 = 14U };
+typedef enum
+{
+    PD15_FLOW_IDLE = 0U,
+    PD15_FLOW_PATH1,
+    PD15_FLOW_ARM1,
+    PD15_FLOW_LASER_DELAY,
+    PD15_FLOW_PATH2,
+    PD15_FLOW_ARM_PREPARE,
+    PD15_FLOW_ARM1_PLACE,
+    PD15_FLOW_PLACE_DELAY,
+    PD15_FLOW_ARM2_PLACE,
+    PD15_FLOW_ARM3_PLACE,
+    PD15_FLOW_PLACE_PATH,
+    PD15_FLOW_DONE
+} pd15_flow_e;
 
-static pd10_stage_e pd10_stage = PD10_FIRST_PRESS;
-static pd11_stage_e pd11_stage = PD11_FIRST_PRESS;
-static pd13_stage_e pd13_stage = PD13_FIRST_PRESS;
-static pd10_flow_e pd10_flow = PD10_FLOW_IDLE;
-static pd11_flow_e pd11_flow = PD11_FLOW_IDLE;
-static pd13_flow_e pd13_flow = PD13_FLOW_IDLE;
-static uint32_t pd10_wait_deadline;
+enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD13 = 13U, AUTO_KEY_PD14 = 14U, AUTO_KEY_PD15 = 15U, AUTO_KEY_PA8 = 16U, AUTO_KEY_PA11 = 17U, AUTO_KEY_PA12 = 18U };
+typedef enum { ARM_AUTO_IDLE = 0U, ARM_AUTO_DUAL_PREPARE, ARM_AUTO_PATH, ARM_AUTO_SINGLE_PLACE, ARM_AUTO_DIRECT } arm_auto_flow_e;
+
+volatile pd11_stage_e pd11_stage = PD11_FIRST_PRESS;
+volatile pd12_stage_e pd12_stage = PD12_FIRST_PRESS;
+volatile pd15_stage_e pd15_stage = PD15_FIRST_PRESS;
+volatile pd11_flow_e pd11_flow = PD11_FLOW_IDLE;
+volatile pd12_flow_e pd12_flow = PD12_FLOW_IDLE;
+volatile pd15_flow_e pd15_flow = PD15_FLOW_IDLE;
+volatile pd13_flow_e pd13_flow = PD13_FLOW_IDLE;
+volatile pd14_flow_e pd14_flow = PD14_FLOW_IDLE;
 static uint32_t pd11_wait_deadline;
-static uint32_t pd13_wait_deadline;
-static uint8_t active_key = AUTO_KEY_NONE;
+static uint32_t pd12_wait_deadline;
+static uint32_t pd15_wait_deadline;
+static uint32_t pd15_rotation_deadline;
+static bool pd15_rotation_pending;
+volatile uint8_t active_key = AUTO_KEY_NONE;
 static bool pd10_pressed;
 static bool pd11_pressed;
 static bool pd12_pressed;
 static bool pd13_pressed;
 static bool pd14_pressed;
+static bool pd15_pressed;
+static bool pa8_pressed;
+static bool pa11_pressed;
+static bool pa12_pressed;
 static bool pd10_slope_active;
 static bool laser_rising;
 static bool laser_stable_state;
+static arm_auto_flow_e arm_auto_flow;
+static uint8_t arm_auto_target;
 
 static bool Final_CupM2006Reached(float upper, float lower, float rotation)
 {
@@ -217,7 +229,7 @@ static bool Final_CupM2006Reached(float upper, float lower, float rotation)
 
 static bool Final_CupM3508Reached(float target)
 {
-    return fabsf(suction_feedback_angle[dcup][2U] - target) <= 10.0f;
+    return fabsf(suction_feedback_angle[dcup][2U] - target) <= 50.0f;
 }
 
 static bool Final_ArmPoseReached(const volatile float left_pose[ARM_JOINT_COUNT],
@@ -235,29 +247,70 @@ static bool Final_ArmPoseReached(const volatile float left_pose[ARM_JOINT_COUNT]
     return true;
 }
 
+static bool Final_ArmPoseReached5(const volatile float left_pose[ARM_JOINT_COUNT],
+                                  const volatile float right_pose[ARM_JOINT_COUNT])
+{
+    for (uint8_t arm = 0U; arm < 2U; ++arm)
+    {
+        const volatile float *pose = arm == ARM_LARM_INDEX ? left_pose : right_pose;
+        for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
+            if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 5.0f)
+                return false;
+    }
+    return true;
+}
+
+static bool Final_SingleArmPoseReached5(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
+{
+    for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
+        if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 5.0f)
+            return false;
+    return true;
+}
+
 static void Final_ResetAllAutoState(void)
 {
     path_name = PATH_STATE_NO;
     final_chassis_approach_active = 0U;
-    pd10_stage = PD10_FIRST_PRESS;
     pd11_stage = PD11_FIRST_PRESS;
-    pd13_stage = PD13_FIRST_PRESS;
-    pd10_flow = PD10_FLOW_IDLE;
-    pd11_flow = PD11_FLOW_IDLE;
+    pd12_stage = PD12_FIRST_PRESS;
+    pd15_stage = PD15_FIRST_PRESS;
     pd13_flow = PD13_FLOW_IDLE;
+    pd14_flow = PD14_FLOW_IDLE;
+    pd11_flow = PD11_FLOW_IDLE;
+    pd12_flow = PD12_FLOW_IDLE;
+    pd15_flow = PD15_FLOW_IDLE;
+    pd15_rotation_pending = false;
+    pd13_flow = PD13_FLOW_IDLE;
+    pd14_flow = PD14_FLOW_IDLE;
+    arm_auto_flow = ARM_AUTO_IDLE;
+    arm_auto_target = 0U;
     active_key = AUTO_KEY_NONE;
     pd10_slope_active = false;
 }
 
-static bool Final_AutoPending(void)
+static void Final_ResetOtherKeys(uint8_t key)
 {
-    return active_key != AUTO_KEY_NONE ||
-           pd10_slope_active ||
-           pd10_stage != PD10_FIRST_PRESS || pd10_flow != PD10_FLOW_IDLE ||
-           pd11_stage != PD11_FIRST_PRESS || pd11_flow != PD11_FLOW_IDLE ||
-           pd13_stage != PD13_FIRST_PRESS || pd13_flow != PD13_FLOW_IDLE;
+    if (key != AUTO_KEY_PD11)
+    {
+        pd11_stage = PD11_FIRST_PRESS;
+        pd11_flow = PD11_FLOW_IDLE;
+    }
+    if (key != AUTO_KEY_PD12)
+    {
+        pd12_stage = PD12_FIRST_PRESS;
+        pd12_flow = PD12_FLOW_IDLE;
+    }
+    if (key != AUTO_KEY_PD15)
+    {
+        pd15_stage = PD15_FIRST_PRESS;
+        pd15_flow = PD15_FLOW_IDLE;
+    }
+    if (key != AUTO_KEY_PD13)
+        pd13_flow = PD13_FLOW_IDLE;
+    if (key != AUTO_KEY_PD14)
+        pd14_flow = PD14_FLOW_IDLE;
 }
-
 static void Final_ProcessPD10Slope(void)
 {
     if (!pd10_slope_active)
@@ -270,163 +323,129 @@ static void Final_ProcessPD10Slope(void)
         return;
     }
 
-    if (path_name == PATH_STATE_NO &&
-        g_final_state.is_path_finish == GO_TO_SLOPE)
+    if (g_final_state.is_path_finish == GO_TO_SLOPE)
     {
         pd10_slope_active = false;
         active_key = AUTO_KEY_NONE;
     }
 }
 
-static void Final_CancelByRemote(void)
+static void Final_ProcessArmAuto(void)
 {
-    Final_ResetAllAutoState();
-    gpio_pd5 = 0U;
-    gpio_pd3 = 0U;
-    gpio_pd7 = 0U;
-    gpio_pb6 = 0U;
-    gpio_pb7 = 0U;
-    gpio_pd4 = 0U;
-    final_auto_control_lock = 0U;
+    if (arm_auto_flow == ARM_AUTO_IDLE)
+        return;
+    if (arm_auto_flow == ARM_AUTO_DUAL_PREPARE)
+    {
+        Arm_ApplyDualPose(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]);
+        arm_auto_flow = ARM_AUTO_PATH;
+        return;
+    }
+    if (arm_auto_flow == ARM_AUTO_PATH)
+    {
+        path_name_e target_path = arm_auto_target == 1U ? TO_NEAR_L1_PRIVATE_SKY_BLOCK : TO_NEAR_L1_PUBLIC_SKY_BLOCK;
+        if (Final_ArmPoseReached5(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]))
+            path_name = target_path;
+        if (g_final_state.is_path_finish == target_path)
+        {
+            uint8_t arm = arm_auto_target == 1U ? ARM_LARM_INDEX : ARM_RARM_INDEX;
+            Arm_ApplySinglePose(arm, arm_pose_pd15[arm]);
+            arm_auto_flow = ARM_AUTO_SINGLE_PLACE;
+        }
+        return;
+    }
+    if (arm_auto_flow == ARM_AUTO_SINGLE_PLACE)
+    {
+        uint8_t arm = arm_auto_target == 1U ? ARM_LARM_INDEX : ARM_RARM_INDEX;
+        if (Final_SingleArmPoseReached5(arm, arm_pose_pd15[arm]))
+        {
+            arm_auto_flow = ARM_AUTO_IDLE;
+            active_key = AUTO_KEY_NONE;
+        }
+        return;
+    }
+    if ((arm_auto_target == 3U && Final_SingleArmPoseReached5(ARM_LARM_INDEX, arm_pose_pd11[ARM_LARM_INDEX])) ||
+        (arm_auto_target == 4U && Final_SingleArmPoseReached5(ARM_RARM_INDEX, arm_pose_pd11[ARM_RARM_INDEX])) ||
+        (arm_auto_target == 5U && Final_ArmPoseReached5(arm_pose_pd11[0], arm_pose_pd11[1])))
+    {
+        arm_auto_flow = ARM_AUTO_IDLE;
+        active_key = AUTO_KEY_NONE;
+    }
 }
 
-static void Final_ResetOtherKeys(uint8_t key)
+static void Final_ProcessPD13(void)
 {
-    if (key != AUTO_KEY_PD11)
+    switch (pd13_flow)
     {
-        pd10_stage = PD10_FIRST_PRESS;
-        pd10_flow = PD10_FLOW_IDLE;
-    }
-    if (key != AUTO_KEY_PD12)
-    {
-        pd11_stage = PD11_FIRST_PRESS;
-        pd11_flow = PD11_FLOW_IDLE;
-    }
-    if (key != AUTO_KEY_PD14)
-    {
-        pd13_stage = PD13_FIRST_PRESS;
-        pd13_flow = PD13_FLOW_IDLE;
-    }
-}
-static void Final_ProcessPD10(void)
-{
-    switch (pd10_stage)
-    {
-    case PD10_FIRST_PRESS:
-        switch (pd10_flow)
+    case PD13_FLOW_IDLE:
+        if (pd13_pressed)
+            pd13_flow = PD13_FLOW_PREPARE;
+        break;
+    case PD13_FLOW_PREPARE:
+        Arm_ApplyDualPose(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]);
+        if (Final_ArmPoseReached5(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]))
         {
-        case PD10_FLOW_IDLE:
-            if (pd11_pressed)
-            {
-                path_name = TO_NEAR_L1_PRIVATE_BIG_BLOCK;
-                pd10_flow = PD10_FLOW_PATH1;
-            }
-            break;
-        case PD10_FLOW_PATH1:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_BIG_BLOCK)
-            {
-                Cup_SetTarget(125.0f, 125.0f, 100.0f);
-                gpio_pd7 = 1U; gpio_pb6 = 1U; gpio_pb7 = 0U; gpio_pd4 = 0U; gpio_pd3 = 0U;
-                pd10_flow = PD10_FLOW_PREPARE1;
-            }
-            break;
-        case PD10_FLOW_PREPARE1:
-            if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
-            {
-                Cup_SetTarget(880.0f, 780.0f, 100.0f);
-                pd10_flow = PD10_FLOW_CATCH1;
-            }
-            break;
-        case PD10_FLOW_CATCH1:
-            if (Final_CupM2006Reached(880.0f, 780.0f, 100.0f) && pd11_pressed)
-            {
-                suction_target[dcup][2U] = 300.0f;
-                gpio_pd3 = 1U;
-                pd10_flow = PD10_FLOW_MOTOR1;
-            }
-            break;
-        case PD10_FLOW_MOTOR1:
-            if (Final_CupM3508Reached(300.0f))
-            {
-                Cup_SetTarget(125.0f, 125.0f, 100.0f);
-                pd10_stage = PD10_SECOND_PRESS;
-                pd10_flow = PD10_FLOW_WAIT_SECOND;
-                active_key = AUTO_KEY_NONE;
-            }
-            break;
-        default:
-            break;
+            path_name = TO_NEAR_L1_PRIVATE_SKY_BLOCK;
+            pd13_flow = PD13_FLOW_PATH;
         }
         break;
-
-    case PD10_SECOND_PRESS:
-        switch (pd10_flow)
+    case PD13_FLOW_PATH:
+        if (g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_SKY_BLOCK)
         {
-        case PD10_FLOW_WAIT_SECOND:
-            if (pd11_pressed && Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
-            {
-                path_name = TO_NEAR_L1_PUBLIC_SKY_BLOCK;
-                pd10_flow = PD10_FLOW_PATH2;
-                active_key = AUTO_KEY_PD10;
-            }
-            break;
-        case PD10_FLOW_PATH2:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_SKY_BLOCK)
-            {
-                Cup_SetTarget(780.0f, 730.0f, 10.0f);
-                pd10_flow = PD10_FLOW_CATCH2;
-            }
-            break;
-        case PD10_FLOW_CATCH2:
-            if (Final_CupM2006Reached(780.0f, 730.0f, 10.0f))
-            {
-                suction_target[dcup][2U] = 0.0f;
-                gpio_pd3 = 0U;
-                pd10_flow = PD10_FLOW_MOTOR2;
-            }
-            break;
-        case PD10_FLOW_MOTOR2:
-            if (Final_CupM3508Reached(0.0f))
-            {
-                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
-                pd10_wait_deadline = HAL_GetTick() + 1000U;
-                pd10_flow = PD10_FLOW_HOLD2;
-            }
-            break;
-        case PD10_FLOW_HOLD2:
-            if ((int32_t)(HAL_GetTick() - pd10_wait_deadline) >= 0)
-            {
-                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
-                Cup_SetTarget(125.0f, 125.0f, 100.0f);
-                pd10_flow = PD10_FLOW_RETURN_PREPARE;
-            }
-            break;
-        case PD10_FLOW_RETURN_PREPARE:
-            if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
-            {
-                path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
-                pd10_flow = PD10_FLOW_RETURN;
-            }
-            break;
-        case PD10_FLOW_RETURN:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
-            {
-                pd10_stage = PD10_FIRST_PRESS;
-                pd10_flow = PD10_FLOW_IDLE;
-                active_key = AUTO_KEY_NONE;
-            }
-            break;
-        default:
-            break;
+            Arm_ApplySinglePose(ARM_RARM_INDEX, arm_pose_pd15[ARM_RARM_INDEX]);
+            pd13_flow = PD13_FLOW_PLACE;
+        }
+        break;
+    case PD13_FLOW_PLACE:
+        if (Final_SingleArmPoseReached5(ARM_RARM_INDEX, arm_pose_pd15[ARM_RARM_INDEX]))
+        {
+            gpio_pd6 = 1U;
+            pd13_flow = PD13_FLOW_IDLE;
+            active_key = AUTO_KEY_NONE;
         }
         break;
     default:
-        pd10_stage = PD10_FIRST_PRESS;
-        pd10_flow = PD10_FLOW_IDLE;
         break;
     }
 }
 
+static void Final_ProcessPD14(void)
+{
+    switch (pd14_flow)
+    {
+    case PD14_FLOW_IDLE:
+        if (pd14_pressed)
+        {
+            pd14_flow = PD14_FLOW_PREPARE;
+        }
+        break;
+    case PD14_FLOW_PREPARE:
+        Arm_ApplyDualPose(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]);
+        if (Final_ArmPoseReached5(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]))
+        {
+            path_name = TO_NEAR_L1_PUBLIC_SKY_BLOCK;
+            pd14_flow = PD14_FLOW_PATH;
+        }
+        break;
+    case PD14_FLOW_PATH:
+        if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_SKY_BLOCK)
+        {
+            Arm_ApplySinglePose(ARM_LARM_INDEX, arm_pose_pd15[ARM_LARM_INDEX]);
+            pd14_flow = PD14_FLOW_PLACE;
+        }
+        break;
+    case PD14_FLOW_PLACE:
+        if (Final_SingleArmPoseReached5(ARM_LARM_INDEX, arm_pose_pd15[ARM_LARM_INDEX]))
+        {
+            gpio_pd5 = 1U;
+            pd14_flow = PD14_FLOW_IDLE;
+            active_key = AUTO_KEY_NONE;
+        }
+        break;
+    default:
+        pd14_flow = PD14_FLOW_IDLE;
+        break;
+    }
+}
 static void Final_ProcessPD11(void)
 {
     switch (pd11_stage)
@@ -435,15 +454,15 @@ static void Final_ProcessPD11(void)
         switch (pd11_flow)
         {
         case PD11_FLOW_IDLE:
-            if (pd12_pressed)
+            if (pd11_pressed)
             {
-                path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
                 pd11_flow = PD11_FLOW_PATH1;
             }
             break;
         case PD11_FLOW_PATH1:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
+            if (path_name == PATH_STATE_NO)
             {
+                Cup_ResetAction();
                 Cup_SetTarget(125.0f, 125.0f, 100.0f);
                 gpio_pd7 = 1U; gpio_pb6 = 1U; gpio_pb7 = 0U; gpio_pd4 = 0U; gpio_pd3 = 0U;
                 pd11_flow = PD11_FLOW_PREPARE1;
@@ -452,25 +471,19 @@ static void Final_ProcessPD11(void)
         case PD11_FLOW_PREPARE1:
             if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
             {
-                Cup_SetTarget(880.0f, 780.0f, 100.0f);
+                stp23l_state = 0U;
                 pd11_flow = PD11_FLOW_CATCH1;
             }
             break;
         case PD11_FLOW_CATCH1:
-            if (Final_CupM2006Reached(880.0f, 780.0f, 100.0f) && pd12_pressed)
+            Cup_ServiceLFirstCatchStp23l();
+            if (pd11_pressed)
             {
-                suction_target[dcup][2U] = 300.0f;
+                pd11_stage = PD11_SECOND_PRESS;
+                suction_target[dcup][2U] = 250.0f;
                 gpio_pd3 = 1U;
                 pd11_flow = PD11_FLOW_MOTOR1;
-            }
-            break;
-        case PD11_FLOW_MOTOR1:
-            if (Final_CupM3508Reached(300.0f))
-            {
-                Cup_SetTarget(125.0f, 125.0f, 100.0f);
-                pd11_stage = PD11_SECOND_PRESS;
-                pd11_flow = PD11_FLOW_WAIT_SECOND;
-                active_key = AUTO_KEY_NONE;
+                active_key = AUTO_KEY_PD11;
             }
             break;
         default:
@@ -482,22 +495,37 @@ static void Final_ProcessPD11(void)
         switch (pd11_flow)
         {
         case PD11_FLOW_WAIT_SECOND:
-            if (pd12_pressed && Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            if (pd11_pressed)
             {
-                path_name = TO_NEAR_L1_PRIVATE_SKY_BLOCK;
-                pd11_flow = PD11_FLOW_PATH2;
+                suction_target[dcup][2U] = 250.0f;
+                gpio_pd3 = 1U;
+                pd11_flow = PD11_FLOW_MOTOR1;
                 active_key = AUTO_KEY_PD11;
             }
             break;
-        case PD11_FLOW_PATH2:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_SKY_BLOCK)
+        case PD11_FLOW_MOTOR1:
+            if (Final_CupM3508Reached(250.0f))
             {
-                Cup_SetTarget(780.0f, 730.0f, 190.0f);
+                Cup_SetTarget(125.0f, 125.0f, 100.0f);
+                pd11_flow = PD11_FLOW_WAIT_SECOND_CUP;
+            }
+            break;
+        case PD11_FLOW_WAIT_SECOND_CUP:
+            if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            {
+                path_name = TO_NEAR_L1_PUBLIC_BIG_BLOCK;
+                pd11_flow = PD11_FLOW_PATH2;
+            }
+            break;
+        case PD11_FLOW_PATH2:
+            if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_BIG_BLOCK)
+            {
+                Cup_SetTarget(780.0f, 730.0f, 10.0f);
                 pd11_flow = PD11_FLOW_CATCH2;
             }
             break;
         case PD11_FLOW_CATCH2:
-            if (Final_CupM2006Reached(780.0f, 730.0f, 190.0f))
+            if (Final_CupM2006Reached(780.0f, 730.0f, 10.0f))
             {
                 suction_target[dcup][2U] = 0.0f;
                 gpio_pd3 = 0U;
@@ -508,7 +536,7 @@ static void Final_ProcessPD11(void)
             if (Final_CupM3508Reached(0.0f))
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
-                pd11_wait_deadline = HAL_GetTick() + 1000U;
+                pd11_wait_deadline = HAL_GetTick() + 500U;
                 pd11_flow = PD11_FLOW_HOLD2;
             }
             break;
@@ -523,12 +551,12 @@ static void Final_ProcessPD11(void)
         case PD11_FLOW_RETURN_PREPARE:
             if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
             {
-                path_name = BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF;
+                path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
                 pd11_flow = PD11_FLOW_RETURN;
             }
             break;
         case PD11_FLOW_RETURN:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF)
+            if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
             {
                 pd11_stage = PD11_FIRST_PRESS;
                 pd11_flow = PD11_FLOW_IDLE;
@@ -540,60 +568,193 @@ static void Final_ProcessPD11(void)
         }
         break;
     default:
-        pd11_stage = PD11_FIRST_PRESS;
-        pd11_flow = PD11_FLOW_IDLE;
         break;
     }
 }
 
-static void Final_ProcessPD13(void)
+static void Final_ProcessPD12(void)
 {
-    switch (pd13_stage)
+    switch (pd12_stage)
     {
-    case PD13_FIRST_PRESS:
-        switch (pd13_flow)
+    case PD12_FIRST_PRESS:
+        switch (pd12_flow)
         {
-        case PD13_FLOW_IDLE:
-            if (pd14_pressed)
+        case PD12_FLOW_IDLE:
+            if (pd12_pressed)
+            {
+                pd12_flow = PD12_FLOW_PATH1;
+            }
+            break;
+        case PD12_FLOW_PATH1:
+            if (path_name == PATH_STATE_NO)
+            {
+                Cup_ResetAction();
+                Cup_SetTarget(125.0f, 125.0f, 100.0f);
+                gpio_pd7 = 1U; gpio_pb6 = 1U; gpio_pb7 = 0U; gpio_pd4 = 0U; gpio_pd3 = 0U;
+                pd12_flow = PD12_FLOW_PREPARE1;
+            }
+            break;
+        case PD12_FLOW_PREPARE1:
+            if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            {
+                stp23l_state = 0U;
+                pd12_flow = PD12_FLOW_CATCH1;
+            }
+            break;
+        case PD12_FLOW_CATCH1:
+            Cup_ServiceLFirstCatchStp23l();
+            if (pd12_pressed)
+            {
+                pd12_stage = PD12_SECOND_PRESS;
+                if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+                {
+                    suction_target[dcup][2U] = 250.0f;
+                    gpio_pd3 = 1U;
+                    pd12_flow = PD12_FLOW_MOTOR1;
+                    active_key = AUTO_KEY_PD12;
+                }
+                else
+                {
+                    pd12_flow = PD12_FLOW_WAIT_SECOND;
+                    active_key = AUTO_KEY_NONE;
+                }
+            }
+            break;
+        default:
+            break;
+        }
+        break;
+
+    case PD12_SECOND_PRESS:
+        switch (pd12_flow)
+        {
+        case PD12_FLOW_WAIT_SECOND:
+            if (pd12_pressed && Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            {
+                suction_target[dcup][2U] = 250.0f;
+                gpio_pd3 = 1U;
+                pd12_flow = PD12_FLOW_MOTOR1;
+                active_key = AUTO_KEY_PD12;
+            }
+            break;
+        case PD12_FLOW_MOTOR1:
+            if (Final_CupM3508Reached(250.0f))
+            {
+                Cup_SetTarget(125.0f, 125.0f, 100.0f);
+                pd12_flow = PD12_FLOW_WAIT_SECOND_CUP;
+            }
+            break;
+        case PD12_FLOW_WAIT_SECOND_CUP:
+            if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            {
+                path_name = TO_NEAR_L1_PRIVATE_BIG_BLOCK;
+                pd12_flow = PD12_FLOW_PATH2;
+            }
+            break;
+        case PD12_FLOW_PATH2:
+            if (g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_BIG_BLOCK)
+            {
+                Cup_SetTarget(780.0f, 730.0f, 190.0f);
+                pd12_flow = PD12_FLOW_CATCH2;
+            }
+            break;
+        case PD12_FLOW_CATCH2:
+            if (Final_CupM2006Reached(780.0f, 730.0f, 190.0f))
+            {
+                suction_target[dcup][2U] = 0.0f;
+                gpio_pd3 = 0U;
+                pd12_flow = PD12_FLOW_MOTOR2;
+            }
+            break;
+        case PD12_FLOW_MOTOR2:
+            if (Final_CupM3508Reached(0.0f))
+            {
+                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
+                pd12_wait_deadline = HAL_GetTick() + 500U;
+                pd12_flow = PD12_FLOW_HOLD2;
+            }
+            break;
+        case PD12_FLOW_HOLD2:
+            if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
+            {
+                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
+                Cup_SetTarget(125.0f, 125.0f, 100.0f);
+                pd12_flow = PD12_FLOW_RETURN_PREPARE;
+            }
+            break;
+        case PD12_FLOW_RETURN_PREPARE:
+            if (Final_CupM2006Reached(125.0f, 125.0f, 100.0f))
+            {
+                path_name = BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF;
+                pd12_flow = PD12_FLOW_RETURN;
+            }
+            break;
+        case PD12_FLOW_RETURN:
+            if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF)
+            {
+                pd12_stage = PD12_FIRST_PRESS;
+                pd12_flow = PD12_FLOW_IDLE;
+                active_key = AUTO_KEY_NONE;
+            }
+            break;
+        default:
+            break;
+        }
+        break;
+    }
+}
+
+static void Final_ProcessPD15(void)
+{
+    switch (pd15_stage)
+    {
+    case PD15_FIRST_PRESS:
+        switch (pd15_flow)
+        {
+        case PD15_FLOW_IDLE:
+            if (pd15_pressed)
             {
                 path_name = BACK_TO_HANDOFF_THEN_BALL_PICKUP;
-                pd13_flow = PD13_FLOW_PATH1;
+                pd15_flow = PD15_FLOW_PATH1;
             }
             break;
-        case PD13_FLOW_PATH1:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == BACK_TO_HANDOFF_THEN_BALL_PICKUP)
+        case PD15_FLOW_PATH1:
+            if (g_final_state.is_path_finish == BACK_TO_HANDOFF_THEN_BALL_PICKUP)
             {
-                Arm_ApplyDualPose(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
-                pd13_flow = PD13_FLOW_ARM1;
+                Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
+                pd15_rotation_deadline = HAL_GetTick() + 200U;
+                pd15_rotation_pending = true;
+                pd15_flow = PD15_FLOW_ARM1;
             }
             break;
-        case PD13_FLOW_ARM1:
+        case PD15_FLOW_ARM1:
+            if (pd15_rotation_pending &&
+                (int32_t)(HAL_GetTick() - pd15_rotation_deadline) >= 0)
+            {
+                Arm_ApplyDualPoseRotation(xarm_pose_pd15[ARM_LARM_INDEX][ARM_JOINT_ROTATION],
+                                          xarm_pose_pd15[ARM_RARM_INDEX][ARM_JOINT_ROTATION]);
+                pd15_rotation_pending = false;
+            }
             if (Final_ArmPoseReached(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]) && laser_rising)
             {
-                pd13_wait_deadline = HAL_GetTick() + 500U;
                 laser_rising = false;
-                pd13_flow = PD13_FLOW_LASER_WAIT;
+                pd15_wait_deadline = HAL_GetTick() + 500U;
+                pd15_flow = PD15_FLOW_LASER_DELAY;
             }
             break;
-        case PD13_FLOW_LASER_WAIT:
-            if ((int32_t)(HAL_GetTick() - pd13_wait_deadline) >= 0)
+        case PD15_FLOW_LASER_DELAY:
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
             {
                 Arm_ApplyDualPose(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]);
-                pd13_flow = PD13_FLOW_ARM2;
-            }
-            break;
-        case PD13_FLOW_ARM2:
-            if (Final_ArmPoseReached(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]))
-            {
                 path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
-                pd13_flow = PD13_FLOW_PATH2;
+                pd15_flow = PD15_FLOW_PATH2;
             }
             break;
-        case PD13_FLOW_PATH2:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_L2_PREP_POINT)
+        case PD15_FLOW_PATH2:
+            if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_L2_PREP_POINT)
             {
-                pd13_stage = PD13_SECOND_PRESS;
-                pd13_flow = PD13_FLOW_IDLE;
+                pd15_stage = PD15_SECOND_PRESS;
+                pd15_flow = PD15_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
             }
             break;
@@ -602,78 +763,71 @@ static void Final_ProcessPD13(void)
         }
         break;
 
-    case PD13_SECOND_PRESS:
-        switch (pd13_flow)
+    case PD15_SECOND_PRESS:
+        switch (pd15_flow)
         {
-        case PD13_FLOW_IDLE:
-            if (pd14_pressed)
+        case PD15_FLOW_IDLE:
+            if (pd15_pressed &&
+                g_final_state.is_path_finish == SHANG_L2)
             {
                 Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
-                pd13_flow = PD13_FLOW_ARM_PREPARE;
-                active_key = AUTO_KEY_PD14;
+                path_name = TO_FIVE_COLOR_STONE_PLACE;
+                pd15_flow = PD15_FLOW_ARM_PREPARE;
+                active_key = AUTO_KEY_PD15;
             }
             break;
-        case PD13_FLOW_ARM_PREPARE:
+        case PD15_FLOW_ARM_PREPARE:
             if (Final_ArmPoseReached(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]))
             {
                 Arm_ApplyDualPose(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
                 gpio_pd5 = 1U;
-                pd13_flow = PD13_FLOW_ARM1_PLACE;
+                pd15_flow = PD15_FLOW_ARM1_PLACE;
             }
             break;
-        case PD13_FLOW_ARM1_PLACE:
+        case PD15_FLOW_ARM1_PLACE:
             if (Final_ArmPoseReached(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]))
             {
-                pd13_wait_deadline = HAL_GetTick() + 200U;
-                pd13_flow = PD13_FLOW_PLACE_DELAY;
+                pd15_wait_deadline = HAL_GetTick() + 500U;
+                pd15_flow = PD15_FLOW_PLACE_DELAY;
             }
             break;
-        case PD13_FLOW_PLACE_DELAY:
-            if ((int32_t)(HAL_GetTick() - pd13_wait_deadline) >= 0)
+        case PD15_FLOW_PLACE_DELAY:
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
             {
                 gpio_pd5 = 0U;
                 Arm_ApplyDualPose(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]);
-                pd13_flow = PD13_FLOW_ARM2_PLACE;
+                pd15_flow = PD15_FLOW_ARM2_PLACE;
             }
             break;
-        case PD13_FLOW_ARM2_PLACE:
+        case PD15_FLOW_ARM2_PLACE:
             if (Final_ArmPoseReached(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]))
             {
                 Arm_ApplyDualPose(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]);
-                pd13_flow = PD13_FLOW_ARM3_PLACE;
+                pd15_flow = PD15_FLOW_ARM3_PLACE;
             }
             break;
-        case PD13_FLOW_ARM3_PLACE:
+        case PD15_FLOW_ARM3_PLACE:
             if (Final_ArmPoseReached(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]))
             {
                 Arm_ApplyDualPose(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
-                pd13_flow = PD13_FLOW_ARM4_PLACE;
+                pd15_flow = PD15_FLOW_PLACE_PATH;
             }
             break;
-        case PD13_FLOW_ARM4_PLACE:
-            if (Final_ArmPoseReached(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]))
-            {
-                path_name = TO_FIVE_COLOR_STONE_PLACE;
-                pd13_flow = PD13_FLOW_PLACE_PATH;
-            }
-            break;
-        case PD13_FLOW_PLACE_PATH:
-            if (path_name == PATH_STATE_NO && g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
+        case PD15_FLOW_PLACE_PATH:
+            if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
             {
                 gpio_pd5 = 1U;
-                pd13_flow = PD13_FLOW_DONE;
+                pd15_flow = PD15_FLOW_DONE;
                 active_key = AUTO_KEY_NONE;
             }
             break;
-        case PD13_FLOW_DONE:
+        case PD15_FLOW_DONE:
             break;
         default:
             break;
         }
         break;
     default:
-        pd13_stage = PD13_FIRST_PRESS;
-        pd13_flow = PD13_FLOW_IDLE;
         break;
     }
 }
@@ -683,20 +837,38 @@ static void Final_AutoStep(void)
     static uint8_t previous_keys[3];
     static bool previous_keys_valid;
     static bool previous_laser;
+    static bool previous_pc3;
+    static bool previous_pc3_valid;
 
     static bool laser_candidate;
     static uint8_t laser_count;
     uint8_t current_keys[3];
     uint8_t pressed_keys[3];
     bool laser;
+    bool pd12_down;
 
-    final_auto_mode = (PC3 == 0U && g_final_state.remote.online != 0U) ? 1U : 0U;
-    if (final_auto_mode == 0U)
+    if (previous_pc3_valid && !previous_pc3 && PC3 != 0U)
+    {
+        suction_target[ucup][0U] = 5.0f;
+        suction_target[ucup][1U] = 5.0f;
+
+        /* Re-arm automatic input whenever PC3 enters automatic mode again. */
+        Final_ResetAllAutoState();
+        memset(previous_keys, 0, sizeof(previous_keys));
+        previous_keys_valid = true;
+        previous_laser = WUSESHI_JIGUANG;
+        laser_stable_state = WUSESHI_JIGUANG;
+        laser_candidate = WUSESHI_JIGUANG;
+        laser_count = 1U;
+    }
+    previous_pc3 = PC3 != 0U;
+    previous_pc3_valid = true;
+    if (PC3 == 0U)
     {
         if (active_key != AUTO_KEY_NONE || path_name != PATH_STATE_NO ||
-            pd10_stage != PD10_FIRST_PRESS || pd10_flow != PD10_FLOW_IDLE ||
             pd11_stage != PD11_FIRST_PRESS || pd11_flow != PD11_FLOW_IDLE ||
-            pd13_stage != PD13_FIRST_PRESS || pd13_flow != PD13_FLOW_IDLE)
+            pd12_stage != PD12_FIRST_PRESS || pd12_flow != PD12_FLOW_IDLE ||
+            pd15_stage != PD15_FIRST_PRESS || pd15_flow != PD15_FLOW_IDLE)
             Final_ResetAllAutoState();
         final_auto_control_lock = 0U;
         previous_keys_valid = false;
@@ -708,7 +880,7 @@ static void Final_AutoStep(void)
         pd11_pressed = false;
         pd12_pressed = false;
         pd13_pressed = false;
-        pd14_pressed = false;
+        pd15_pressed = false;
         laser_rising = false;
         return;
     }
@@ -735,8 +907,13 @@ static void Final_AutoStep(void)
     pd10_pressed = (pressed_keys[0] & (1U << 0U)) != 0U;
     pd11_pressed = (pressed_keys[0] & (1U << 1U)) != 0U;
     pd12_pressed = (pressed_keys[0] & (1U << 2U)) != 0U;
+    pd12_down = (current_keys[0] & (1U << 2U)) != 0U;
     pd13_pressed = (pressed_keys[0] & (1U << 3U)) != 0U;
     pd14_pressed = (pressed_keys[0] & (1U << 4U)) != 0U;
+    pd15_pressed = (pressed_keys[0] & (1U << 5U)) != 0U;
+    pa8_pressed = (pressed_keys[0] & (1U << 6U)) != 0U;
+    pa11_pressed = (pressed_keys[0] & (1U << 7U)) != 0U;
+    pa12_pressed = (pressed_keys[1] & (1U << 0U)) != 0U;
     laser = WUSESHI_JIGUANG;
     if (laser != laser_candidate)
     {
@@ -753,16 +930,35 @@ static void Final_AutoStep(void)
         laser_stable_state = laser_candidate;
     }
 
-    if (Final_AutoPending() &&
-        (fabsf((float)g_final_state.remote.joy_x) >= 20.0f ||
-         fabsf((float)g_final_state.remote.joy_y) >= 20.0f))
+    if (pd13_pressed)
     {
-        Final_CancelByRemote();
-        previous_laser = laser;
-        return;
+        if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD13)
+            Final_ResetAllAutoState();
+        Final_ResetOtherKeys(AUTO_KEY_PD13);
+        pd13_flow = PD13_FLOW_PREPARE;
+        active_key = AUTO_KEY_PD13;
     }
-
-    if (pd10_pressed)
+    else if (pd14_pressed)
+    {
+        if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD14)
+            Final_ResetAllAutoState();
+        Final_ResetOtherKeys(AUTO_KEY_PD14);
+        pd14_flow = PD14_FLOW_PREPARE;
+        active_key = AUTO_KEY_PD14;
+    }
+    else if (pa8_pressed || pa11_pressed || pa12_pressed)
+    {
+        Final_ResetAllAutoState();
+        if (pa8_pressed) { gpio_pd5 = 0U; arm_auto_target = 3U; }
+        else if (pa11_pressed) { gpio_pd6 = 0U; arm_auto_target = 4U; }
+        else { gpio_pd5 = 0U; gpio_pd6 = 0U; arm_auto_target = 5U; }
+        if (arm_auto_target == 3U) Arm_ApplySinglePose(ARM_LARM_INDEX, arm_pose_pd11[ARM_LARM_INDEX]);
+        else if (arm_auto_target == 4U) Arm_ApplySinglePose(ARM_RARM_INDEX, arm_pose_pd11[ARM_RARM_INDEX]);
+        else Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
+        arm_auto_flow = ARM_AUTO_DIRECT;
+        active_key = pa8_pressed ? AUTO_KEY_PA8 : (pa11_pressed ? AUTO_KEY_PA11 : AUTO_KEY_PA12);
+    }
+    else if (pd10_pressed)
     {
         if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD10)
             Final_ResetAllAutoState();
@@ -776,36 +972,47 @@ static void Final_AutoStep(void)
         Final_ResetOtherKeys(AUTO_KEY_PD11);
         active_key = AUTO_KEY_PD11;
     }
-    else if (pd12_pressed)
+    else if (pd12_pressed || (active_key == AUTO_KEY_NONE && pd12_down))
     {
         if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD12)
             Final_ResetAllAutoState();
         Final_ResetOtherKeys(AUTO_KEY_PD12);
         active_key = AUTO_KEY_PD12;
     }
-    else if (pd14_pressed)
+    else if (pd15_pressed)
     {
-        if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD14)
+        if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD15)
             Final_ResetAllAutoState();
-        Final_ResetOtherKeys(AUTO_KEY_PD14);
-        active_key = AUTO_KEY_PD14;
+        Final_ResetOtherKeys(AUTO_KEY_PD15);
+        active_key = AUTO_KEY_PD15;
     }
 
     final_auto_control_lock = active_key != AUTO_KEY_NONE ? 1U : 0U;
 
-    switch (active_key)
+   switch (active_key)
     {
     case AUTO_KEY_PD10:
         Final_ProcessPD10Slope();
         break;
     case AUTO_KEY_PD11:
-        Final_ProcessPD10();
-        break;
-    case AUTO_KEY_PD12:
         Final_ProcessPD11();
         break;
-    case AUTO_KEY_PD14:
+    case AUTO_KEY_PD12:
+        Final_ProcessPD12();
+        break;
+    case AUTO_KEY_PD15:
+        Final_ProcessPD15();
+        break;
+    case AUTO_KEY_PD13:
         Final_ProcessPD13();
+        break;
+    case AUTO_KEY_PD14:
+        Final_ProcessPD14();
+        break;
+    case AUTO_KEY_PA8:
+    case AUTO_KEY_PA11:
+    case AUTO_KEY_PA12:
+        Final_ProcessArmAuto();
         break;
     default:
         break;

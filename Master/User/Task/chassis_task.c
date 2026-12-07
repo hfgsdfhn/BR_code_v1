@@ -8,12 +8,15 @@
 #include "mins_imu.h"
 #include "fdcan.h"
 send_to_chassis_t chassis_data_;
-chassis_to_status_t chassis_status;
+chassis_to_status_t chassis_status = {
+    .path_flag = STOP_ROLL,
+    .is_path_finish = PATH_STATE_NO,
+    .target_yaw = 0.0f
+};
         static uint8_t is_l2_up;
 uint8_t dji_flag = 1;   //调试用
 
 osMessageQueueId_t ChassisToStatus_QueueHandle;
-extern volatile uint8_t final_auto_mode;
 
 osStatus_t Chassis_StatusQueueInit(void)
 {
@@ -38,7 +41,7 @@ void Chassis_Task_(void *argument)
         send_to_chassis_t status;
         if (osMessageQueueGet(Chassis_QueueHandle, &status, NULL, 0U) == osOK)
         {
-            if (PC3 == 0U && (path_name != PATH_STATE_NO || final_auto_mode == 0U))
+            if (PC3 != 0U && path_name != PATH_STATE_NO)
             {
                 auto_path(&status);
             }
@@ -89,7 +92,7 @@ static void auto_path_follow(send_to_chassis_t *status, path_name_e path)
 {
     PathFollow_Calc(&br_path[path], status->leida.x, status->leida.y,
                     &status->target_speed);
-    if (br_path[path].finished && fabsf(status->current_yaw - chassis_status.target_yaw) < 0.05f)
+    if (br_path[path].finished && fabsf(PathFollow_WrapPi((status->current_yaw) - PathFollow_WrapPi(chassis_status.target_yaw))) < 0.05f)
     {
         chassis_status.is_path_finish = path;
         path_name = PATH_STATE_NO;
@@ -121,14 +124,22 @@ void auto_path(send_to_chassis_t *status)
         break;
         case TO_NEAR_L1_PRIVATE_BIG_BLOCK: // 去近的私有区放大地块
             auto_path_follow(status, TO_NEAR_L1_PRIVATE_BIG_BLOCK);
+            chassis_status.target_yaw = 1.57f;
             break;
         case TO_NEAR_L1_PRIVATE_SKY_BLOCK: // 去近的L1私有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PRIVATE_SKY_BLOCK);
+            chassis_status.target_yaw = -1.57f;
             break;
         case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
             chassis_status.path_flag = RUN_ROLL;
-            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK])+ 3.14f;
+            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK]) + 3.1415f;
+            if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].nearest_index == br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].path_size - 1U)
+            {
+                br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].finished = 1;
+                path_name = PATH_STATE_NO;
+                chassis_status.path_flag = STOP_ROLL;
+            }
             break;
         case BACK_TO_HANDOFF_THEN_BALL_PICKUP: // 回到交接区后移动到拿球点
             auto_path_follow(status, BACK_TO_HANDOFF_THEN_BALL_PICKUP);
@@ -148,7 +159,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF: // 从近的L1私有区回交接区
             auto_path_follow(status, BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF);
-            chassis_status.target_yaw = 1.57f;
+            chassis_status.target_yaw = -1.57f;
             if(br_path[BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF].finished)
             {
                 chassis_status.path_flag = RUN_ROLL;
@@ -171,7 +182,7 @@ void auto_path(send_to_chassis_t *status)
             }
             if(l2_up_flag ==0 && is_l2_up ==1 && !is_leg_out())
             {
-              path_name =  TO_FIVE_COLOR_STONE_PLACE;
+              chassis_status.is_path_finish = SHANG_L2;
             }
             break;
         case TO_FIVE_COLOR_STONE_PLACE: // 去五色石放置区

@@ -41,7 +41,9 @@ extern volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT];
 extern volatile uint8_t arm_joint_zero_calibration[2][5];
 
 void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
+void Arm_ApplySinglePose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
+void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation);
 
 void Arm_TaskInit(void);
 void Arm_TaskStop(void);

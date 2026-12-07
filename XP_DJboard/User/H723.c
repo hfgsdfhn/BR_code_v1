@@ -24,8 +24,8 @@ void XpDjBoard_H723_ApplyLocalConfig(m2006_t motors[2])
 {
     if (!motors)
         return;
-    ConfigureMotor(&motors[0], 890.0f, 0.0f, 80.247779608f, 200.359877560f, 2.0f, 10.0f);
-    ConfigureMotor(&motors[1], 190.0f, 1.0f, 80.247779608f, 200.359877560f, 2.0f, 10.0f);
+    ConfigureMotor(&motors[0], 890.0f, 0.0f, 70.247779608f, 100.359877560f, 2.0f, 10.0f);
+    ConfigureMotor(&motors[1], 190.0f, 1.0f, 70.247779608f, 100.359877560f, 2.0f, 10.0f);
 }
 static int16_t ReadS16(const uint8_t *p)
 {

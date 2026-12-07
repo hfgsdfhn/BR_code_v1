@@ -72,6 +72,7 @@ float PathFollow_GetTargetYaw(path_follow_t *follow,
                               float start_yaw,
                               uint8_t begin_point,
                               uint8_t end_point);
+float PathFollow_WrapPi(float angle);
 extern path_follow_t br_path[br_path_count];
 extern path_name_e path_name;
 

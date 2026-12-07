@@ -1,6 +1,5 @@
 #include "cup_task.h"
 
-extern volatile uint8_t final_auto_mode;
 
 #include "../Mechanism/Chassis/chassis.h"
 #include "../Mechanism/Upper/cup_config.h"
@@ -25,9 +24,6 @@ volatile uint8_t stp23l_state;
 bool stp23l_started[2];
 bool stp23l_done[2];
 static bool pd13_position_second_group;
-static bool id3_wait_for_id2;
-static float id2_hold_target[2];
-static bool id3_id2_released[2];
 typedef enum
 {
     CUP_ACT_NONE,
@@ -42,11 +38,66 @@ static cup_action_t cup_act;
 static uint8_t cup_act_step;
 static uint8_t pd13_press_step, pd14_press_step, pd15_press_step, pa8_press_step, pa11_press_step, pa12_press_step, k0_press_step;
 static void Cup_ServiceAction(void);
+static bool suction_position_hold;
+static bool suction_previous_pc3;
+static bool suction_previous_pc3_valid;
+static float suction_pc3_targets[2][3];
 
-volatile float pd13_stp_normal_speed_rad_s = 20.0f;
-volatile float pd13_stp_decel_speed_rad_s = 8.0f;
-volatile float pd13_stp_decel_distance_cm = 10.0f;
-volatile float pd13_stp_upper_stop_distance_cm = 1.0f;
+static bool SuctionCup_StartupZeroActive(void)
+{
+    return m2006_ucup[0].startup_zero_calibrating ||
+           m2006_ucup[1].startup_zero_calibrating ||
+           m2006_dcup[0].startup_zero_calibrating ||
+           m2006_dcup[1].startup_zero_calibrating ||
+           m3508_dcup[0].startup_zero_calibrating;
+}
+
+static bool SuctionCup_TargetsChanged(void)
+{
+    unsigned side;
+    unsigned axis;
+    for (side = 0U; side < 2U; ++side)
+    {
+        for (axis = 0U; axis < 3U; ++axis)
+        {
+            if (suction_target[side][axis] != suction_pc3_targets[side][axis])
+                return true;
+        }
+    }
+    return false;
+}
+
+static bool SuctionCup_PositionControlAllowed(void)
+{
+    bool pc3 = PC3 != 0U;
+    unsigned side;
+    unsigned axis;
+
+    if (!suction_previous_pc3_valid)
+    {
+        suction_previous_pc3 = pc3;
+        suction_previous_pc3_valid = true;
+    }
+    else if (pc3 != suction_previous_pc3)
+    {
+        suction_position_hold = true;
+        for (side = 0U; side < 2U; ++side)
+        {
+            for (axis = 0U; axis < 3U; ++axis)
+                suction_pc3_targets[side][axis] = suction_target[side][axis];
+        }
+        suction_previous_pc3 = pc3;
+    }
+
+    if (suction_position_hold && SuctionCup_TargetsChanged())
+        suction_position_hold = false;
+    /* Startup zero calibration always has priority over the PC3 mode. */
+    return SuctionCup_StartupZeroActive() || !suction_position_hold;
+}
+volatile float pd13_stp_normal_speed_rad_s = 25.0f;
+volatile float pd13_stp_decel_speed_rad_s = 20.0f;
+volatile float pd13_stp_decel_distance_cm = 8.0f;
+volatile float pd13_stp_upper_stop_distance_cm = 0.8f;
 volatile float pd13_stp_lower_stop_distance_cm = 2.5f;
 
 volatile uint32_t cup_motor_offline_count = 0U;
@@ -135,7 +186,8 @@ static void SuctionCup_SendGroupFrames(void)
     frame.hfdcan = &hfdcan2;
     (void)BspCan_Send(&frame);
 
-    XpDjBoard_SendTargets(suction_enable);
+    /* PC3 must not disable the upper board while either motor is calibrating. */
+    XpDjBoard_SendTargets((suction_enable != 0U || SuctionCup_StartupZeroActive()) ? 1U : 0U);
 }
 static void SuctionCup_MotorWatchdog(void)
 {
@@ -257,29 +309,20 @@ void Cup_ServiceLFirstCatchStp23l(void)
 void SuctionCup_Service(void)
 {
     unsigned i;
-    bool enabled;
-
+    bool position_control_allowed;
     SuctionCup_MotorWatchdog();
 
-    /* PD13 first stage uses the two STP23L distance sensors to control the cup motors. */
-    if (cup_act == CUP_ACT_PD13 && cup_act_step == 1U)
-        Cup_ServiceLFirstCatchStp23l();
+    position_control_allowed = SuctionCup_PositionControlAllowed();
 
-    enabled = suction_enable != 0U;
+    /* PD13 first stage uses the two STP23L distance sensors to control the cup motors. */
+    if (position_control_allowed && cup_act == CUP_ACT_PD13 && cup_act_step == 1U)
+        Cup_ServiceLFirstCatchStp23l();
 
     for (i = 0U; i < 2U; i++)
     {
         if (i == 1U)
         {
             float down_rotation_target = suction_target[dcup][1U];
-            if (id3_wait_for_id2)
-            {
-                // ID3 moves to its target first. Once it is in position, release ID2.
-                if (fabsf(suction_feedback_angle[ucup][1U] - suction_target[ucup][1U]) <= 5.0f)
-                    id3_id2_released[ucup] = true;
-                if (fabsf(suction_feedback_angle[dcup][1U] - suction_target[dcup][1U]) <= 5.0f)
-                    id3_id2_released[dcup] = true;
-            }
             m2006_dcup[1].trajectory_time_s =
                 ((down_rotation_target > 100.0f ||
                   (down_rotation_target <= 10.0f && suction_feedback_angle[dcup][1U] > 100.0f))
@@ -288,24 +331,20 @@ void SuctionCup_Service(void)
         }
 
         bool up_ready = m2006_ucup[i].feedback_online;
-        float up_target = (i == 0U && id3_wait_for_id2 && !id3_id2_released[ucup])
-                              ? id2_hold_target[ucup] : suction_target[ucup][i];
+        float up_target = suction_target[ucup][i];
 
         if (!(i == 0U && (stp23l_state == 1U || stp23l_state == 2U) && stp23l_started[0] && !stp23l_done[0]))
-            M2006_SetTargetDeferred(&m2006_ucup[i], (enabled && up_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
-                                    (enabled && up_ready) ? up_target : 0.0f);
+            M2006_SetTargetDeferred(&m2006_ucup[i], (position_control_allowed && up_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
+                                    (position_control_allowed && up_ready) ? up_target : 0.0f);
         bool down_ready = m2006_dcup[i].feedback_online;
 
         if (!(i == 0U && (stp23l_state == 1U || stp23l_state == 2U) && stp23l_started[1] && !stp23l_done[1]))
-            M2006_SetTargetDeferred(&m2006_dcup[i], (enabled && down_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
-                                    (enabled && down_ready) ? ((i == 0U && id3_wait_for_id2 && !id3_id2_released[dcup])
-                                                                   ? id2_hold_target[dcup]
-                                                                   : suction_target[dcup][i])
-                                                            : 0.0f);
+            M2006_SetTargetDeferred(&m2006_dcup[i], (position_control_allowed && down_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
+                                    (position_control_allowed && down_ready) ? suction_target[dcup][i] : 0.0f);
     }
     M3508_SetTargetDeferred(&m3508_dcup[0],
-                            (enabled && m3508_dcup[0].feedback_online) ? M3508_MODE_POSITION : M3508_MODE_STOP,
-                            (enabled && m3508_dcup[0].feedback_online) ? suction_target[dcup][2U] : 0.0f);
+                            (position_control_allowed && m3508_dcup[0].feedback_online) ? M3508_MODE_POSITION : M3508_MODE_STOP,
+                            (position_control_allowed && m3508_dcup[0].feedback_online) ? suction_target[dcup][2U] : 0.0f);
 
     Cup_ServiceAction();
     SuctionCup_SendGroupFrames();
@@ -320,9 +359,6 @@ void Cup_ResetAction(void)
     stp23l_started[1] = false;
     stp23l_done[0] = false;
     stp23l_done[1] = false;
-    id3_wait_for_id2 = false;
-    id3_id2_released[ucup] = false;
-    id3_id2_released[dcup] = false;
 }
 
 void Cup_SetTarget(float ux, float dx, float y)
@@ -376,7 +412,7 @@ static void Cup_ServiceAction(void)
     if ((cup_act == CUP_ACT_PD14 || cup_act == CUP_ACT_PD15) && cup_act_step == 2U)
     {
         float m3508_angle = suction_feedback_angle[dcup][2U];
-        if (m3508_angle >= 0.0f && m3508_angle < 20.0f)
+        if (m3508_angle >= 0.0f && m3508_angle <= 10.0f)
         {
             gpio_pb7 = 1U;
             gpio_pd4 = 1U;
@@ -441,24 +477,20 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
     if (status == NULL)
         return;
 
-    if (final_auto_mode != 0U)
+    if (PC3 != 0U)
     {
+        /* Automatic mode owns the cup state machine. Do not reset it from remote traffic. */
         previous_keys_valid = false;
-        Cup_ResetAction();
         return;
     }
 
-    if ((status->remote.switch_state & (1U << 0U)) == 0U)
+    /* Remote cup control is enabled when PA6 is low and PA5 is high. */
+    bool pa6_low_mode = (status->remote.switch_state & (1U << 0U)) == 0U;
+    bool pa5_high_mode = (status->remote.switch_state & (1U << 1U)) != 0U;
+    if (!pa6_low_mode || !pa5_high_mode)
     {
         previous_keys_valid = false;
         Cup_ResetAction();
-        return;
-    }
-
-
-    if ((status->remote.switch_state & (1U << 1U)) != 0U)
-    {
-        previous_keys_valid = false;
         return;
     }
 
@@ -563,17 +595,10 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         pa12_press_step = 0U;
         gpio_pd3 = second_press ? 0U : 1U;
         suction_target[dcup][2U] = second_press ? 0.0f : 220.0f;
-        if (second_press)
-        {
-            gpio_pd7 = 0U;
-            gpio_pb6 = 0U;
-            gpio_pb7 = 1U;
-            gpio_pd4 = 1U;
-        }
         Cup_SetTarget(880.0f, 830.0f, 190.0f);
         k0_press_step = 0U;
-        if (!second_press)
-            cup_act = CUP_ACT_PD14;
+        cup_act = CUP_ACT_PD14;
+        cup_act_step = second_press ? 2U : 0U;
     }
 
     if ((pressed & (1U << 5U)) != 0U)
@@ -586,17 +611,10 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         pa12_press_step = 0U;
         gpio_pd3 = second_press ? 0U : 1U;
         suction_target[dcup][2U] = second_press ? 0.0f : 220.0f;
-        if (second_press)
-        {
-            gpio_pd7 = 0U;
-            gpio_pb6 = 0U;
-            gpio_pb7 = 1U;
-            gpio_pd4 = 1U;
-        }
         Cup_SetTarget(880.0f, 830.0f, 10.0f);
         k0_press_step = 0U;
-        if (!second_press)
-            cup_act = CUP_ACT_PD15;
+        cup_act = CUP_ACT_PD15;
+        cup_act_step = second_press ? 2U : 0U;
     }
 
     if ((pressed & (1U << 6U)) != 0U)
