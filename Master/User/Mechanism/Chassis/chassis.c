@@ -69,15 +69,15 @@ void chassis_init()
     PID_Init(&turn_pid, chassis_pid[1][0], chassis_pid[1][1],chassis_pid[1][2],chassis_pid[1][3], 1.0f);
     PID_Init(&dt35_pid, chassis_pid[2][0], chassis_pid[2][1],chassis_pid[2][2], chassis_pid[2][3], 0.0f);
     PathFollow_Init(&br_path[GO_TO_SLOPE],&path_1,PATH_1_SIZE, 0.005f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[TO_NEAR_L1_PUBLIC_BIG_BLOCK],&path_2,PATH_2_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[TO_NEAR_L1_PRIVATE_BIG_BLOCK],&path_3,PATH_3_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[TO_NEAR_L1_PRIVATE_SKY_BLOCK],&path_4,PATH_4_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK],&path_5,PATH_5_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[BACK_TO_HANDOFF_THEN_BALL_PICKUP],&path_6,PATH_6_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF],&path_7,PATH_7_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF],&path_8,PATH_8_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_L2_PREP_POINT],&path_9,PATH_9_SIZE, 0.05f,5.0f,1.2f,0.05f);
-    PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_PLACE],&path_10,PATH_10_SIZE, 0.05f,5.0f,1.2f,0.05f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PUBLIC_BIG_BLOCK],&path_2,PATH_2_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PRIVATE_BIG_BLOCK],&path_3,PATH_3_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PRIVATE_SKY_BLOCK],&path_4,PATH_4_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK],&path_5,PATH_5_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[BACK_TO_HANDOFF_THEN_BALL_PICKUP],&path_6,PATH_6_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF],&path_7,PATH_7_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF],&path_8,PATH_8_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_L2_PREP_POINT],&path_9,PATH_9_SIZE, 0.05f,5.0f,1.2f,0.02f);
+    PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_PLACE],&path_10,PATH_10_SIZE, 0.05f,5.0f,1.2f,0.02f);
 }
 
 float Angle_Error(float target, float current)
