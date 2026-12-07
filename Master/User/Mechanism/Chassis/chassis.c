@@ -99,7 +99,6 @@ float Angle_Error(float target, float current)
 
 void joy_to_mps(send_to_chassis_t *send)    //速度计算
 {
-    static uint32_t remote_offline_count = 0U;
     float target_vx;
     float target_vy;
     float target_vw;
@@ -109,17 +108,6 @@ void joy_to_mps(send_to_chassis_t *send)    //速度计算
         return;
     }
 
-    if (send->remote.online == 0U)
-    {   
-        remote_offline_count++;
-        if (remote_offline_count > 100U)
-        {
-            send->target_speed.vx = 0.0f;
-            send->target_speed.vy = 0.0f;
-            send->target_speed.vw = 0.0f;
-            return;
-        }
-    }
     if(PA1 == 1)        //快速
     {
         target_vx = joystick_axis_to_unit(send->remote.joy_x) * CHASSIS_JOYSTICK_MAX_LINEAR_MPS;
@@ -184,7 +172,7 @@ void key_to_chassis(send_to_chassis_t *send)
 
     pe0_pressed = (uint8_t)((send->remote.key[1] & (1U << 7)) != 0U);
     pe1_pressed = (uint8_t)((send->remote.key[1] & (1U << 6)) != 0U);
-    if (send->remote.online == 0U || pe0_pressed == pe1_pressed)
+    if (pe0_pressed == pe1_pressed)
     {
     //    M2006_wheel_ctrl(0.0f);
         send->leg_wheel_speed = 0.0f;

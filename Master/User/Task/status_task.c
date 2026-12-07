@@ -32,9 +32,14 @@ volatile uint8_t gpio_pc8 = 0U;
 
 static uint32_t status_sequence;
 static bool planned_yaw_initialized;
-extern volatile uint8_t final_auto_control_lock;
 
-status_common_t common;
+status_common_t common = {
+    .chassis_status = {
+        .path_flag = STOP_ROLL,
+        .is_path_finish = PATH_STATE_NO,
+        .target_yaw = 0.0f
+    }
+};
 chassis_walk_t chassis_walk = {
     .x = 0.35f, .y = 0.35f
 };
@@ -54,7 +59,8 @@ void receive_chassis(send_to_chassis_t *send)
     chassis_to_status_t status;
     if (osMessageQueueGet(ChassisToStatus_QueueHandle, &status, NULL, 0U) == osOK)
     {
-        if(PC3 == 0U && status.path_flag == RUN_ROLL)
+        common.chassis_status = status;
+        if (PC3 != 0U && path_name != PATH_STATE_NO && status.path_flag == RUN_ROLL)
         {
             send->target_yaw = status.target_yaw;
         }
@@ -167,18 +173,6 @@ void Send_to_Chassis(void)
     chassis.leida = common.leida;
     key_to_chassis(&chassis);
     joy_to_mps(&chassis);
-    if (final_chassis_approach_active != 0U)
-    {
-        chassis.target_speed.vx = 0.0f;
-        chassis.target_speed.vy = CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
-        chassis.target_speed.vw = 0.0f;
-    }
-    if (final_auto_control_lock != 0U)
-    {
-        chassis.target_speed.vx = 0.0f;
-        chassis.target_speed.vy = 0.0f;
-        chassis.target_speed.vw = 0.0f;
-    }
     receive_chassis(&chassis);
     common.target_speed = chassis.target_speed;
     common.target_yaw = chassis.target_yaw;

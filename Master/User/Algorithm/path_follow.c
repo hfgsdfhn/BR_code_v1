@@ -32,7 +32,7 @@ static float PathFollow_Clamp(float value, float limit)
     return value;
 }
 
-static float PathFollow_WrapPi(float angle)
+float PathFollow_WrapPi(float angle)
 {
     while (angle >= 3.1415926f)
     {

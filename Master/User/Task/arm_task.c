@@ -9,7 +9,6 @@
 #include <math.h>
 #include <string.h>
 
-extern volatile uint8_t final_auto_mode;
 
 osMutexId_t br_mutex;
 volatile float arm_target[2][ARM_JOINT_COUNT];
@@ -187,6 +186,17 @@ static void Arm_ApplyRemotePose(const volatile float pose[2][ARM_JOINT_COUNT], b
     osMutexRelease(br_mutex);
 }
 
+void Arm_ApplySinglePose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
+{
+    if (arm >= 2U || pose == NULL || br_mutex == NULL)
+        return;
+    arm_debug_target_source[arm] = 1U;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        arm_target[arm][joint] = pose[joint];
+    osMutexRelease(br_mutex);
+}
+
 void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
                               const volatile float right_pose[ARM_JOINT_COUNT])
 {
@@ -217,7 +227,7 @@ void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_
     osMutexRelease(br_mutex);
 }
 
-static void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation)
+void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation)
 {
     if (br_mutex == NULL)
         return;
@@ -230,8 +240,6 @@ static void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation)
 static void Arm_ResetSoftwareZeros(void)
 {
     M2006_ResetSoftwareZero(&m2006_larm);
-
-    M3508_ResetSoftwareZero(&m3508_dcup[0]);
 }
 
 static void Arm_RequestAllJointMechanicalZeros(void)
@@ -248,7 +256,7 @@ static void Arm_RequestAllJointMechanicalZeros(void)
     }
 }
 
-static void Arm_ClearTargets(void)
+static void Arm_ClearArmTargets(void)
 {
     if (br_mutex != NULL)
     {
@@ -258,7 +266,6 @@ static void Arm_ClearTargets(void)
     }
     else
         memset((void *)arm_target, 0, sizeof(arm_target));
-    memset((void *)suction_target, 0, sizeof(suction_target));
 }
 static void Arm_DisablePayloadCompensation(void)
 {
@@ -367,7 +374,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         return;
 
     /* Reset edge baselines while the remote is offline. */
-    if (final_auto_mode != 0U)
+    if (PC3 != 0U)
     {
         previous_keys_valid = false;
         previous_mode_valid = false;
@@ -376,31 +383,18 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         return;
     }
 
-    if (status->remote.online == 0U)
-    {
-        previous_pa4_valid = false;
-        previous_keys_valid = false;
-        previous_mode_valid = false;
-        previous_pose_mode_valid = false;
-        memset(pd13_11_by_arm, 0, sizeof(pd13_11_by_arm));
-        memset(pd13_wait_gpio_low, 0, sizeof(pd13_wait_gpio_low));
-        dual_pose_sequence = 0U;
-        dual_pose_sequence_stage = 0U;
-        Upper_SetArmIKJog(0U, 0U, 0U);
-        return;
-    }
 
     current_pa4 = (uint8_t)((status->remote.switch_state >> 2U) & 1U);
     if (previous_pa4_valid && current_pa4 != previous_pa4)
     {
         Arm_ResetSoftwareZeros();
         Arm_RequestAllJointMechanicalZeros();
-        Arm_ClearTargets();
+        Arm_ClearArmTargets();
     }
     previous_pa4 = current_pa4;
     previous_pa4_valid = true;
     current_keys = (uint16_t)status->remote.key[0] | ((uint16_t)(status->remote.key[1] & 1U) << 8);
-    bool pa6_low_mode = ((status->remote.switch_state & (1U << 0U)) != 0U);
+    bool pa6_low_mode = ((status->remote.switch_state & (1U << 0U)) == 0U);
     if (!previous_keys_valid)
     {
         previous_keys = current_keys;
@@ -408,7 +402,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         return;
     }
     pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
-    pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);
+    pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) == 0U);
 
     if (!pa6_low_mode && pa5_low_mode)
     {
@@ -520,13 +514,9 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
                     pd15_11_index = 0U;
                 }
                 else if (axis == 1U)
-                {
                     pd15_11_index = 0U;
-                }
                 else
-                {
                     pd14_11_index = 0U;
-                }
             }
             if (current_keys & mask)
             {

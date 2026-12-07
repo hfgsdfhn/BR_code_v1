@@ -61,7 +61,6 @@ extern FDCAN_HandleTypeDef hfdcan3;
 extern DMA_HandleTypeDef hdma_spi1_rx;
 extern DMA_HandleTypeDef hdma_spi1_tx;
 extern DMA_HandleTypeDef hdma_spi6_rx;
-extern DMA_HandleTypeDef hdma_spi6_tx;
 extern SPI_HandleTypeDef hspi1;
 extern SPI_HandleTypeDef hspi6;
 extern DMA_HandleTypeDef hdma_tim1_ch2;
@@ -610,8 +609,3 @@ void FDCAN3_IT0_IRQHandler(void)
 /* USER CODE BEGIN 1 */
 
 /* USER CODE END 1 */
-
-void BDMA_Channel1_IRQHandler(void)
-{
-  HAL_DMA_IRQHandler(&hdma_spi6_tx);
-}

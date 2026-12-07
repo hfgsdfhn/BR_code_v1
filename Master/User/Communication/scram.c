@@ -1,1 +1,0 @@
-/* Scram UART link removed. */

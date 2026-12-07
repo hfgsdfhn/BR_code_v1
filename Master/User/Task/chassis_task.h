@@ -24,7 +24,7 @@ typedef struct
 #define CHASSIS_STATUS_QUEUE_DEPTH 1U
 
 extern osMessageQueueId_t ChassisToStatus_QueueHandle;
-
+extern chassis_to_status_t chassis_status;
 
 osStatus_t Chassis_StatusQueueInit(void);
 
