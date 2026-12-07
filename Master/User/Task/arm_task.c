@@ -394,7 +394,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     previous_pa4 = current_pa4;
     previous_pa4_valid = true;
     current_keys = (uint16_t)status->remote.key[0] | ((uint16_t)(status->remote.key[1] & 1U) << 8);
-    bool pa6_low_mode = ((status->remote.switch_state & (1U << 0U)) == 0U);
+    bool pa6_low_mode = ((status->remote.switch_state & (1U << 0U)) != 0U);
     if (!previous_keys_valid)
     {
         previous_keys = current_keys;
@@ -402,7 +402,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         return;
     }
     pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
-    pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) == 0U);
+    pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);
 
     if (!pa6_low_mode && pa5_low_mode)
     {

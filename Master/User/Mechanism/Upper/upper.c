@@ -1,4 +1,4 @@
-#include "upper.h"
+﻿#include "upper.h"
 #include "cup_config.h"
 #include "cup_task.h"
 #include "arm_task.h"
@@ -77,12 +77,12 @@ volatile float br_m2006_cup1_speed_kd = BR_M2006_CUP1_SPEED_KD;
 
 volatile uint8_t g_rs_recovery_motion_release = 0U;
 
-volatile uint8_t larm_manual_tau_enable = 0U;
+volatile uint8_t larm_manual_tau_enable = 1U;
 volatile float larm_shoulder_tau_nm = 0.0f;
 volatile float larm_elbow_tau_nm = 0.0f;
 volatile float larm_wrist_tau_nm = 0.0f;
 volatile float larm_rotation_tau_nm = 0.0f;
-volatile uint8_t rarm_manual_tau_enable = 0U;
+volatile uint8_t rarm_manual_tau_enable = 1U;
 volatile float rarm_shoulder_tau_nm = 0.0f;
 volatile float rarm_elbow_tau_nm = 0.0f;
 volatile float rarm_wrist_tau_nm = 0.0f;

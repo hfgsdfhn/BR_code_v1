@@ -15,9 +15,9 @@
 
 #define BR_ROOT_RS01_KP 500.0f
 #define BR_ROOT_RS01_KD 200.0f
-#define BR_SHOULDER_KP 100.0f
+#define BR_SHOULDER_KP 700.0f
 #define BR_SHOULDER_KD 10.0f
-#define BR_ELBOW_KP 100.0f
+#define BR_ELBOW_KP 700.0f
 #define BR_ELBOW_KD 10.0f
 #define BR_WRIST_KP 60.0f
 #define BR_WRIST_KD 1.5f

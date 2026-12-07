@@ -485,8 +485,8 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
     }
 
     /* Remote cup control is enabled when PA6 is low and PA5 is high. */
-    bool pa6_low_mode = (status->remote.switch_state & (1U << 0U)) == 0U;
-    bool pa5_high_mode = (status->remote.switch_state & (1U << 1U)) != 0U;
+    bool pa6_low_mode = (status->remote.switch_state & (1U << 0U)) != 0U;
+    bool pa5_high_mode = (status->remote.switch_state & (1U << 1U)) == 0U;
     if (!pa6_low_mode || !pa5_high_mode)
     {
         previous_keys_valid = false;
