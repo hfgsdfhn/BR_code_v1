@@ -1,16 +1,18 @@
-﻿#include "chassis_task.h"
-#include "status_task.h"
-#include "guangdian.h"
-#include "chassis.h"
-#include "path_follow.h"
-#include "math.h"
-#include "board_can.h"
-#include "mins_imu.h"
-#include "fdcan.h"
-send_to_chassis_t chassis_data_;
-chassis_to_status_t chassis_status;
-        static uint8_t is_l2_up;
-uint8_t dji_flag = 1;   //调试用
+﻿#include "chassis_task.h"                                                                                                                                                                                                                                               
+#include "status_task.h"                                                                                                                                                                                                                                                
+#include "guangdian.h"                                                                                                                                                                                                                                              
+#include "chassis.h"                                                                                                                                                                                                                                                
+#include "path_follow.h"                                                                                                                                                                                                                                                
+#include "math.h"                                                                                                                                                                                                                                               
+#include "board_can.h"                                                                                                                                                                                                                                              
+#include "mins_imu.h"                                                                                                                                                                                                                                               
+#include "fdcan.h"                                                                                                                                                                                                                                              
+                                                                                                                                                                                                                                                
+                                                                                                                                                                                                                                                
+send_to_chassis_t chassis_data_;                                                                                                                                                                                                                                                
+chassis_to_status_t chassis_status;                                                                                                                                                                                                                                             
+        static uint8_t is_l2_up;                                                                                                                                                                                                                                                
+uint8_t dji_flag = 1;   //调试用                                                                                                                                                                                                                                                
 
 osMessageQueueId_t ChassisToStatus_QueueHandle;
 extern volatile uint8_t final_auto_mode;
@@ -159,7 +161,7 @@ void auto_path(send_to_chassis_t *status)
             chassis_status.target_yaw = 1.57f;
             if(br_path[TO_FIVE_COLOR_STONE_L2_PREP_POINT].finished)
             {
-                chassis_status.path_flag = RUN_ROLL;
+                 chassis_status.path_flag = RUN_ROLL;
             }
             if(chassis_status.is_path_finish == TO_FIVE_COLOR_STONE_L2_PREP_POINT) path_name = SHANG_L2;
             break;
