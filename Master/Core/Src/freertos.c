@@ -11,9 +11,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "my_main.h"
-#include "status_task.h"
-#include "final_task.h"
+#include "my_freertos.h"
 
 /* USER CODE END Includes */
 
@@ -36,43 +34,9 @@
 /* USER CODE BEGIN Variables */
 
 /* USER CODE END Variables */
-/* Definitions for Status_Task */
-osThreadId_t Status_TaskHandle;
-const osThreadAttr_t Status_Task_attributes = {
-  .name = "Status_Task",
-  .stack_size = 1024 * 4,
-  .priority = (osPriority_t) osPriorityAboveNormal,
-};
-/* Definitions for SuctionCup_Task */
-osThreadId_t SuctionCup_TaskHandle;
-const osThreadAttr_t SuctionCup_Task_attributes = {
-  .name = "SuctionCup_Task",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
-};
-/* Definitions for Arm_Task */
-osThreadId_t Arm_TaskHandle;
-const osThreadAttr_t Arm_Task_attributes = {
-  .name = "Arm_Task",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
-};
-/* Definitions for Chassis_Task */
-osThreadId_t Chassis_TaskHandle;
-const osThreadAttr_t Chassis_Task_attributes = {
-  .name = "Chassis_Task",
-  .stack_size = 256 * 4,
-  .priority = (osPriority_t) osPriorityBelowNormal,
-};
-
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 /* USER CODE END FunctionPrototypes */
-
-extern void Status_Task(void *argument);
-extern void SuctionCup_Task(void *argument);
-extern void Arm_Task(void *argument);
-extern void Chassis_Task_(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -120,24 +84,10 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE END RTOS_TIMERS */
 
   /* USER CODE BEGIN RTOS_QUEUES */
-  Queue_Init();
   /* USER CODE END RTOS_QUEUES */
 
-  /* Create the thread(s) */
-  /* creation of Status_Task */
-  Status_TaskHandle = osThreadNew(Status_Task, NULL, &Status_Task_attributes);
-
-  /* creation of SuctionCup_Task */
-  SuctionCup_TaskHandle = osThreadNew(SuctionCup_Task, NULL, &SuctionCup_Task_attributes);
-
-  /* creation of Arm_Task */
-  Arm_TaskHandle = osThreadNew(Arm_Task, NULL, &Arm_Task_attributes);
-
-  /* creation of Chassis_Task */
-  Chassis_TaskHandle = osThreadNew(Chassis_Task_, NULL, &Chassis_Task_attributes);
-
   /* USER CODE BEGIN RTOS_THREADS */
-  My_RtosInit();
+  My_FreeRTOS_Init();
 
   /* USER CODE END RTOS_THREADS */
 
@@ -145,24 +95,6 @@ void MX_FREERTOS_Init(void) {
   /* add events, ... */
   /* USER CODE END RTOS_EVENTS */
 
-}
-
-/* USER CODE BEGIN Header_Status_Task */
-/**
-  * @brief  Function implementing the Status_Task thread.
-  * @param  argument: Not used
-  * @retval None
-  */
-/* USER CODE END Header_Status_Task */
-__weak void Status_Task(void *argument)
-{
-  /* USER CODE BEGIN Status_Task */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
-  }
-  /* USER CODE END Status_Task */
 }
 
 /* Private application code --------------------------------------------------*/

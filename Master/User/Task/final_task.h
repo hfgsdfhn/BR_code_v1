@@ -18,7 +18,6 @@ extern volatile uint8_t final_chassis_approach_active;
 void auto_arm(Arm_act_t action);
 void auto_cup(cup_act_t action);
 
-void Final_Task_Init(void);
 void Final_Task(void *argument);
 
 #endif

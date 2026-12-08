@@ -4,7 +4,6 @@
 #include "upper.h"
 #include "arm_task.h"
 #include "bsp_can.h"
-#include "bsp_uart.h"
 #include "cmsis_os2.h"
 #include "flash.h"
 #include "usart.h"
@@ -35,19 +34,6 @@ volatile uint32_t g_error_handler_cfsr = 0U;
 volatile uint32_t g_error_handler_hfsr = 0U;
 volatile uint32_t g_error_handler_bfar = 0U;
 volatile uint32_t g_error_handler_mmfar = 0U;
-
-static osThreadId_t can_rx_task_handle;
-static osThreadId_t uart_task_handle;
-static const osThreadAttr_t uart_task_attributes = {
-    .name = "Uart_Task",
-    .stack_size = 2048U,
-    .priority = osPriorityNormal,
-};
-static const osThreadAttr_t can_rx_task_attributes = {
-    .name = "Can_Rx_Task",
-    .stack_size = 2048U,
-    .priority = osPriorityNormal,
-};
 
 void Error_FaultCapture(Error_Code code, uint32_t *stack)
 {
@@ -120,15 +106,5 @@ void My_Init(void)
     Remote_Init();
     W5500_Port_Init();
     chassis_init();
-}
-
-void My_RtosInit(void)
-{
-
-    (void)BspCan_RxQueueInit();
-    can_rx_task_handle = osThreadNew(BspCan_RxTask, NULL, &can_rx_task_attributes);
-    (void)Arm_TxQueueInit();
-    W5500_UdpInit();
-    uart_task_handle = osThreadNew(BspUart_Task, NULL, &uart_task_attributes);
 }
 

@@ -28,9 +28,8 @@
 #define W5500_UDP_RETRY_MS   100U
 
 static uint8_t s_udp_receive_buffer[2048];
-static osThreadId_t s_udp_task_handle = NULL;
 
-static void W5500_UdpTask(void *argument);
+void W5500_UdpTask(void *argument);
 
 /* SPI 片选控制 */
 static void SPI_CS_Select(void)
@@ -82,7 +81,7 @@ static uint8_t SPI_ReadByte(void)
     uint8_t rx_data = 0U;
     uint8_t tx_data = 0xFFU;
 
-    if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &rx_data, 1U, 100U) != HAL_OK)
+    if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &rx_data, 1U, 1U) != HAL_OK)
     {
         return 0U;
     }
@@ -95,7 +94,7 @@ static void SPI_WriteByte(uint8_t wb)
 {
     uint8_t rx_data = 0U;
 
-    (void)HAL_SPI_TransmitReceive(&hspi6, &wb, &rx_data, 1U, 100U);
+    (void)HAL_SPI_TransmitReceive(&hspi6, &wb, &rx_data, 1U, 1U);
 }
 
 /* SPI 批量读取 */
@@ -105,7 +104,7 @@ static void SPI_BusRead(uint8_t *pBuf, uint16_t len)
 
     for (uint16_t i = 0U; i < len; i++)
     {
-        if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &pBuf[i], 1U, 100U) != HAL_OK)
+        if (HAL_SPI_TransmitReceive(&hspi6, &tx_data, &pBuf[i], 1U, 1U) != HAL_OK)
         {
             pBuf[i] = 0U;
         }
@@ -121,7 +120,7 @@ static void SPI_BusWrite(uint8_t *pBuf, uint16_t len)
     {
         uint16_t chunk = (len > sizeof(rx_data)) ? (uint16_t)sizeof(rx_data) : len;
 
-        if (HAL_SPI_TransmitReceive(&hspi6, pBuf, rx_data, chunk, 100U) != HAL_OK)
+        if (HAL_SPI_TransmitReceive(&hspi6, pBuf, rx_data, chunk, 1U) != HAL_OK)
         {
             return;
         }
@@ -195,25 +194,6 @@ void W5500_Port_Init(void)
 }
 
 /* 创建 UDP 通信任务 */
-void W5500_UdpInit(void)
-{
-    const osThreadAttr_t udp_task_attributes = {
-        .name = "W5500_Udp_Task",
-        .stack_size = 2048U,
-        .priority = osPriorityNormal
-    };
-
-    if (s_udp_task_handle == NULL)
-    {
-        s_udp_task_handle = osThreadNew(
-            W5500_UdpTask,
-            NULL,
-            &udp_task_attributes
-        );
-    }
-}
-
-/* 返回 1 表示 socket 已处于 UDP 打开状态，可以收包。 */
 static uint8_t W5500_UdpSocketEnsure(void)
 {
     uint8_t socket_status = getSn_SR(W5500_UDP_SOCKET);
@@ -236,7 +216,7 @@ static uint8_t W5500_UdpSocketEnsure(void)
 
 /* UDP 收包任务：只收不发。协议要求 0x01 链路测试不自动回包，
  * 所以整条发送路径（A5 5A 状态帧、tx 队列、s_status_rx）随旧应用层帧一起删掉，不留兼容分支。 */
-static void W5500_UdpTask(void *argument)
+void W5500_UdpTask(void *argument)
 {
     (void)argument;
 

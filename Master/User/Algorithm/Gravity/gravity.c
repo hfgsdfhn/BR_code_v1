@@ -1,4 +1,4 @@
-#include "gravity.h"
+﻿#include "gravity.h"
 
 #include <math.h>
 #include <string.h>
@@ -14,8 +14,8 @@ volatile float br_link_8_m  = 0.11631447f;
 volatile float br_baselink_offset_cm[3] = {0.0f, -23.1f, -112.8f};
 static const float br_kinematic_zero_ground_deg_table[2][4] =
 {
-    {20.0f, 151.0f, 183.78f, 240.0f},
-    {20.0f, 151.0f, 183.78f, 240.0f}
+    {23.0f, 155.52f, 188.3f, 241.0f},
+    {24.0f, 161.22f, 194.3f, 206.0f}
 };
 
 static const float br_gravity_link_37_m = 0.220000f;

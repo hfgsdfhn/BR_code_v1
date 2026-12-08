@@ -438,54 +438,56 @@ bool RS01_Send(rs01_t *m)
 bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
 {
     uint8_t cmd;
+    bool recovering;
 
     if (!m || !f || f->hfdcan != m->hcan || f->id_type != FDCAN_EXTENDED_ID || f->length != 8U)
-    {
         return false;
-    }
 
     cmd = (uint8_t)((f->id >> 24) & 0x1FU);
-
     if (cmd != RS01_CMD_FEEDBACK || (uint8_t)f->id != RS01_HOST_ID || (uint8_t)(f->id >> 8) != m->id)
-    {
         return false;
-    }
 
     m->fault = (uint8_t)((f->id >> 16) & 0x3FU);
     m->feedback_state = (uint8_t)((f->id >> 22) & 0x03U);
     m->enabled = (m->feedback_state == 2U) && (m->fault == 0U);
-
     m->single_position = (float)m->direction * dec(rdbe(&f->data[0]), RS01_POSITION_MIN, RS01_POSITION_MAX);
-
-    m->velocity = (float)m->direction *
-                  dec(rdbe(&f->data[2]), -RS01_VELOCITY_MAX, RS01_VELOCITY_MAX);
-
+    m->velocity = (float)m->direction * dec(rdbe(&f->data[2]), -RS01_VELOCITY_MAX, RS01_VELOCITY_MAX);
     m->torque = dec(rdbe(&f->data[4]), -RS01_TORQUE_MAX, RS01_TORQUE_MAX);
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
-    if (!m->ever_feedback_received)
+
+    recovering = !m->feedback_valid;
+    if (recovering)
     {
-        /* 暂时不在首次反馈时归一化到 ±180°。 */
-        m->continuous_position = m->single_position;
+        if (!m->continuous_valid)
+            m->continuous_position = m->single_position;
         m->continuous_valid = true;
+        m->feedback_valid = true;
+        m->feedback_recovery_pending = false;
+        m->ever_feedback_received = true;
     }
+
+    if (m->mechanical_zero_request && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
+        m->continuous_position = 0.0f;
     else if (m->continuous_valid)
-    {
-        m->continuous_position +=
-            remainderf(m->single_position - remainderf(m->continuous_position, RS01_ANGLE_PERIOD), RS01_ANGLE_PERIOD);
-    }
+        m->continuous_position += remainderf(m->single_position - remainderf(m->continuous_position, RS01_ANGLE_PERIOD), RS01_ANGLE_PERIOD);
+
     m->position = m->continuous_position;
-    m->ever_feedback_received = true;
-    m->feedback_valid = true;
-    m->feedback_recovery_pending = false;
-
-
+    if (recovering)
+    {
+        m->hold_position = m->position;
+        m->reference_position = m->position;
+        m->reference_velocity = 0.0f;
+        m->target = m->position;
+        m->trajectory_pending = false;
+        m->trajectory_active = false;
+        m->startup_hold_active = false;
+        m->recovery_trajectory = false;
+    }
     m->offline_latched = false;
     m->feedback_recovery_pending = false;
     m->last_feedback_tick = HAL_GetTick();
-
     return true;
 }
-
 static bool RS01_SendSetZero(rs01_t *motor)
 {
     uint8_t data[8] = {1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
@@ -557,16 +559,8 @@ void RS01_Service(rs01_t *m)
             m->reconnect_retry_tick = now;
             (void)RS01_BuildSpecial(m, RS01_ENABLE);
         }
-    }
-
-    if (!m->feedback_valid || !m->enabled)
-    {
-        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
-        {
-            m->reconnect_retry_tick = now;
-            (void)RS01_BuildSpecial(m, RS01_ENABLE);
-        }
-        return;
+        m->fault = 0U;
+        m->feedback_state = 0U;
     }
 
     if (m->mechanical_zero_request)
@@ -600,6 +594,16 @@ void RS01_Service(rs01_t *m)
         }
         return;
     }
+    if (!m->feedback_valid || !m->enabled)
+    {
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS01_BuildSpecial(m, RS01_ENABLE);
+        }
+        return;
+    }
+
     if (m->mode == RS_MODE_STOP)
     {
         if ((uint32_t)(now - m->last_control_tick) >= 2U)

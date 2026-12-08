@@ -58,7 +58,6 @@ extern volatile uint8_t g_whole_yaw_valid;
 
 extern volatile uint8_t g_whole_yaw_manual;
 
-void My_RtosInit(void);
 
 extern volatile uint8_t g_rs_recovery_motion_release;
 

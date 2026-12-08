@@ -38,6 +38,27 @@ static volatile bool arm_ik_hold_requested[2];
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
 
+volatile uint8_t g_rs_recovery_motion_release = 0U;
+
+volatile uint8_t larm_manual_tau_enable = 0U;
+volatile float larm_shoulder_tau_nm = 0.0f;
+volatile float larm_elbow_tau_nm = 0.0f;
+volatile float larm_wrist_tau_nm = 0.0f;
+volatile float larm_rotation_tau_nm = 0.0f;
+volatile uint8_t rarm_manual_tau_enable = 0U;
+volatile float rarm_shoulder_tau_nm = 0.0f;
+volatile float rarm_elbow_tau_nm = 0.0f;
+volatile float rarm_wrist_tau_nm = 0.0f;
+volatile float rarm_rotation_tau_nm = 0.0f;
+volatile float larm_mass_003_kg = 1.5f;
+volatile float larm_mass_004_kg = 0.001f;
+volatile float larm_mass_005_kg = 0.06f;
+volatile float larm_mass_006_kg = 1.22f;
+volatile float rarm_mass_003_kg = 1.35f;
+volatile float rarm_mass_004_kg = 0.1f;
+volatile float rarm_mass_005_kg = 0.3f;
+volatile float rarm_mass_006_kg = 1.2f;
+
 volatile float br_root_m2006_trajectory_time_s = BR_ROOT_M2006_TRAJECTORY_TIME_S;
 volatile float br_root_rs01_trajectory_time_s = BR_ROOT_RS01_TRAJECTORY_TIME_S;
 volatile float br_big_arm_rs00_trajectory_time_s = BR_BIG_ARM_RS00_TRAJECTORY_TIME_S;
@@ -74,28 +95,6 @@ volatile float br_m2006_cup1_position_kd = BR_M2006_CUP1_POSITION_KD;
 volatile float br_m2006_cup1_speed_kp = BR_M2006_CUP1_SPEED_KP;
 volatile float br_m2006_cup1_speed_ki = BR_M2006_CUP1_SPEED_KI;
 volatile float br_m2006_cup1_speed_kd = BR_M2006_CUP1_SPEED_KD;
-
-volatile uint8_t g_rs_recovery_motion_release = 0U;
-
-volatile uint8_t larm_manual_tau_enable = 0U;
-volatile float larm_shoulder_tau_nm = 0.0f;
-volatile float larm_elbow_tau_nm = 0.0f;
-volatile float larm_wrist_tau_nm = 0.0f;
-volatile float larm_rotation_tau_nm = 0.0f;
-volatile uint8_t rarm_manual_tau_enable = 0U;
-volatile float rarm_shoulder_tau_nm = 0.0f;
-volatile float rarm_elbow_tau_nm = 0.0f;
-volatile float rarm_wrist_tau_nm = 0.0f;
-volatile float rarm_rotation_tau_nm = 0.0f;
-volatile float larm_mass_003_kg = 1.5f;
-volatile float larm_mass_004_kg = 0.001f;
-volatile float larm_mass_005_kg = 0.06f;
-volatile float larm_mass_006_kg = 1.22f;
-volatile float rarm_mass_003_kg = 1.35f;
-volatile float rarm_mass_004_kg = 0.1f;
-volatile float rarm_mass_005_kg = 0.3f;
-volatile float rarm_mass_006_kg = 1.2f;
-
 
 static void Upper_ApplyTrajectoryTimes(void)
 {
@@ -355,7 +354,7 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
     if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
         calibration_complete = !pending && at_zero;
     else if (joint == ARM_JOINT_ROTATION && arm < 2U)
-        calibration_complete = pending && at_zero;
+        calibration_complete = !pending && at_zero;
     else
         calibration_complete = !pending && at_zero;
     if (arm_joint_zero_calibration[arm][joint] != 0U && calibration_complete)
@@ -376,18 +375,6 @@ static float clampf(float v, float lo, float hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-
-static const float arm_joint_min_deg[2][ARM_JOINT_COUNT] =
-{
-    {-100.0f, 0.0f, 0.0f, 0.0f, -90.0f},
-    {-100.0f, 0.0f, 0.0f, 0.0f, -90.0f}
-};
-
-static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] =
-{
-    {100.0f, 160.0f, 120.0f, 90.0f, 180.0f},
-    {100.0f, 160.0f, 120.0f, 90.0f, 180.0f}
-};
 static float Upper_LogicalToMotorAngle(uint8_t arm, arm_joint_t joint, float degrees)
 {
     if (joint == ARM_JOINT_ROOT && arm == ARM_LARM_INDEX)
@@ -756,6 +743,7 @@ void Upper_Service(uint32_t now) {
       rs01_rarm.trajectory_bypass = bypass_trajectory;
     rs00[0].trajectory_bypass = bypass_trajectory;
     rs00[1].trajectory_bypass = bypass_trajectory;
+    rs05->trajectory_bypass = bypass_trajectory;
     j4310->trajectory_bypass = bypass_trajectory;
     upper_state.board[a].online = arm_debug_online[a] != 0U;
     br_gravity_models[a].payload_mass_kg = 0.174f;
