@@ -8,42 +8,11 @@
 #include "status_task.h"
 
 
-osThreadId_t Final_TaskHandle;
 
 send_to_final_t g_final_state;
 volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
-
-static const osThreadAttr_t final_task_attributes = {
-    .name = "Final_Task",
-    .stack_size = 512U * 4U,
-    .priority = (osPriority_t)osPriorityLow,
-};
-
-static const osThreadAttr_t status_task_attributes = {
-    .name = "Status_Task",
-    .stack_size = 1024U * 4U,
-    .priority = (osPriority_t)osPriorityAboveNormal,
-};
-
-static const osThreadAttr_t suction_cup_task_attributes = {
-    .name = "SuctionCup_Task",
-    .stack_size = 512U * 4U,
-    .priority = (osPriority_t)osPriorityNormal,
-};
-
-static const osThreadAttr_t arm_task_attributes = {
-    .name = "Arm_Task",
-    .stack_size = 512U * 4U,
-    .priority = (osPriority_t)osPriorityNormal,
-};
-
-static const osThreadAttr_t chassis_task_attributes = {
-    .name = "Chassis_Task",
-    .stack_size = 256U * 4U,
-    .priority = (osPriority_t)osPriorityBelowNormal,
-};
 
 void auto_cup(cup_act_t cup_action)
 {
@@ -116,15 +85,6 @@ void auto_arm(Arm_act_t arm_action)
     default:
         break;
     }
-}
-
-void Final_Task_Init(void)
-{
-    Status_TaskHandle = osThreadNew(Status_Task, NULL, &status_task_attributes);
-    SuctionCup_TaskHandle = osThreadNew(SuctionCup_Task, NULL, &suction_cup_task_attributes);
-    Arm_TaskHandle = osThreadNew(Arm_Task, NULL, &arm_task_attributes);
-    Chassis_TaskHandle = osThreadNew(Chassis_Task_, NULL, &chassis_task_attributes);
-    Final_TaskHandle = osThreadNew(Final_Task, NULL, &final_task_attributes);
 }
 
 typedef enum { PD11_FIRST_PRESS = 0U, PD11_SECOND_PRESS } pd11_stage_e;

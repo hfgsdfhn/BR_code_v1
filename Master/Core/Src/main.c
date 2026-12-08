@@ -99,7 +99,7 @@ int main(void)
 
   /* USER CODE END Init */
 
-  /* Co nfigure the system clock */
+  /* Configure the system clock */
   SystemClock_Config();
 
   /* Configure the peripherals common clocks */

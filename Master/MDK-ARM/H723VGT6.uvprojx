@@ -10,7 +10,7 @@
       <TargetName>H723VGT6</TargetName>
       <ToolsetNumber>0x4</ToolsetNumber>
       <ToolsetName>ARM-ADS</ToolsetName>
-      <pCCUsed>6180000::V6.18::ARMCLANG</pCCUsed>
+      <pCCUsed>6240000::V6.24::ARMCLANG</pCCUsed>
       <uAC6>1</uAC6>
       <TargetOption>
         <TargetCommonOption>
@@ -1227,6 +1227,16 @@
               <FileName>my_main.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\User\Task\my_main.h</FilePath>
+            </File>
+            <File>
+              <FileName>my_freertos.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\Task\my_freertos.c</FilePath>
+            </File>
+            <File>
+              <FileName>my_freertos.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\Task\my_freertos.h</FilePath>
             </File>
             <File>
               <FileName>status_task.c</FileName>

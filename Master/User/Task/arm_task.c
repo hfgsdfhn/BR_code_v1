@@ -55,33 +55,33 @@ static float Arm_RotationCommand(uint8_t arm, float base_degrees)
 }
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.69f, 24.09f, 0.0f}, 
-                                                    {0.0f, 0.0f, 0.44f, 25.1f, 0.0f}};
-volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 130.0f, 98.57f, 9.09f, 0.0f},
-                                                      {0.0f, 130.0f, 98.72f, 10.1f, 0.0f}};
+                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
+volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 130.0f, 98.57f, 2.43f, 0.0f},
+                                                    {0.0f, 130.0f, 98.0f, -20.0f, 0.0f}};
 volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 155.0f, 110.57f, 14.09f, 0.0f},
-                                                      {0.0f, 155.0f, 110.72f, 15.1f, 0.0f}};
+                                                      {0.0f, 140.0f, 100.0f, -20.0f, 0.0f}};
 volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.09f, 0.0f},
-                                                    {0.0f, 10.0f, 28.72f, 55.1f, 0.0f}};
+                                                    {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
 volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.09f, 0.0f},
-                                                    {0.0f, 10.0f, 28.72f, 55.1f, 0.0f}};
+                                                    {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
 volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 61.57f, 82.09f, 0.0f},
-                                                    {0.0f, 70.0f, 61.72f, 83.1f, 0.0f}};
+                                                    {0.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
 volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 88.57f, 94.09f, 0.0f},
-                                                      {0.0f, 70.0f, 88.72f, 95.1f, 0.0f}};
+                                                    {0.0f, 70.0f, 95.0f, 55.0f, 0.0f}};
 volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{-85.0f, 30.0f, 38.57f, 19.09f, 0.0f},
-                                                     {0.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
+                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float xarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{-85.0f, 68.0f, 26.57f, 14.09f, 30.0f},
-                                                       {0.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
+                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float xarm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{-85.0f, 40.0f, 28.57f, 24.09f, 50.0f},
-                                                     {0.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
+                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 28.57f, 54.09f, 0.0f},
-                                                       {0.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
+                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 98.57f, 34.09f, 0.0f},
-                                                       {0.0f, 0.0f, -1.28f, 25.1f, 0.0f}};
+                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT] = {{20.0f, 0.0f, 28.57f, 74.09f, 90.0f},
-                                                     {20.0f, 0.0f, 28.72f, 75.1f, 90.0f}};
-volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, -1.43f, 24.09f, 0.0f}, 
-                                                        {0.0f, 0.0f, -1.28f, 25.1f, 0.0f}};
+                                                    {20.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
+volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.69f, 24.09f, 0.0f}, 
+                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 float br_joint_velocity[2][ARM_JOINT_COUNT];
 bool br_grip[2];
 volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT];

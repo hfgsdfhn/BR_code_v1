@@ -6,6 +6,20 @@
 #include "../../Driver/Motor/RS_01/rs01.h"
 #include "../../Driver/Motor/RS_05/rs05.h"
 
+#define ARM_JOINT_COUNT 5U
+
+static const float arm_joint_min_deg[2][ARM_JOINT_COUNT] =
+{
+    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f},
+    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f}
+};
+
+static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] =
+{
+    {100.0f, 160.0f, 120.0f, 180.0f, 180.0f},
+    {100.0f, 160.0f, 120.0f, 180.0f, 180.0f}
+};
+
 #define BR_ROOT_M2006_TRAJECTORY_TIME_S 0.0f
 #define BR_ROOT_RS01_TRAJECTORY_TIME_S 0.5f
 #define BR_BIG_ARM_RS00_TRAJECTORY_TIME_S 1.5f
@@ -14,21 +28,21 @@
 #define BR_RS05_TRAJECTORY_TIME_S 0.0f
 
 #define BR_ROOT_RS01_KP 500.0f
-#define BR_ROOT_RS01_KD 200.0f
-#define BR_SHOULDER_KP 700.0f
-#define BR_SHOULDER_KD 10.0f
-#define BR_ELBOW_KP 700.0f
-#define BR_ELBOW_KD 10.0f
+#define BR_ROOT_RS01_KD 5.0f
+#define BR_SHOULDER_KP 200.0f
+#define BR_SHOULDER_KD 5.0f
+#define BR_ELBOW_KP 200.0f
+#define BR_ELBOW_KD 5.0f
 #define BR_WRIST_KP 60.0f
 #define BR_WRIST_KD 1.5f
-#define BR_ROTATION_KP 50.0f
+#define BR_ROTATION_KP 100.0f
 #define BR_ROTATION_KD 5.0f
-#define BR_ROOT_M2006_POSITION_KP 70.247779608f
-#define BR_ROOT_M2006_POSITION_KI 500.359877560f
-#define BR_ROOT_M2006_POSITION_KD 0.0f
-#define BR_ROOT_M2006_SPEED_KP 2.0f
-#define BR_ROOT_M2006_SPEED_KI 10.0f
-#define BR_ROOT_M2006_SPEED_KD 0.0f
+#define BR_ROOT_M2006_POSITION_KP 100.247779608f
+#define BR_ROOT_M2006_POSITION_KI 100.359877560f
+#define BR_ROOT_M2006_POSITION_KD 0.5f
+#define BR_ROOT_M2006_SPEED_KP 3.0f
+#define BR_ROOT_M2006_SPEED_KI 5.0f
+#define BR_ROOT_M2006_SPEED_KD 0.001f
 
 typedef enum
 {

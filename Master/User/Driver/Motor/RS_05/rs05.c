@@ -150,6 +150,21 @@ static void RS05_UpdatePositionTrajectory(rs05_t *m, uint32_t now)
     Quintic_Sample(&plan, (float)elapsed_ms * 0.001f, &m->reference_position, &m->reference_velocity, NULL);
 }
 
+static void RS05_ServicePositionTrajectory(rs05_t *m, uint32_t now)
+{
+    if (m->trajectory_bypass)
+    {
+        m->trajectory_pending = false;
+        m->trajectory_active = false;
+        m->reference_position = m->target;
+        m->reference_velocity = 0.0f;
+        return;
+    }
+    if (m->trajectory_pending)
+        RS05_BeginPositionTrajectory(m, now);
+    RS05_UpdatePositionTrajectory(m, now);
+}
+
 static HAL_StatusTypeDef tx(FDCAN_HandleTypeDef *hcan, uint8_t cmd, uint16_t extra, uint8_t id, const uint8_t *data)
 {
     can_frame_t frame = {0};
@@ -412,9 +427,7 @@ bool RS05_Send(rs05_t *m)
     if (m->mode == RS_MODE_POSITION)
     {
         float speed_ref;
-        if (m->trajectory_pending)
-            RS05_BeginPositionTrajectory(m, now);
-        RS05_UpdatePositionTrajectory(m, now);
+        RS05_ServicePositionTrajectory(m, now);
         speed_ref = PID_Calc(&m->cascade_position_pid, m->reference_position, m->position, dt);
         tq = PID_Calc(&m->cascade_speed_pid, speed_ref, m->velocity, dt) + m->tau_ff_nm;
 
@@ -425,9 +438,7 @@ bool RS05_Send(rs05_t *m)
     }
     else if (m->mode == RS_MODE_MIT)
     {
-        if (m->trajectory_pending)
-            RS05_BeginPositionTrajectory(m, now);
-        RS05_UpdatePositionTrajectory(m, now);
+        RS05_ServicePositionTrajectory(m, now);
         pos = (float)m->direction * m->reference_position;
         vel = (float)m->direction * m->reference_velocity;
         kp = m->mit_kp;
@@ -459,45 +470,37 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     bool recovering;
 
     if (!m || !f || f->hfdcan != m->hcan || f->id_type != FDCAN_EXTENDED_ID || f->length != 8U)
-    {
         return false;
-    }
 
     cmd = (uint8_t)((f->id >> 24) & 0x1FU);
-
     if (cmd != RS05_CMD_FEEDBACK || (uint8_t)f->id != RS05_HOST_ID || (uint8_t)(f->id >> 8) != m->id)
-    {
         return false;
-    }
 
     m->fault = (uint8_t)((f->id >> 16) & 0x3FU);
     m->feedback_state = (uint8_t)((f->id >> 22) & 0x03U);
     m->enabled = (m->feedback_state == 2U) && (m->fault == 0U);
-
     m->single_position = (float)m->direction * dec(rdbe(&f->data[0]), RS05_POSITION_MIN, RS05_POSITION_MAX);
-
     m->velocity = dec(rdbe(&f->data[2]), -RS05_VELOCITY_MAX, RS05_VELOCITY_MAX);
-
     m->torque = dec(rdbe(&f->data[4]), -RS05_TORQUE_MAX, RS05_TORQUE_MAX);
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
 
     recovering = !m->feedback_valid;
-    if (!m->ever_feedback_received)
+    if (recovering)
     {
-        /* 暂时不在首次反馈时归一化到 ±180°。 */
-        m->continuous_position = m->single_position;
+        if (!m->continuous_valid)
+            m->continuous_position = m->single_position;
         m->continuous_valid = true;
-
+        m->feedback_valid = true;
+        m->feedback_recovery_pending = false;
+        m->ever_feedback_received = true;
     }
+
+    if (m->mechanical_zero_request && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD)
+        m->continuous_position = 0.0f;
     else if (m->continuous_valid)
-    {
         m->continuous_position += remainderf(m->single_position - remainderf(m->continuous_position, RS05_ANGLE_PERIOD), RS05_ANGLE_PERIOD);
-    }
-    m->position = m->continuous_position;
-    m->feedback_valid = true;
-    m->feedback_recovery_pending = false;
-    m->ever_feedback_received = true;
 
+    m->position = m->continuous_position;
     if (recovering)
     {
         m->hold_position = m->position;
@@ -509,14 +512,11 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
         m->startup_hold_active = false;
         m->recovery_trajectory = false;
     }
-
     m->offline_latched = false;
     m->feedback_recovery_pending = false;
     m->last_feedback_tick = HAL_GetTick();
-
     return true;
 }
-
 static bool RS05_SendSetZero(rs05_t *motor)
 {
     uint8_t data[8] = {1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
@@ -603,16 +603,8 @@ void RS05_Service(rs05_t *m)
             m->reconnect_retry_tick = now;
             (void)RS05_BuildSpecial(m, RS05_ENABLE);
         }
-    }
-
-    if (!m->feedback_valid || !m->enabled)
-    {
-        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
-        {
-            m->reconnect_retry_tick = now;
-            (void)RS05_BuildSpecial(m, RS05_ENABLE);
-        }
-        return;
+        m->fault = 0U;
+        m->feedback_state = 0U;
     }
 
     if (m->mechanical_zero_request)
@@ -630,6 +622,13 @@ void RS05_Service(rs05_t *m)
         else
         {
             (void)RS05_PollFeedback(m);
+            if (m->feedback_valid && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD)
+            {
+                RS05_CompleteMechanicalZeroCalibration(m);
+                m->reconnect_retry_tick = now;
+                (void)RS05_BuildSpecial(m, RS05_ENABLE);
+                return;
+            }
             if ((uint32_t)(now - m->zero_retry_tick) >= 100U &&
                 (!m->feedback_valid || fabsf(m->single_position) > RS05_ZERO_POSITION_TOLERANCE_RAD))
             {
@@ -639,6 +638,16 @@ void RS05_Service(rs05_t *m)
         }
         return;
     }
+    if (!m->feedback_valid || !m->enabled)
+    {
+        if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
+        {
+            m->reconnect_retry_tick = now;
+            (void)RS05_BuildSpecial(m, RS05_ENABLE);
+        }
+        return;
+    }
+
     if (m->mode == RS_MODE_POSITION || m->mode == RS_MODE_SPEED || m->mode == RS_MODE_DAMPING || m->mode == RS_MODE_MIT)
     {
         if ((uint32_t)(now - m->last_control_tick) >= 2U)
