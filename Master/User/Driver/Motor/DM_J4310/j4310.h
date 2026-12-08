@@ -95,8 +95,6 @@ typedef struct
     float kd;
     j4310_feedback_t feedback;
     float last_raw_position_rad;
-    float position_offset_rad;
-    float software_zero_offset_rad;
     uint8_t startup_enable_countdown;
     bool position_tracking_valid;
     bool offline_latched;
@@ -159,8 +157,6 @@ bool J4310_OnFrame(j4310_t *motor,
 
 void J4310_GetPositionDegrees(const j4310_t *motor,
                               volatile float *position_degrees);
-
-void J4310_ResetSoftwareZero(j4310_t *motor);
 
 void J4310_BuildEnable(const j4310_t *motor,
                        can_frame_t *frame);

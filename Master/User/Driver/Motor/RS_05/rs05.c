@@ -543,7 +543,6 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
     if (motor == NULL)
         return;
     motor->continuous_position = 0.0f;
-    motor->software_zero_offset = 0.0f;
     motor->position = 0.0f;
     motor->hold_position = 0.0f;
     motor->reference_position = 0.0f;
@@ -557,21 +556,6 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
     PID_Reset(&motor->cascade_position_pid);
     PID_Reset(&motor->cascade_speed_pid);
 }
-void RS05_ResetSoftwareZero(rs05_t *motor)
-{
-    if (motor == NULL || !motor->continuous_valid) return;
-    motor->continuous_position = 0.0f;
-    motor->software_zero_offset = 0.0f;
-    motor->position = 0.0f;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->target = 0.0f;
-    motor->trajectory_pending = false;
-    motor->trajectory_active = false;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
-}
-
 void RS05_GetPositionDegrees(const rs05_t *m, volatile float *position_degrees)
 {
     if (position_degrees != NULL)

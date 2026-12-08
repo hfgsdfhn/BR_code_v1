@@ -80,15 +80,35 @@ static bool SuctionCup_PositionControlAllowed(void)
     }
     else if (pc3 != suction_previous_pc3)
     {
-        suction_position_hold = true;
-        for (side = 0U; side < 2U; ++side)
+        if (pc3)
         {
-            for (axis = 0U; axis < 3U; ++axis)
-                suction_pc3_targets[side][axis] = suction_target[side][axis];
+            /* Entering automatic mode keeps both cups at their current feedback positions. */
+            for (side = 0U; side < 2U; ++side)
+            {
+                for (axis = 0U; axis < 3U; ++axis)
+                {
+                    bool feedback_online =
+                        (side == ucup && axis < 2U && m2006_ucup[axis].feedback_online) ||
+                        (side == dcup && ((axis < 2U && m2006_dcup[axis].feedback_online) ||
+                                          (axis == 2U && m3508_dcup[0].feedback_online)));
+                    if (feedback_online)
+                        suction_target[side][axis] = suction_feedback_angle[side][axis];
+                    suction_pc3_targets[side][axis] = suction_target[side][axis];
+                }
+            }
+            suction_position_hold = false;
+        }
+        else
+        {
+            suction_position_hold = true;
+            for (side = 0U; side < 2U; ++side)
+            {
+                for (axis = 0U; axis < 3U; ++axis)
+                    suction_pc3_targets[side][axis] = suction_target[side][axis];
+            }
         }
         suction_previous_pc3 = pc3;
     }
-
     if (suction_position_hold && SuctionCup_TargetsChanged())
         suction_position_hold = false;
     /* Startup zero calibration always has priority over the PC3 mode. */

@@ -79,7 +79,6 @@ typedef struct
     volatile bool enabled;
     volatile uint8_t feedback_state;
     float continuous_position;
-    float software_zero_offset;
     bool continuous_valid;
     bool angle_store_pending;
     volatile bool offline_latched;
@@ -138,7 +137,6 @@ void RS00_Service(rs00_t *motor);
 void RS00_GetPositionDegrees(const rs00_t *motor,
                              volatile float *position_degrees);
 
-void RS00_ResetSoftwareZero(rs00_t *motor);
 
 void RS00_SetTargetMIT(rs00_t *motor, rs_mode_t mode, float tau_nm, float output_degrees);
 #define RS00_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME
