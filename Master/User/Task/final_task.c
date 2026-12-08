@@ -9,10 +9,10 @@
 
 
 osThreadId_t Final_TaskHandle;
-osThreadId_t Status_TaskHandle;
-osThreadId_t SuctionCup_TaskHandle;
-osThreadId_t Arm_TaskHandle;
-osThreadId_t Chassis_TaskHandle;
+//osThreadId_t Status_TaskHandle;
+//osThreadId_t SuctionCup_TaskHandle;
+//osThreadId_t Arm_TaskHandle;
+//osThreadId_t Chassis_TaskHandle;
 
 send_to_final_t g_final_state;
 volatile uint8_t final_depth_block_detected = 1U;

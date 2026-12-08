@@ -18,7 +18,8 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "cmsis_os.h"
+#include "FreeRTOS.h"
+#include "cmsis_os2.h"
 #include "bdma.h"
 #include "dma.h"
 #include "fdcan.h"
@@ -99,7 +100,7 @@ int main(void)
 
   /* USER CODE END Init */
 
-  /* Co nfigure the system clock */
+  /* Configure the system clock */
   SystemClock_Config();
 
   /* Configure the peripherals common clocks */
