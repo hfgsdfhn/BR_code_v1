@@ -3,12 +3,7 @@
 #include "my_main.h"
 
 extern void XpDjBoard_H723_SendFeedback(const m2006_t *motor);
-
-#define BOARD_CUP_DEFAULT_DT_S 0.001f
-#define BOARD_CUP_MIN_DT_S 0.0005f
-#define BOARD_CUP_MAX_DT_S 0.05f
-static uint32_t cup_last_step_tick;
-static float cup_seconds_per_tick = 0.001f;
+extern void XpDjBoard_H723_SendJ4310Feedback(const j4310_t *motor);
 
 void SuctionCup_Task(void *argument)
 {
@@ -16,34 +11,29 @@ void SuctionCup_Task(void *argument)
 
     (void)argument;
     Board_CupTaskInit();
-    cup_seconds_per_tick = 1.0f / (float)osKernelGetTickFreq();
-    cup_last_step_tick = osKernelGetTickCount();
+    const uint32_t period_ticks = (osKernelGetTickFreq() * 2U + 999U) / 1000U;
 
     next_tick = osKernelGetTickCount();
     for (;;)
     {
-        uint32_t now_tick = osKernelGetTickCount();
-        float dt_s = (float)(uint32_t)(now_tick - cup_last_step_tick) * cup_seconds_per_tick;
-
-        cup_last_step_tick = now_tick;
-        if ((dt_s < BOARD_CUP_MIN_DT_S) || (dt_s > BOARD_CUP_MAX_DT_S))
-            dt_s = BOARD_CUP_DEFAULT_DT_S;
-
         BspCan_ProcessRx();
         BspCan_UpdateRates();
         for (uint8_t i = 0U; i < 2U; i++)
         {
             if (!board_cup_enable)
                 M2006_SetTargetDeferred(&board_m2006[i], M2006_MODE_STOP, 0.0f);
-            (void)M2006_Update(&board_m2006[i], dt_s);
+            (void)M2006_Update(&board_m2006[i], M2006_TARGET_UPDATE_PERIOD_S);
             XpDjBoard_H723_SendFeedback(&board_m2006[i]);
         }
 
+        J4310_Service(&board_j4310, 0.0f, HAL_GetTick());
+        Board_CupStartupStep();
+        XpDjBoard_H723_SendJ4310Feedback(&board_j4310);
         (void)M2006_SendGroup(&hcan2, 1U);
 
         Board_CanStatusStep();
 
-        next_tick += 1U;
+        next_tick += period_ticks;
         (void)osDelayUntil(next_tick);
     }
 }

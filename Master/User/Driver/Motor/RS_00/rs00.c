@@ -468,35 +468,12 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
 
     recovering = !m->feedback_valid;
 
-    if (recovering)
-    {
-
-        if (!m->continuous_valid)
-        {
-            /* 暂时不在首次反馈时归一化到 ±180°。 */
-            m->continuous_position = m->single_position;
-        }
-
-
-        m->continuous_valid = true;
-        m->feedback_valid = true;
-        m->feedback_recovery_pending = false;
-
-        m->ever_feedback_received = true;
-    }
-
-    if (m->set_zero_position_request != 0U &&
-        fabsf(m->single_position) <= RS00_ZERO_POSITION_TOLERANCE_RAD)
-    {
-        m->continuous_position = 0.0f;
-    }
-    else if (m->continuous_valid)
-    {
-        m->continuous_position +=
-            remainderf(m->single_position - remainderf(m->continuous_position, RS00_ANGLE_PERIOD), RS00_ANGLE_PERIOD);
-    }
-
-    m->position = m->continuous_position;
+    m->continuous_position = m->single_position;
+    m->continuous_valid = true;
+    m->feedback_valid = true;
+    m->feedback_recovery_pending = false;
+    m->ever_feedback_received = true;
+    m->position = m->single_position;
 
     if (recovering)
     {

@@ -9,7 +9,6 @@
 extern volatile uint8_t gpio_pb6;
 extern volatile uint8_t gpio_pb7;
 extern volatile uint8_t gpio_pd7;
-extern volatile uint8_t gpio_pd6;
 extern volatile uint8_t gpio_pd1;
 extern volatile uint8_t gpio_pd3;
 extern volatile uint8_t gpio_pd4;

@@ -113,8 +113,6 @@ void Error_Handler(void);
 #define CAN1_RX_GPIO_Port GPIOA
 #define CAN1_TX_Pin GPIO_PIN_12
 #define CAN1_TX_GPIO_Port GPIOA
-#define ENCODER_CS_Pin GPIO_PIN_15
-#define ENCODER_CS_GPIO_Port GPIOA
 #define UART5_TX_Pin GPIO_PIN_12
 #define UART5_TX_GPIO_Port GPIOC
 #define UART5_RX_Pin GPIO_PIN_2

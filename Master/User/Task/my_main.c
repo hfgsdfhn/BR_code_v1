@@ -1,4 +1,4 @@
-
+﻿
 #include "ethernet.h"
 #include "my_main.h"
 #include "upper.h"
@@ -22,7 +22,7 @@ m2006_t m2006_dcup[2];
 m3508_t m3508_dcup[1];
 rs00_t rs00_larm[2], rs00_rarm[2];
 rs05_t rs05_larm, rs05_rarm;
-j4310_t j4310_larm, j4310_rarm;
+j4310_t j4310_larm, j4310_rarm, j4310_ucup;
 rs01_t rs01_rarm;
 
 volatile Error_Code g_error_code = ERROR_CODE_NONE;
@@ -80,6 +80,7 @@ void My_Init(void)
 
     M2006_Init(&m2006_ucup[0], &hfdcan3, 2U, -1);
     M2006_Init(&m2006_ucup[1], &hfdcan3, 3U, -1);
+    J4310_Init(&j4310_ucup, &hfdcan3, 6U, -1);
     
     m2006_ucup[0].max_output_angle_deg = BR_M2006_UPPER_CUP_ID2_MAX_DEG;
     m2006_dcup[0].max_output_angle_deg = BR_M2006_LOWER_CUP_ID2_MAX_DEG;

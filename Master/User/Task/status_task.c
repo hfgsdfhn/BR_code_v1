@@ -1,4 +1,4 @@
-﻿#include "status_task.h"
+#include "status_task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -19,11 +19,14 @@ osMessageQueueId_t Final_QueueHandle;
 volatile uint8_t gpio_pb6 = 0U;
 volatile uint8_t gpio_pb7 = 0U;
 volatile uint8_t gpio_pd7 = 0U;
-volatile uint8_t gpio_pd6 = 0U;
 volatile uint8_t gpio_pd1 = 0U;
 volatile uint8_t gpio_pd3 = 0U;
 volatile uint8_t gpio_pd4 = 0U;
 volatile uint8_t gpio_pd5 = 0U;
+volatile uint8_t gpio_pc10 = 0U;
+volatile uint8_t gpio_pc11 = 1U;
+static uint32_t gpio_pc10_high_deadline;
+static uint8_t gpio_pc10_pulse_active;
 
 //Input
 volatile uint8_t gpio_pa8 = 0U;
@@ -50,8 +53,10 @@ uint8_t gpio_pc9_flag;
 
 void Status_InitGpio(void)
 {
-    gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd7 = 0U; gpio_pd6 = 0U;
+    gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd7 = 0U;
     gpio_pd1 = 0U; gpio_pd3 = 0U; gpio_pd4 = 0U; gpio_pd5 = 0U;
+    gpio_pc10 = 0U; gpio_pc11 = 1U;
+    gpio_pc10_high_deadline = 0U; gpio_pc10_pulse_active = 0U;
 }
 
 void receive_chassis(send_to_chassis_t *send)
@@ -67,16 +72,43 @@ void receive_chassis(send_to_chassis_t *send)
     }
 }
 
+void Status_SetManualRightOutput(uint8_t right_active)
+{
+    if (right_active != 0U)
+    {
+        gpio_pc11 = 0U;
+        gpio_pc10 = 1U;
+        gpio_pc10_high_deadline = HAL_GetTick() + 1000U;
+        gpio_pc10_pulse_active = 1U;
+    }
+    else
+    {
+        gpio_pc11 = 1U;
+        gpio_pc10 = 0U;
+        gpio_pc10_pulse_active = 0U;
+    }
+}
+
+void Status_ToggleManualRightOutput(void)
+{
+    Status_SetManualRightOutput(gpio_pc11 != 0U ? 1U : 0U);
+}
 void Status_ApplyGpio(void)
 {
+    if (gpio_pc10_pulse_active != 0U && (int32_t)(HAL_GetTick() - gpio_pc10_high_deadline) >= 0)
+    {
+        gpio_pc10 = 0U;
+        gpio_pc10_pulse_active = 0U;
+    }
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, gpio_pb6 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, gpio_pb7 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_7, gpio_pd7 ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_6, gpio_pd6 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_1, gpio_pd1 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_3, gpio_pd3 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_4, gpio_pd4 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_5, gpio_pd5 ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, gpio_pc11 ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, gpio_pc10 ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
     if (HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_8) && gpio_pa8_flag < GPIO_INPUT_COUNT)gpio_pa8_flag++;
     else if(!HAL_GPIO_ReadPin(GPIOA,GPIO_PIN_8) && gpio_pa8_flag >0)gpio_pa8_flag--;

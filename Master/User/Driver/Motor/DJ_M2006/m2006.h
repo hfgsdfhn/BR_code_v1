@@ -50,7 +50,8 @@ typedef struct
     int direction;
     uint16_t encoder;
     uint16_t last_encoder;
-    int32_t total_encoder;
+    int32_t total_encoder; /* Cumulative count since first feedback. */
+    int32_t zero_encoder;
     float output_ratio;
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;

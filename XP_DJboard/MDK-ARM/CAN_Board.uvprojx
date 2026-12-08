@@ -623,6 +623,16 @@
               <FilePath>..\User\H723.h</FilePath>
             </File>
             <File>
+              <FileName>j4310.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\j4310.c</FilePath>
+            </File>
+            <File>
+              <FileName>j4310.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\j4310.h</FilePath>
+            </File>
+            <File>
               <FileName>m2006.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\m2006.c</FilePath>

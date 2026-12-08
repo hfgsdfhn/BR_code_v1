@@ -461,17 +461,8 @@ bool J4310_OnFrame(j4310_t *motor,
     was_fault_active = motor->fault_active;
     motor->feedback.state = frame->data[0] >> 4U;
     raw_position_rad = motor->direction * J4310_UintToFloat(position, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
-    if (!motor->position_tracking_valid)
-    {
-        /* 暂时不在首次反馈时归一化到 ±180°。 */
-        motor->feedback.position_rad = raw_position_rad;
-        motor->position_tracking_valid = true;
-    }
-    else
-    {
-        motor->feedback.position_rad +=
-            remainderf(raw_position_rad - remainderf(motor->feedback.position_rad, J4310_TWO_PI), J4310_TWO_PI);
-    }
+    motor->feedback.position_rad = raw_position_rad;
+    motor->position_tracking_valid = true;
     if (motor->set_zero_position_request != 0U &&
         fabsf(raw_position_rad) <= J4310_ZERO_POSITION_TOLERANCE_RAD)
     {

@@ -92,7 +92,7 @@ void M2006_ResetSoftwareZero(m2006_t *motor)
 {
     if (motor == NULL || !motor->received)
         return;
-    motor->total_encoder = 0;
+    motor->zero_encoder = motor->total_encoder;
     motor->position_rad = 0.0f;
     motor->target_position_rad = 0.0f;
     motor->reference_position_rad = 0.0f;
@@ -282,7 +282,7 @@ bool M2006_OnFrame(m2006_t *motor,
     }
     motor->last_encoder = motor->encoder;
     motor->position_rad =
-        motor->direction * (float)motor->total_encoder * TWO_PI / (M2006_ENCODER_COUNT * M2006_REDUCTION_RATIO);
+        motor->direction * (float)(motor->total_encoder - motor->zero_encoder) * TWO_PI / (M2006_ENCODER_COUNT * M2006_REDUCTION_RATIO);
     motor->speed_rad_s = motor->direction * (float)motor->speed_rpm * RPM_TO_RAD_S / M2006_REDUCTION_RATIO;
 
     if (first_feedback)

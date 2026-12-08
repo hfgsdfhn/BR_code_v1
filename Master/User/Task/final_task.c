@@ -1,4 +1,4 @@
-#include "final_task.h"
+﻿#include "final_task.h"
 #include "../Communication/guangdian.h"
 #include <math.h>
 #include <string.h>
@@ -279,7 +279,7 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PLACE:
         if (Final_SingleArmPoseReached5(ARM_RARM_INDEX, arm_pose_pd15[ARM_RARM_INDEX]))
         {
-            gpio_pd6 = 1U;
+            Status_SetManualRightOutput(1U);
             pd13_flow = PD13_FLOW_IDLE;
             active_key = AUTO_KEY_NONE;
         }
@@ -417,7 +417,7 @@ static void Final_ProcessPD11(void)
             if (Final_CupM3508Reached(0.0f))
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
-                pd11_wait_deadline = HAL_GetTick() + 500U;
+                pd11_wait_deadline = HAL_GetTick() + 100U;
                 pd11_flow = PD11_FLOW_HOLD2;
             }
             break;
@@ -831,8 +831,8 @@ static void Final_AutoStep(void)
     {
         Final_ResetAllAutoState();
         if (pa8_pressed) { gpio_pd5 = 0U; arm_auto_target = 3U; }
-        else if (pa11_pressed) { gpio_pd6 = 0U; arm_auto_target = 4U; }
-        else { gpio_pd5 = 0U; gpio_pd6 = 0U; arm_auto_target = 5U; }
+        else if (pa11_pressed) { Status_SetManualRightOutput(0U); arm_auto_target = 4U; }
+        else { gpio_pd5 = 0U; Status_SetManualRightOutput(0U); arm_auto_target = 5U; }
         if (arm_auto_target == 3U) Arm_ApplySinglePose(ARM_LARM_INDEX, arm_pose_pd11[ARM_LARM_INDEX]);
         else if (arm_auto_target == 4U) Arm_ApplySinglePose(ARM_RARM_INDEX, arm_pose_pd11[ARM_RARM_INDEX]);
         else Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);

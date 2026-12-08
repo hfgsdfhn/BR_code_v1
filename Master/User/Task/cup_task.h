@@ -3,6 +3,8 @@
 #define SUCTION_CUP_H
 #include "../Driver/Motor/DJ_M2006/m2006.h"
 #include "../Driver/Motor/DJ_M3508/m3508.h"
+#include "../Driver/Motor/DM_J4310/j4310.h"
+extern j4310_t j4310_ucup;
 #include "../Peripheral/CAN/bsp_can.h"
 #include "STP-23L.h"
 #include <stdbool.h>

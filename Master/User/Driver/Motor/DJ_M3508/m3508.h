@@ -47,7 +47,8 @@ typedef struct
     int direction;
     uint16_t encoder;
     uint16_t last_encoder;
-    int32_t total_encoder;
+    int32_t total_encoder; /* Cumulative count since first feedback. */
+    int32_t zero_encoder;
     int16_t speed_rpm;
     int16_t current_raw;
     float position_rad;

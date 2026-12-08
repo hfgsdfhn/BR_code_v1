@@ -98,14 +98,17 @@ extern osMessageQueueId_t Cup_QueueHandle;
 extern osMessageQueueId_t Final_QueueHandle;
 extern volatile uint8_t final_chassis_approach_active;
 
-extern volatile uint8_t gpio_pb6, gpio_pb7, gpio_pd7, gpio_pd6;
+extern volatile uint8_t gpio_pb6, gpio_pb7, gpio_pd7;
 extern volatile uint8_t gpio_pd1, gpio_pd3, gpio_pd4, gpio_pd5;
+extern volatile uint8_t gpio_pc10, gpio_pc11;
 extern volatile uint8_t gpio_pa8, gpio_pc9, gpio_pc8;
 extern uint8_t gpio_pa8_flag;
 extern uint8_t gpio_pc8_flag;
 extern uint8_t gpio_pc9_flag;
 void Status_InitGpio(void);
 void Status_ApplyGpio(void);
+void Status_SetManualRightOutput(uint8_t right_active);
+void Status_ToggleManualRightOutput(void);
 void Queue_Init(void);
 void Send_to_Chassis(void);
 void Send_to_Arm(void);
