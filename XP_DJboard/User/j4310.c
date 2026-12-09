@@ -194,8 +194,8 @@ static void J4310_BuildSpecial(const j4310_t *motor,
 {
     memset(frame, 0, sizeof(*frame));
     memset(frame->data, 0xFF, sizeof(frame->data));
-    frame->id_type = FDCAN_STANDARD_ID;
-    frame->hfdcan = motor->hcan;
+    frame->id_type = CAN_ID_STD;
+    frame->hcan = motor->hcan;
     frame->id = J4310_GetControlId(motor);
     frame->length = 8U;
     frame->data[7] = command;
@@ -286,7 +286,7 @@ static void J4310_ServicePositionTrajectory(j4310_t *motor, uint32_t now)
     J4310_SamplePositionTrajectory(motor, now);
 }
 
-HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
+HAL_StatusTypeDef J4310_Init(j4310_t *motor, CAN_HandleTypeDef *hcan,
                              uint8_t motor_id, int direction)
 {
     if (motor == NULL || hcan == NULL || motor_id == 0U)
@@ -450,8 +450,8 @@ bool J4310_OnFrame(j4310_t *motor,
     float raw_position_rad;
     bool was_fault_active;
 
-    if ((motor == NULL) || (frame == NULL) || (frame->hfdcan != motor->hcan) ||
-        (frame->id_type != FDCAN_STANDARD_ID) || (frame->id != motor->master_id) || (frame->length != 8U) ||
+    if ((motor == NULL) || (frame == NULL) || (frame->hcan != motor->hcan) ||
+        (frame->id_type != CAN_ID_STD) || (frame->id != motor->master_id) || (frame->length != 8U) ||
         ((frame->data[0] & 0x0FU) != motor->motor_id))
     {
         return false;
@@ -584,7 +584,7 @@ void J4310_BuildMit(const j4310_t *motor,
     kp_raw = J4310_FloatToUint(applied_kp, 0.0f, J4310_KP_MAX, 12U);
     kd_raw = J4310_FloatToUint(applied_kd, 0.0f, J4310_KD_MAX, 12U);
     memset(frame, 0, sizeof(*frame));
-    frame->hfdcan = motor->hcan;
+    frame->hcan = motor->hcan;
     frame->id = J4310_GetControlId(motor);
     frame->length = 8U;
     frame->data[0] = (uint8_t)(position >> 8U);
@@ -625,7 +625,7 @@ static void J4310_BuildVelocity(const j4310_t *motor, float speed_rad_s, can_fra
 
     memcpy(&raw, &protocol_speed_rad_s, sizeof(raw));
     memset(frame, 0, sizeof(*frame));
-    frame->hfdcan = motor->hcan;
+    frame->hcan = motor->hcan;
     frame->id = motor->motor_id + J4310_SPEED_ID_OFFSET;
     frame->length = 8U;
     frame->data[0] = (uint8_t)(raw & 0xFFU);
@@ -668,6 +668,10 @@ bool J4310_BuildControlFrame(j4310_t *motor,
             motor->set_zero_position_request = 0U;
             motor->zero_disable_sent = false;
             motor->zero_command_sent = false;
+            /* SET_ZERO 会先关闭电机，完成后重新走一次使能握手。 */
+            motor->startup_hold_pending = true;
+            motor->startup_enable_countdown = 0U;
+            motor->startup_hold_active = true;
         }
         return true;
     }
@@ -836,6 +840,21 @@ void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now)
         motor->feedback.age_cycles++;
     if (motor->feedback.received && motor->feedback.age_cycles > J4310_FEEDBACK_TIMEOUT_CYCLES)
         J4310_RequestEnable(motor);
+
+    /* 反馈已确认使能时，立即切换到 MIT 轨迹输出，避免只停留在使能握手。 */
+    if (motor->feedback.received && motor->feedback.state == J4310_STATE_ENABLED &&
+        motor->startup_hold_pending && motor->set_zero_position_request == 0U)
+    {
+        motor->mode = J4310_MODE_MIT;
+        motor->target_position_rad = 0.0f;
+        motor->target_speed_rad_s = 0.0f;
+        motor->trajectory_start_rad = motor->feedback.position_rad;
+        motor->reference_position_rad = motor->feedback.position_rad;
+        motor->reference_speed_rad_s = motor->feedback.speed_rad_s;
+        motor->trajectory_pending = fabsf(motor->feedback.position_rad) > J4310_TRAJECTORY_EPSILON_RAD;
+        motor->trajectory_active = false;
+        motor->startup_hold_pending = false;
+    }
     bool disable_sent = motor->fault_disable_sent;
     uint8_t enable_countdown = motor->startup_enable_countdown;
     if (J4310_BuildControlFrame(motor, additional_torque_nm, now, &frame) && !BspCan_Send(&frame))

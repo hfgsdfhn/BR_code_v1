@@ -76,7 +76,7 @@ typedef struct
     bool cascade_configured;
     float mit_kp, mit_kd;
 
-    FDCAN_HandleTypeDef *hcan;
+    CAN_HandleTypeDef *hcan;
     uint8_t motor_id;
     uint16_t master_id;
     int direction;
@@ -123,7 +123,7 @@ extern volatile float j4310_speed_max_acceleration_rad_s2;
 
 extern volatile float j4310_tau_ff_nm;
 
-HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
+HAL_StatusTypeDef J4310_Init(j4310_t *motor, CAN_HandleTypeDef *hcan,
                              uint8_t motor_id, int direction);
 
 void J4310_SetMode(j4310_t *motor, j4310_mode_t mode);

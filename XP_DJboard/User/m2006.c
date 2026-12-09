@@ -484,8 +484,9 @@ int16_t M2006_Update(m2006_t *motor, float dt_s)
     }
 
     index = (uint8_t)(motor->id - 1U);
+    /* 每个电机独立看门狗，单个电机掉线时只撤销该电机的电流。 */
     m2006_command_current[index] =
-        motor->received ? M2006_Calc(motor, dt_s) : 0;
+        (motor->received && motor->feedback_online) ? M2006_Calc(motor, dt_s) : 0;
     return m2006_command_current[index];
 }
 

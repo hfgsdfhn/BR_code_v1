@@ -62,7 +62,8 @@ void XpDjBoard_H723_OnHostFrame(const can_frame_t *frame, m2006_t motors[2])
         }
         if (!motors[i].startup_zero_complete)
         {
-            M2006_SetTargetDeferred(&motors[i], M2006_MODE_STOP, 0.0f);
+            if (!motors[i].startup_zero_calibrating)
+                M2006_StartSoftwareZeroCalibration(&motors[i]);
             continue;
         }
         M2006_SetTargetDeferred(&motors[i], mode, target);

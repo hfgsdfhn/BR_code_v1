@@ -678,6 +678,11 @@
               <FilePath>..\User\quintic_planner.c</FilePath>
             </File>
             <File>
+              <FileName>trapezoid_planner.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\trapezoid_planner.c</FilePath>
+            </File>
+            <File>
               <FileName>quintic_planner.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\User\quintic_planner.h</FilePath>

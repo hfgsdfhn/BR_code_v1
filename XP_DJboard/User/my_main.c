@@ -21,6 +21,8 @@ static bool board_host_frame_seen;
 static bool board_j4310_zero_request_sent;
 static bool board_j4310_zero_command_seen;
 static uint32_t board_j4310_zero_command_tick;
+static bool board_m2006_id2_hold_applied;
+static bool board_j4310_hold_applied;
 
 void Board_CanHostFrameParsed(void)
 {
@@ -82,12 +84,39 @@ void My_Main(void)
 
 bool Board_CupJ4310StartupLock(void)
 {
-    return !board_m2006[1].startup_zero_complete;
+    return board_j4310.startup_hold_pending || board_j4310.set_zero_position_request != 0U ||
+           !board_j4310_zero_command_seen;
 }
 
 void Board_CupStartupStep(void)
 {
     uint32_t now = HAL_GetTick();
+
+    if (!board_m2006[0].startup_zero_complete && !board_m2006[0].startup_zero_calibrating)
+        M2006_StartSoftwareZeroCalibration(&board_m2006[0]);
+
+    if (board_j4310.feedback.received && board_j4310.feedback.state == J4310_STATE_ENABLED &&
+        board_j4310.startup_hold_pending && !board_j4310.set_zero_position_request)
+    {
+        board_j4310.mode = J4310_MODE_MIT;
+        board_j4310.target_position_rad = 0.0f;
+        board_j4310.target_speed_rad_s = 0.0f;
+        board_j4310.trajectory_start_rad = board_j4310.feedback.position_rad;
+        board_j4310.reference_position_rad = board_j4310.feedback.position_rad;
+        board_j4310.reference_speed_rad_s = board_j4310.feedback.speed_rad_s;
+        board_j4310.trajectory_pending = fabsf(board_j4310.feedback.position_rad) > J4310_TRAJECTORY_EPSILON_RAD;
+        board_j4310.trajectory_active = false;
+        board_j4310.startup_hold_pending = false;
+    }
+
+    if (!board_j4310_zero_command_seen && !board_j4310_hold_applied)
+        J4310_SetTargetMIT(&board_j4310, J4310_MODE_MIT, 0.0f, 0.0f);
+
+    if (board_m2006[0].startup_zero_complete && !board_m2006_id2_hold_applied)
+    {
+        M2006_SetTargetDeferred(&board_m2006[0], M2006_MODE_POSITION, 5.0f);
+        board_m2006_id2_hold_applied = true;
+    }
 
     if (!board_j4310_zero_request_sent && board_j4310.feedback.received &&
         board_j4310.feedback.state == J4310_STATE_ENABLED &&
@@ -104,6 +133,14 @@ void Board_CupStartupStep(void)
     {
         board_j4310_zero_command_seen = true;
         board_j4310_zero_command_tick = now;
+    }
+
+    if (board_j4310_zero_command_seen && !board_j4310.startup_hold_pending &&
+        board_j4310.set_zero_position_request == 0U && board_j4310.feedback.received &&
+        board_j4310.feedback.state == J4310_STATE_ENABLED && !board_j4310_hold_applied)
+    {
+        J4310_SetTargetMIT(&board_j4310, J4310_MODE_MIT, 0.0f, 5.0f);
+        board_j4310_hold_applied = true;
     }
 
     if (board_j4310_zero_command_seen && !board_m2006[1].startup_zero_calibrating &&
