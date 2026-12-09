@@ -4,5 +4,4 @@
 #include <stdbool.h>
 void XpDjBoard_SendTargets(uint8_t suction_enable);
 bool XpDjBoard_OnFrame(const can_frame_t *frame);
-void XpDjBoard_SendJ4310Target(uint8_t enable);
 #endif

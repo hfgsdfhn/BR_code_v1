@@ -31,7 +31,7 @@
 #define J4310_SPEED_ID_OFFSET 0x200U
 #define J4310_TRAJECTORY_PERIOD_MS 1U
 #define J4310_TRAJECTORY_EPSILON_RAD 0.0001f
-#define J4310_DEFAULT_MASTER_ID 0x04U
+#define J4310_UCUP_STARTUP_POSITION_DEG 0.0f
 #define J4310_FEEDBACK_TIMEOUT_CYCLES 20U
 
 typedef struct
@@ -124,7 +124,7 @@ extern volatile float j4310_speed_max_acceleration_rad_s2;
 extern volatile float j4310_tau_ff_nm;
 
 HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
-                             uint8_t motor_id, int direction);
+                             uint8_t motor_id, uint16_t master_id, int direction);
 
 void J4310_SetMode(j4310_t *motor, j4310_mode_t mode);
 

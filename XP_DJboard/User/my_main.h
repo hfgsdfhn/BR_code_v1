@@ -3,7 +3,7 @@
 #include "bsp_can.h"
 #include "m2006.h"
 #include "main.h"
-extern m2006_t board_m2006[2];
+extern m2006_t board_m2006[1];
 extern volatile uint8_t board_cup_enable;
 void Board_CupTaskInit(void);
 void My_Main(void);

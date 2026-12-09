@@ -83,6 +83,13 @@ volatile float br_root_m2006_speed_kp = BR_ROOT_M2006_SPEED_KP;
 volatile float br_root_m2006_speed_ki = BR_ROOT_M2006_SPEED_KI;
 volatile float br_root_m2006_speed_kd = BR_ROOT_M2006_SPEED_KD;
 
+volatile float br_el05_ucup_mit_kp = BR_EL05_UCUP_MIT_KP;
+volatile float br_el05_ucup_mit_kd = BR_EL05_UCUP_MIT_KD;
+
+volatile float br_j4310_ucup_mit_kp = BR_J4310_UCUP_MIT_KP;
+volatile float br_j4310_ucup_mit_kd = BR_J4310_UCUP_MIT_KD;
+volatile float br_j4310_ucup_trajectory_time_s = BR_J4310_UCUP_TRAJECTORY_TIME_S;
+
 volatile float br_m2006_cup0_position_kp = BR_M2006_CUP0_POSITION_KP;
 volatile float br_m2006_cup0_position_ki = BR_M2006_CUP0_POSITION_KI;
 volatile float br_m2006_cup0_position_kd = BR_M2006_CUP0_POSITION_KD;
@@ -445,8 +452,6 @@ static void Upper_ConfigureM2006Gains(void)
     Upper_ConfigurePidGains(&m2006_ucup[0].speed_pid, br_m2006_cup0_speed_kp, br_m2006_cup0_speed_ki, br_m2006_cup0_speed_kd);
     Upper_ConfigurePidGains(&m2006_dcup[1].position_pid, br_m2006_cup1_position_kp, br_m2006_cup1_position_ki, br_m2006_cup1_position_kd);
     Upper_ConfigurePidGains(&m2006_dcup[1].speed_pid, br_m2006_cup1_speed_kp, br_m2006_cup1_speed_ki, br_m2006_cup1_speed_kd);
-    Upper_ConfigurePidGains(&m2006_ucup[1].position_pid, br_m2006_cup1_position_kp, br_m2006_cup1_position_ki, br_m2006_cup1_position_kd);
-    Upper_ConfigurePidGains(&m2006_ucup[1].speed_pid, br_m2006_cup1_speed_kp, br_m2006_cup1_speed_ki, br_m2006_cup1_speed_kd);
     Upper_ConfigurePidGains(&m2006_larm.position_pid, br_root_m2006_position_kp, br_root_m2006_position_ki, br_root_m2006_position_kd);
     Upper_ConfigurePidGains(&m2006_larm.speed_pid, br_root_m2006_speed_kp, br_root_m2006_speed_ki, br_root_m2006_speed_kd);
 }
@@ -461,15 +466,18 @@ void Upper_BindMotors(upper_t *upper)
     rs00_larm[1].damping_kd = 4.0f;
     rs00_rarm[0].damping_kd = 2.0f;
     rs00_rarm[1].damping_kd = 4.0f;
+    rs05_ucup.mit_kp = br_el05_ucup_mit_kp;
+    rs05_ucup.mit_kd = br_el05_ucup_mit_kd;
+    j4310_ucup.mit_kp = br_j4310_ucup_mit_kp;
+    j4310_ucup.mit_kd = br_j4310_ucup_mit_kd;
+    j4310_ucup.trajectory_time_s = br_j4310_ucup_trajectory_time_s;
     m3508_dcup[0].trajectory_time_s = BR_AUX_M3508_TRAJECTORY_TIME_S;
     m2006_dcup[0].trajectory_time_s = BR_M2006_CUP0_TRAJECTORY_TIME_S;
     m2006_ucup[0].trajectory_time_s = BR_M2006_CUP0_TRAJECTORY_TIME_S;
     m2006_dcup[0].trajectory_enabled = BR_M2006_CUP0_USE_QUINTIC != 0U;
     m2006_ucup[0].trajectory_enabled = BR_M2006_CUP0_USE_QUINTIC != 0U;
     m2006_dcup[1].trajectory_time_s = BR_M2006_CUP1_TRAJECTORY_TIME_S;
-    m2006_ucup[1].trajectory_time_s = BR_M2006_CUP1_TRAJECTORY_TIME_S;
     m2006_dcup[1].trajectory_enabled = BR_M2006_CUP1_USE_QUINTIC != 0U;
-    m2006_ucup[1].trajectory_enabled = BR_M2006_CUP1_USE_QUINTIC != 0U;
     Upper_ConfigureM2006Gains();
     upper->arm[0] = (arm_group_t){&rs05_larm, &j4310_larm, &rs00_larm[1], &rs00_larm[0], &m2006_larm, NULL};
     upper->arm[1] = (arm_group_t){&rs05_rarm, &j4310_rarm, &rs00_rarm[1], &rs00_rarm[0], NULL, &rs01_rarm};

@@ -24,7 +24,7 @@ volatile uint8_t gpio_pd3 = 0U;
 volatile uint8_t gpio_pd4 = 0U;
 volatile uint8_t gpio_pd5 = 0U;
 volatile uint8_t gpio_pc10 = 0U;
-volatile uint8_t gpio_pc11 = 1U;
+volatile uint8_t gpio_pc11 = 0U;
 static uint32_t gpio_pc10_high_deadline;
 static uint8_t gpio_pc10_pulse_active;
 
@@ -55,7 +55,7 @@ void Status_InitGpio(void)
 {
     gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd7 = 0U;
     gpio_pd1 = 0U; gpio_pd3 = 0U; gpio_pd4 = 0U; gpio_pd5 = 0U;
-    gpio_pc10 = 0U; gpio_pc11 = 1U;
+    gpio_pc10 = 0U; gpio_pc11 = 0U;
     gpio_pc10_high_deadline = 0U; gpio_pc10_pulse_active = 0U;
 }
 
@@ -83,16 +83,12 @@ void Status_SetManualRightOutput(uint8_t right_active)
     }
     else
     {
-        gpio_pc11 = 1U;
+        gpio_pc11 = 0U;
         gpio_pc10 = 0U;
         gpio_pc10_pulse_active = 0U;
     }
 }
 
-void Status_ToggleManualRightOutput(void)
-{
-    Status_SetManualRightOutput(gpio_pc11 != 0U ? 1U : 0U);
-}
 void Status_ApplyGpio(void)
 {
     if (gpio_pc10_pulse_active != 0U && (int32_t)(HAL_GetTick() - gpio_pc10_high_deadline) >= 0)

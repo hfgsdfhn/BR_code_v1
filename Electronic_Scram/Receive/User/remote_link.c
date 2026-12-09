@@ -8,6 +8,25 @@ remote_port_t remote_lora_port;
 static uint8_t lora_frame_state;
 static uint32_t last_frame_tick;
 static uint8_t outputs_forced_high;
+#define REMOTE_TX_SIZE 1024U
+static uint8_t tx_ring[REMOTE_TX_SIZE];
+static volatile uint16_t tx_head;
+static volatile uint16_t tx_tail;
+static uint8_t tx_dma_byte;
+static uint8_t tx_dma_busy;
+static void RemoteLink_TxPump(void)
+{
+    if (tx_dma_busy || tx_tail == tx_head) return;
+    tx_dma_byte = tx_ring[tx_tail];
+    tx_tail = (uint16_t)((tx_tail + 1U) % REMOTE_TX_SIZE);
+    tx_dma_busy = (HAL_UART_Transmit_DMA(&huart1, &tx_dma_byte, 1U) == HAL_OK) ? 1U : 0U;
+}
+static void RemoteLink_ForwardByte(uint8_t byte)
+{
+    uint16_t next = (uint16_t)((tx_head + 1U) % REMOTE_TX_SIZE);
+    if (next != tx_tail) { tx_ring[tx_head] = byte; tx_head = next; }
+    RemoteLink_TxPump();
+}
 
 static void RemoteLink_SetOutputsHigh(void)
 {
@@ -83,6 +102,7 @@ void RemoteLink_Init(void)
     lora_frame_state = 0U;
     last_frame_tick = HAL_GetTick();
     outputs_forced_high = 1U;
+    tx_head = 0U; tx_tail = 0U; tx_dma_busy = 0U;
     RemoteLink_SetOutputsHigh();
     HAL_Delay(10U);
     if (RemoteLink_StartReceive(&remote_lora_port) != HAL_OK)
@@ -97,6 +117,7 @@ void RemoteLink_Process(void)
     produced = RemoteLink_UpdateReceive(&remote_lora_port);
     while (remote_lora_port.rx_consumed != produced) {
         index = remote_lora_port.rx_consumed % REMOTE_RX_SIZE;
+        RemoteLink_ForwardByte(remote_lora_port.rx_buffer[index]);
         RemoteLink_ProcessLoraByte(remote_lora_port.rx_buffer[index]);
         remote_lora_port.rx_consumed++;
     }
@@ -113,6 +134,11 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *uart, uint16_t size)
     (void)size;
     if (uart == remote_lora_port.uart && remote_lora_port.restart_requested == 0U)
         (void)RemoteLink_UpdateReceive(&remote_lora_port);
+}
+
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *uart)
+{
+    if (uart == &huart1) { tx_dma_busy = 0U; RemoteLink_TxPump(); }
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *uart)

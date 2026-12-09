@@ -31,7 +31,7 @@ void SuctionCup_Task(void *argument)
 
         BspCan_ProcessRx();
         BspCan_UpdateRates();
-        for (uint8_t i = 0U; i < 2U; i++)
+        for (uint8_t i = 0U; i < 1U; i++)
         {
             if (!board_cup_enable)
                 M2006_SetTargetDeferred(&board_m2006[i], M2006_MODE_STOP, 0.0f);

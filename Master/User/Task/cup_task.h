@@ -4,17 +4,21 @@
 #include "../Driver/Motor/DJ_M2006/m2006.h"
 #include "../Driver/Motor/DJ_M3508/m3508.h"
 #include "../Driver/Motor/DM_J4310/j4310.h"
+#include "../Driver/Motor/RS_05/rs05.h"
 extern j4310_t j4310_ucup;
 #include "../Peripheral/CAN/bsp_can.h"
 #include "STP-23L.h"
 #include <stdbool.h>
 #include <stdint.h>
 
-extern m2006_t m2006_ucup[2];
+extern m2006_t m2006_ucup[1];
+extern rs05_t rs05_ucup;
 extern m2006_t m2006_dcup[2];
 extern m3508_t m3508_dcup[1];
 
 extern volatile uint8_t suction_enable;
+/* 0: normal MIT control, 1: damping, 2: mechanical zero calibration. */
+extern volatile uint8_t j4310_ucup_control_parameter;
 extern volatile float suction_target[2][3];
 
 extern volatile float suction_feedback_angle[2][3];

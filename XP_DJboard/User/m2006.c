@@ -248,6 +248,7 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     motor->speed_rpm = (int16_t)M2006_ReadU16(&frame->data[2]);
     motor->current_raw =
         (int16_t)(motor->direction * (float)(int16_t)M2006_ReadU16(&frame->data[4]));
+    motor->temperature_c = frame->data[6];
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - motor->last_encoder;
@@ -554,7 +555,7 @@ int16_t M2006_Calc(m2006_t *motor, float dt_s)
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 5.0f);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, M2006_STARTUP_HOLD_DEG);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;

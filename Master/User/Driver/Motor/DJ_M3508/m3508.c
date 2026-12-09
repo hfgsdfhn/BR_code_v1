@@ -220,6 +220,8 @@ bool M3508_OnFrame(m3508_t *motor,
     motor->encoder = M3508_ReadU16(&frame->data[0]);
     motor->speed_rpm = (int16_t)M3508_ReadU16(&frame->data[2]);
     motor->current_raw = (int16_t)(motor->direction * (float)(int16_t)M3508_ReadU16(&frame->data[4]));
+
+    motor->temperature_c = frame->data[6];
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - motor->last_encoder;
@@ -230,6 +232,13 @@ bool M3508_OnFrame(m3508_t *motor,
     else if (difference < -4096)
     {
         difference += 8192;
+    }
+
+    /* 断线期间无法知道转子实际走过的角度，恢复反馈时重新锚定。 */
+    if (feedback_needs_reanchor)
+    {
+        motor->last_encoder = motor->encoder;
+        difference = 0;
     }
 
     if (!motor->received)
@@ -459,6 +468,7 @@ int16_t M3508_Calc(m3508_t *motor,
     float current;
     float current_raw;
 
+
     if (motor->startup_zero_calibrating)
     {
         if (motor->zero_stable_frames >= M3508_ZERO_STABLE_FRAMES)
@@ -466,7 +476,8 @@ int16_t M3508_Calc(m3508_t *motor,
             M3508_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M3508_SetTargetDeferred(motor, M3508_MODE_POSITION, 5.0f);
+            /* 回零完成后保持输出端 5 度，不能继续使用首次反馈时的 0 度目标。 */
+            M3508_SetTargetDeferred(motor, M3508_MODE_POSITION, M3508_STARTUP_HOLD_DEG);
             return 0;
         }
         motor->mode = M3508_MODE_SPEED;

@@ -30,10 +30,14 @@ typedef struct
 
 extern br_gravity_model_t br_gravity_models[2];
 
-extern volatile float br_link_37_m;
-extern volatile float br_link_6_m;
-extern volatile float br_link_21_5_m;
-extern volatile float br_link_8_m;
+extern volatile float br_larm_link_37_m;
+extern volatile float br_larm_link_6_m;
+extern volatile float br_larm_link_21_5_m;
+extern volatile float br_larm_link_8_m;
+extern volatile float br_rarm_link_37_m;
+extern volatile float br_rarm_link_6_m;
+extern volatile float br_rarm_link_21_5_m;
+extern volatile float br_rarm_link_8_m;
 
 /* Baselink offset from Joint2, cm. Reserved for future coordinate transforms. */
 extern volatile float br_baselink_offset_cm[3];

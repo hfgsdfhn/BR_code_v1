@@ -108,7 +108,6 @@ extern uint8_t gpio_pc9_flag;
 void Status_InitGpio(void);
 void Status_ApplyGpio(void);
 void Status_SetManualRightOutput(uint8_t right_active);
-void Status_ToggleManualRightOutput(void);
 void Queue_Init(void);
 void Send_to_Chassis(void);
 void Send_to_Arm(void);

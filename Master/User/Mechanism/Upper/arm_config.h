@@ -29,13 +29,13 @@ static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] =
 
 #define BR_ROOT_RS01_KP 500.0f
 #define BR_ROOT_RS01_KD 5.0f
-#define BR_SHOULDER_KP 200.0f
+#define BR_SHOULDER_KP 100.0f
 #define BR_SHOULDER_KD 5.0f
-#define BR_ELBOW_KP 200.0f
+#define BR_ELBOW_KP 100.0f
 #define BR_ELBOW_KD 5.0f
 #define BR_WRIST_KP 60.0f
 #define BR_WRIST_KD 1.5f
-#define BR_ROTATION_KP 100.0f
+#define BR_ROTATION_KP 50.0f
 #define BR_ROTATION_KD 5.0f
 #define BR_ROOT_M2006_POSITION_KP 100.247779608f
 #define BR_ROOT_M2006_POSITION_KI 100.359877560f
