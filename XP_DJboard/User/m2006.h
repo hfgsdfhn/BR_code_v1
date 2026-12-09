@@ -15,7 +15,7 @@
 #define M2006_TRAJECTORY_EPSILON 0.000001f
 #define M2006_DAMPING_GAIN_A_PER_RAD_S 1.0f
 #define M2006_DAMPING_CURRENT_LIMIT_A 2.0f
-#define M2006_FEEDBACK_TIMEOUT_CYCLES 250U
+#define M2006_FEEDBACK_TIMEOUT_CYCLES 250U /* 1ms 周期 => 500ms 反馈超时（原 250 周期 @2ms�?*/
 #define M2006_MOTOR_COUNT 8U
 #define M2006_ENCODER_COUNT 8192.0f
 #define M2006_REDUCTION_RATIO 36.0f
@@ -23,7 +23,7 @@
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
 
-#define M2006_ZERO_STABLE_FRAMES 20U
+#define M2006_ZERO_STABLE_FRAMES 20U       /* 10 consecutive feedback frames with unchanged encoder */
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_ZERO_MAX_SPEED_RPM 30
 #define RPM_TO_RAD_S 0.10471975512f
@@ -48,8 +48,7 @@ typedef struct
     int direction;
     uint16_t encoder;
     uint16_t last_encoder;
-    int32_t total_encoder; /* Cumulative count since first feedback. */
-    int32_t zero_encoder;
+    int32_t total_encoder;
     float output_ratio;
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
