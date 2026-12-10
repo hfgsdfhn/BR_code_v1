@@ -1,4 +1,4 @@
-﻿
+
 #include "quintic_planner.h"
 
 #include <math.h>

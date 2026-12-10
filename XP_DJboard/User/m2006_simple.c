@@ -1,4 +1,4 @@
-﻿#include "m2006_simple.h"
+#include "m2006_simple.h"
 #include <math.h>
 #include <string.h>
 static int16_t motor_commands[4];
@@ -105,7 +105,7 @@ void M2006_SimpleSendHostFeedback(const m2006_simple_t *m)
     memset(&f, 0, sizeof(f));
     f.hcan = m->host_can;
     f.id_type = CAN_ID_STD;
-    f.id = M2006_SIMPLE_FB_BASE + m->id;
+    f.id = M2006_SIMPLE_FB_BASE + (m->id - 1U);
     f.length = 8U;
     f.data[0] = (uint8_t)(m->encoder >> 8);
     f.data[1] = (uint8_t)m->encoder;

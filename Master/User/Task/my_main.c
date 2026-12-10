@@ -92,14 +92,17 @@ void My_Init(void)
 
     M2006_Init(&m2006_ucup[0], &hfdcan3, 2U, -1);
     m2006_ucup[0].target = M2006_STARTUP_HOLD_DEG;
-    RS05_Init(&rs05_ucup, &hfdcan3, 3U, -1);
-    J4310_Init(&j4310_ucup, &hfdcan3, 6U, 16U, -1);
+    RS05_Init(&rs05_ucup, &hfdcan3, 7U, 1);
+    suction_target[ucup][1U] = 5.0f;
+    RS05_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f, 5.0f);
+    J4310_Init(&j4310_ucup, &hfdcan3, 6U, 0x16U, -1);
+    suction_target[ucup][2U] = 0.0f;
     J4310_SetTargetMIT(&j4310_ucup, J4310_MODE_MIT, 0.0f, 0.0f);
     j4310_ucup.set_zero_position_request = 0U;
 
     M2006_Init(&m2006_larm, &hfdcan2, 1U, -1);
-    m2006_ucup[0].stall_flag = &suction_motor_stall[1][0];
-    m2006_larm.stall_flag = &m2006_larm_stall;
+
+
     RS00_Init(&rs00_larm[0], &hfdcan2, 2U, 1);
     RS00_Init(&rs00_larm[1], &hfdcan2, 3U, 1);
     J4310_Init(&j4310_larm, &hfdcan2, 4U, 4U, -1);

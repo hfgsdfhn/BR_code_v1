@@ -19,6 +19,8 @@ extern m3508_t m3508_dcup[1];
 extern volatile uint8_t suction_enable;
 /* 0: normal MIT control, 1: damping, 2: mechanical zero calibration. */
 extern volatile uint8_t j4310_ucup_control_parameter;
+/* 0: normal MIT control, 1: damping, 2: mechanical zero calibration. */
+extern volatile uint8_t rs05_ucup_control_parameter;
 extern volatile float suction_target[2][3];
 
 extern volatile float suction_feedback_angle[2][3];
@@ -37,7 +39,7 @@ void Cup_ServiceLFirstCatchStp23l(void);
 void SuctionCup_Init(void);
 void SuctionCup_OnFrame(const can_frame_t *frame);
 void SuctionCup_Service(void);
-void Cup_SetTarget(float ux, float dx, float y);
+void Cup_SetTarget(float ux, float dx, float uy, float dy);
 
 void SuctionCup_Task(void *argument);
 #endif

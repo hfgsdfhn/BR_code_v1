@@ -1,4 +1,4 @@
-﻿
+
 #ifndef QUINTIC_PLANNER_H
 #define QUINTIC_PLANNER_H
 

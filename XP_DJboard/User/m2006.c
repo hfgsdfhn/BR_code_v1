@@ -344,12 +344,19 @@ void M2006_SetTargetDeferred(m2006_t *motor, m2006_mode_t mode, float target)
         return;
     }
 
+    /* 回零后先守住 5 度起动位，直到主控真正下发位置指令再交还控制权。 */
+    if (motor->startup_hold_active && (mode != M2006_MODE_POSITION))
+    {
+        return;
+    }
+
     bool mode_changed = mode != motor->mode;
     bool target_changed;
     float target_position_rad = 0.0f;
 
     if (mode == M2006_MODE_POSITION)
     {
+        motor->startup_hold_active = false;
         target = M2006_ClampPositionDegrees(motor, target);
         target_position_rad = target * M2006_DEG_TO_RAD * motor->output_ratio;
         if (M2006_HasTravelLimit(motor))
@@ -555,7 +562,9 @@ int16_t M2006_Calc(m2006_t *motor, float dt_s)
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, M2006_STARTUP_HOLD_DEG);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 5.0f);
+            /* 锁住 5 度起动位，直到主控下发位置指令再交还控制权。 */
+            motor->startup_hold_active = true;
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;

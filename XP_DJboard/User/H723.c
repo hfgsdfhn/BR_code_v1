@@ -1,4 +1,4 @@
-#include "bsp_can.h"
+﻿#include "bsp_can.h"
 #include "can.h"
 #include "m2006.h"
 #include "my_main.h"
@@ -7,6 +7,7 @@
 #include <string.h>
 #define XP_DJBOARD_CMD_ID 0x300U
 #define XP_DJBOARD_FB_ID_BASE 0x311U
+#define XP_DJBOARD_STATUS_ID_BASE 0x321U
 static void ConfigureMotor(m2006_t *motor, float max_angle_deg, float trajectory_time_s, float position_kp, float position_ki, float speed_kp, float speed_ki)
 {
     motor->max_output_angle_deg = max_angle_deg;
@@ -24,7 +25,7 @@ void XpDjBoard_H723_ApplyLocalConfig(m2006_t motors[1])
 {
     if (!motors)
         return;
-    ConfigureMotor(&motors[0], 890.0f, 0.0f, 80.247779608f, 200.359877560f, 2.0f, 10.0f);
+    ConfigureMotor(&motors[0], 335.0f, 0.0f, 80.247779608f, 200.359877560f, 2.0f, 10.0f);
 }
 static int16_t ReadS16(const uint8_t *p)
 {
@@ -50,6 +51,26 @@ void XpDjBoard_H723_OnHostFrame(const can_frame_t *frame, m2006_t motors[1])
     }
     Board_CanHostFrameParsed();
 }
+static void XpDjBoard_H723_SendStatus(const m2006_t *motor)
+{
+    can_frame_t s = {0};
+    if (!motor || !motor->received)
+        return;
+    s.hcan = &hcan1;
+    s.id_type = CAN_ID_STD;
+    s.id = XP_DJBOARD_STATUS_ID_BASE + (motor->id - 2U);
+    s.length = 8U;
+    /* Byte 0 carries the status bitfield independently of the feedback frame. */
+    s.data[0] = (uint8_t)((motor->startup_zero_complete ? 1U : 0U) |
+                          ((motor->feedback_online ? 1U : 0U) << 1U) |
+                          ((motor->trajectory_active ? 1U : 0U) << 2U) |
+                          ((motor->trajectory_pending ? 1U : 0U) << 3U) |
+                          ((motor->startup_zero_calibrating ? 1U : 0U) << 4U));
+    if (BspCan_Send(&s))
+        Board_CanFeedbackSent();
+    else
+        Board_CanCommunicationError();
+}
 void XpDjBoard_H723_SendFeedback(const m2006_t *motor)
 {
     can_frame_t f = {0};
@@ -59,25 +80,23 @@ void XpDjBoard_H723_SendFeedback(const m2006_t *motor)
     f.id_type = CAN_ID_STD;
     f.id = XP_DJBOARD_FB_ID_BASE + (motor->id - 2U);
     f.length = 8U;
+    /* 16-bit wrapped encoder, as in the build that works: the master accumulates deltas. */
     {
-        int32_t zeroed_encoder = motor->total_encoder % 8192;
-        if (zeroed_encoder < 0)
-            zeroed_encoder += 8192;
-        f.data[0] = (uint8_t)((uint16_t)zeroed_encoder >> 8U);
-        f.data[1] = (uint8_t)zeroed_encoder;
+        int32_t wrapped = motor->total_encoder % 8192;
+        if (wrapped < 0)
+            wrapped += 8192;
+        f.data[0] = (uint8_t)((uint16_t)wrapped >> 8U);
+        f.data[1] = (uint8_t)wrapped;
     }
     f.data[2] = (uint8_t)(motor->speed_rpm >> 8U);
     f.data[3] = (uint8_t)motor->speed_rpm;
     f.data[4] = (uint8_t)(motor->current_raw >> 8U);
     f.data[5] = (uint8_t)motor->current_raw;
     f.data[6] = motor->temperature_c;
-    f.data[7] = (uint8_t)((motor->startup_zero_complete ? 1U : 0U) |
-                          ((motor->feedback_online ? 1U : 0U) << 1U) |
-                          ((motor->trajectory_active ? 1U : 0U) << 2U) |
-                          ((motor->trajectory_pending ? 1U : 0U) << 3U) |
-                          ((motor->startup_zero_calibrating ? 1U : 0U) << 4U));
     if (BspCan_Send(&f))
         Board_CanFeedbackSent();
     else
         Board_CanCommunicationError();
+    /* Classic CAN carries eight bytes, so the status bitfield travels in its own frame. */
+    XpDjBoard_H723_SendStatus(motor);
 }

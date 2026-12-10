@@ -1,4 +1,4 @@
-﻿#ifndef M2006_SIMPLE_H
+#ifndef M2006_SIMPLE_H
 #define M2006_SIMPLE_H
 #include "bsp_can.h"
 #include <stdbool.h>

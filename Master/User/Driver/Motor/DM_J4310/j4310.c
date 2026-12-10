@@ -799,6 +799,8 @@ void J4310_SetTargetMIT(j4310_t *motor, j4310_mode_t mode, float tau_nm, float o
         motor->target_sink(motor, mode, tau_nm, output_degrees);
         return;
     }
+    if (motor->motor_id == 6U && motor->startup_hold_pending)
+        output_degrees = J4310_UCUP_STARTUP_POSITION_DEG;
     if (fabsf(output_degrees * J4310_DEG_TO_RAD) > J4310_POSITION_MAX)
         return;
     float position_target = output_degrees * J4310_DEG_TO_RAD;

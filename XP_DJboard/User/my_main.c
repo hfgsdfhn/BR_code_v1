@@ -64,6 +64,7 @@ void BspCan_OnFrame(const can_frame_t *frame)
     if (frame->hcan == &hcan2)
     {
         (void)M2006_OnFrame(&board_m2006[0], frame);
+
     }
 }
 
@@ -77,6 +78,7 @@ void Board_CupTaskInit(void)
         Error_Handler();
     if (M2006_Init(&board_m2006[0], &hcan2, 2U, -1) != HAL_OK)
         Error_Handler();
+
 
     XpDjBoard_H723_ApplyLocalConfig(board_m2006);
     M2006_StartSoftwareZeroCalibration(&board_m2006[0]);

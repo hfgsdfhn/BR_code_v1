@@ -78,6 +78,9 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
         return;
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
+    motor->stall_protection_enabled = false;
+    motor->stall_latched = false;
+    motor->stall_encoder_stable_frames = 0U;
     motor->zero_stable_frames = 0U;
     motor->mode = M2006_MODE_SPEED;
     motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
@@ -252,7 +255,7 @@ bool M2006_OnFrame(m2006_t *motor,
     } else {
         motor->stall_encoder_stable_frames = 0U;
     }
-    if (!motor->startup_zero_calibrating && !motor->stall_latched && motor->stall_encoder_stable_frames >= M2006_STALL_ENCODER_STABLE_FRAMES &&
+    if (motor->stall_protection_enabled && !motor->startup_zero_calibrating && !motor->stall_latched && motor->stall_encoder_stable_frames >= M2006_STALL_ENCODER_STABLE_FRAMES &&
         (M2006_Abs((float)motor->current_raw) * M2006_CURRENT_SCALE > M2006_STALL_CURRENT_A || motor->temperature_c >= M2006_STALL_TEMPERATURE_C)) {
         motor->stall_latched = true;
         motor->stall_hold_current_a = (float)motor->current_raw * M2006_CURRENT_SCALE;
@@ -526,7 +529,8 @@ int16_t M2006_Calc(m2006_t *motor,
             M2006_ResetSoftwareZero(motor);
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
-            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, 5.0f);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, M2006_STARTUP_HOLD_DEG);
+            motor->stall_protection_enabled = (motor->stall_flag != NULL);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;
