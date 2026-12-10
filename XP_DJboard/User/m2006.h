@@ -53,6 +53,7 @@ typedef struct
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
     int16_t current_raw;
+    uint8_t temperature_c; /* Motor temperature reported in feedback byte 6. */
     float position_rad;
     bool recovery_trajectory;
     float speed_rad_s;
