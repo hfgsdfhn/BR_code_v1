@@ -89,6 +89,7 @@ static void auto_path_follow(send_to_chassis_t *status, path_name_e path)
 {
     PathFollow_Calc(&br_path[path], status->leida.x, status->leida.y,
                     &status->target_speed);
+    
     if (br_path[path].finished && fabsf(PathFollow_WrapPi((status->current_yaw) - PathFollow_WrapPi(chassis_status.target_yaw))) < 0.05f)
     {
         chassis_status.is_path_finish = path;
