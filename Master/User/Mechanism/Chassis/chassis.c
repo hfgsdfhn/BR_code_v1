@@ -10,6 +10,7 @@
 #include "board_can.h"
 #include "math.h"
 #include "pid.h"
+#include <stdlib.h>
  
 #define use_imu 1
 
