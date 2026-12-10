@@ -7,6 +7,7 @@
 #include "fdcan.h"
 #include "board_can.h"
 #include "arm_task.h"
+#include "../../Communication/xp_djboard.h"
 
 volatile uint32_t can1_cnt = 0U;
 volatile uint32_t can2_cnt = 0U;
@@ -400,6 +401,7 @@ void BspCan_OnFrame(const can_frame_t *frame)
         return;
     }
     CAN_Parse_SmallBoard(frame);
+    (void)XpDjBoard_OnFrame(frame);
     Arm_OnFrame(frame);
 }
 

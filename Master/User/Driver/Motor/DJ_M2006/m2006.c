@@ -92,7 +92,7 @@ void M2006_ResetSoftwareZero(m2006_t *motor)
 {
     if (motor == NULL || !motor->received)
         return;
-    motor->total_encoder = 0;
+    motor->zero_encoder = motor->total_encoder;
     motor->position_rad = 0.0f;
     motor->target_position_rad = 0.0f;
     motor->reference_position_rad = 0.0f;
@@ -243,6 +243,21 @@ bool M2006_OnFrame(m2006_t *motor,
     motor->encoder = M2006_ReadU16(&frame->data[0]);
     motor->speed_rpm = (int16_t)M2006_ReadU16(&frame->data[2]);
     motor->current_raw = (int16_t)(motor->direction * (float)(int16_t)M2006_ReadU16(&frame->data[4]));
+
+    motor->temperature_c = frame->data[6];
+    if (motor->startup_zero_calibrating) {
+        motor->stall_encoder_stable_frames = 0U;
+    } else if (motor->encoder == motor->last_encoder) {
+        if (motor->stall_encoder_stable_frames < M2006_STALL_ENCODER_STABLE_FRAMES) motor->stall_encoder_stable_frames++;
+    } else {
+        motor->stall_encoder_stable_frames = 0U;
+    }
+    if (!motor->startup_zero_calibrating && !motor->stall_latched && motor->stall_encoder_stable_frames >= M2006_STALL_ENCODER_STABLE_FRAMES &&
+        (M2006_Abs((float)motor->current_raw) * M2006_CURRENT_SCALE > M2006_STALL_CURRENT_A || motor->temperature_c >= M2006_STALL_TEMPERATURE_C)) {
+        motor->stall_latched = true;
+        motor->stall_hold_current_a = (float)motor->current_raw * M2006_CURRENT_SCALE;
+        if (motor->stall_flag != NULL) *motor->stall_flag = 1U;
+    }
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - motor->last_encoder;
@@ -282,7 +297,7 @@ bool M2006_OnFrame(m2006_t *motor,
     }
     motor->last_encoder = motor->encoder;
     motor->position_rad =
-        motor->direction * (float)motor->total_encoder * TWO_PI / (M2006_ENCODER_COUNT * M2006_REDUCTION_RATIO);
+        motor->direction * (float)(motor->total_encoder - motor->zero_encoder) * TWO_PI / (M2006_ENCODER_COUNT * M2006_REDUCTION_RATIO);
     motor->speed_rad_s = motor->direction * (float)motor->speed_rpm * RPM_TO_RAD_S / M2006_REDUCTION_RATIO;
 
     if (first_feedback)
@@ -498,6 +513,11 @@ int16_t M2006_Calc(m2006_t *motor,
     float target_speed;
     float current;
     float current_raw;
+
+    if (motor->stall_latched)
+    {
+        return 0;
+    }
 
     if (motor->startup_zero_calibrating)
     {

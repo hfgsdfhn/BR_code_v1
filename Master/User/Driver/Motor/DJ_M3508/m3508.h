@@ -22,6 +22,7 @@
 
 #define M3508_ZERO_STABLE_FRAMES 20U
 #define M3508_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
+#define M3508_STARTUP_HOLD_DEG      5.0f
 #define M3508_ZERO_MAX_STEP_COUNTS 128
 #define M3508_ZERO_MAX_SPEED_RPM 30
 #define RPM_TO_RAD_S 0.10471975512f
@@ -47,9 +48,11 @@ typedef struct
     int direction;
     uint16_t encoder;
     uint16_t last_encoder;
-    int32_t total_encoder;
+    int32_t total_encoder; /* Cumulative count since first feedback. */
+    int32_t zero_encoder;
     int16_t speed_rpm;
     int16_t current_raw;
+    uint8_t temperature_c;
     float position_rad;
     bool recovery_trajectory;
     float speed_rad_s;

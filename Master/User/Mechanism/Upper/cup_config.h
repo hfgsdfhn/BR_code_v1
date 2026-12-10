@@ -2,7 +2,6 @@
 #ifndef BR_CUP_CONFIG_H
 #define BR_CUP_CONFIG_H
 
-#define BR_AUX_M3508_TRAJECTORY_TIME_S 0.0f
 #define BR_M2006_UPPER_CUP_ID2_MAX_DEG 890.0f
 #define BR_M2006_LOWER_CUP_ID2_MAX_DEG 870.0f
 #define BR_M2006_CUP_ID3_MAX_DEG 190.0f
@@ -10,8 +9,14 @@
 #define BR_M2006_CUP0_TRAJECTORY_TIME_S 0.0f
 #define BR_M2006_CUP0_USE_QUINTIC 0U
 #define BR_M2006_CUP1_TRAJECTORY_TIME_S 1.0f
-#define BR_M2006_CUP1_ROTATION_TRAJECTORY_TIME_S 2.0f
 #define BR_M2006_CUP1_USE_QUINTIC 1U
+#define BR_EL05_UCUP_TRAJECTORY_TIME_S 1.0f
+#define BR_EL05_UCUP_ROTATION_TRAJECTORY_TIME_S 2.0f
+#define BR_EL05_UCUP_USE_QUINTIC 1U
+#define BR_EL05_UCUP_MIT_KP 20.0f
+#define BR_EL05_UCUP_MIT_KD 1.0f
+#define BR_J4310_UCUP_TRAJECTORY_TIME_S 0.0f
+#define BR_AUX_M3508_TRAJECTORY_TIME_S 0.0f
 
 #define BR_M2006_CUP0_POSITION_KP 70.247779608f
 #define BR_M2006_CUP0_POSITION_KI 100.359877560f
@@ -26,6 +31,9 @@
 #define BR_M2006_CUP1_SPEED_KP 2.0f
 #define BR_M2006_CUP1_SPEED_KI 10.0f
 #define BR_M2006_CUP1_SPEED_KD 0.0f
+
+#define BR_J4310_UCUP_MIT_KP 50.0f
+#define BR_J4310_UCUP_MIT_KD 1.0f
 
 typedef enum
 {
@@ -45,6 +53,13 @@ typedef enum
     CUP_END
 } cup_act_t;
 
+
+extern volatile float br_el05_ucup_mit_kp;
+extern volatile float br_el05_ucup_mit_kd;
+
+extern volatile float br_j4310_ucup_mit_kp;
+extern volatile float br_j4310_ucup_mit_kd;
+extern volatile float br_j4310_ucup_trajectory_time_s;
 
 extern volatile float br_m2006_cup0_position_kp;
 extern volatile float br_m2006_cup0_position_ki;

@@ -485,22 +485,12 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
 
     recovering = !m->feedback_valid;
-    if (recovering)
-    {
-        if (!m->continuous_valid)
-            m->continuous_position = m->single_position;
-        m->continuous_valid = true;
-        m->feedback_valid = true;
-        m->feedback_recovery_pending = false;
-        m->ever_feedback_received = true;
-    }
-
-    if (m->mechanical_zero_request && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD)
-        m->continuous_position = 0.0f;
-    else if (m->continuous_valid)
-        m->continuous_position += remainderf(m->single_position - remainderf(m->continuous_position, RS05_ANGLE_PERIOD), RS05_ANGLE_PERIOD);
-
-    m->position = m->continuous_position;
+    m->continuous_position = m->single_position;
+    m->continuous_valid = true;
+    m->feedback_valid = true;
+    m->feedback_recovery_pending = false;
+    m->ever_feedback_received = true;
+    m->position = m->single_position;
     if (recovering)
     {
         m->hold_position = m->position;
@@ -543,7 +533,6 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
     if (motor == NULL)
         return;
     motor->continuous_position = 0.0f;
-    motor->software_zero_offset = 0.0f;
     motor->position = 0.0f;
     motor->hold_position = 0.0f;
     motor->reference_position = 0.0f;
@@ -557,21 +546,6 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
     PID_Reset(&motor->cascade_position_pid);
     PID_Reset(&motor->cascade_speed_pid);
 }
-void RS05_ResetSoftwareZero(rs05_t *motor)
-{
-    if (motor == NULL || !motor->continuous_valid) return;
-    motor->continuous_position = 0.0f;
-    motor->software_zero_offset = 0.0f;
-    motor->position = 0.0f;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->target = 0.0f;
-    motor->trajectory_pending = false;
-    motor->trajectory_active = false;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
-}
-
 void RS05_GetPositionDegrees(const rs05_t *m, volatile float *position_degrees)
 {
     if (position_degrees != NULL)

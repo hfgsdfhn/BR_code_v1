@@ -466,9 +466,7 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
         m->ever_feedback_received = true;
     }
 
-    if (m->mechanical_zero_request && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
-        m->continuous_position = 0.0f;
-    else if (m->continuous_valid)
+    if (m->continuous_valid)
         m->continuous_position += remainderf(m->single_position - remainderf(m->continuous_position, RS01_ANGLE_PERIOD), RS01_ANGLE_PERIOD);
 
     m->position = m->continuous_position;
@@ -515,6 +513,7 @@ void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor)
     if (motor == NULL)
         return;
     motor->continuous_position = 0.0f;
+    motor->single_position = 0.0f;
     motor->position = 0.0f;
     motor->hold_position = 0.0f;
     motor->reference_position = 0.0f;
@@ -565,32 +564,11 @@ void RS01_Service(rs01_t *m)
 
     if (m->mechanical_zero_request)
     {
-        if (!m->zero_disable_sent)
+        /* RS01 uses its electrical angle as the zero reference. */
+        if (!m->zero_command_sent && RS01_SendSetZero(m))
         {
-            (void)RS01_BuildSpecial(m, RS01_FALSE);
-            m->zero_disable_sent = true;
-        }
-        else if (!m->zero_command_sent)
-        {
-            if (RS01_SendSetZero(m))
-                m->zero_command_sent = true;
-        }
-        else
-        {
-            (void)RS01_PollFeedback(m);
-            if (m->feedback_valid && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
-            {
-                RS01_CompleteMechanicalZeroCalibration(m);
-                m->reconnect_retry_tick = now;
-                (void)RS01_BuildSpecial(m, RS01_ENABLE);
-                return;
-            }
-            if ((uint32_t)(now - m->zero_retry_tick) >= 20U &&
-                (!m->feedback_valid || fabsf(m->single_position) > RS01_ZERO_POSITION_TOLERANCE_RAD))
-            {
-                if (RS01_SendSetZero(m))
-                    m->zero_retry_tick = now;
-            }
+            m->zero_command_sent = true;
+            RS01_CompleteMechanicalZeroCalibration(m);
         }
         return;
     }

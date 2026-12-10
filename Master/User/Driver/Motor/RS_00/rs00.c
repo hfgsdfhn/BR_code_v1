@@ -468,35 +468,12 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
 
     recovering = !m->feedback_valid;
 
-    if (recovering)
-    {
-
-        if (!m->continuous_valid)
-        {
-            /* 暂时不在首次反馈时归一化到 ±180°。 */
-            m->continuous_position = m->single_position;
-        }
-
-
-        m->continuous_valid = true;
-        m->feedback_valid = true;
-        m->feedback_recovery_pending = false;
-
-        m->ever_feedback_received = true;
-    }
-
-    if (m->set_zero_position_request != 0U &&
-        fabsf(m->single_position) <= RS00_ZERO_POSITION_TOLERANCE_RAD)
-    {
-        m->continuous_position = 0.0f;
-    }
-    else if (m->continuous_valid)
-    {
-        m->continuous_position +=
-            remainderf(m->single_position - remainderf(m->continuous_position, RS00_ANGLE_PERIOD), RS00_ANGLE_PERIOD);
-    }
-
-    m->position = m->continuous_position;
+    m->continuous_position = m->single_position;
+    m->continuous_valid = true;
+    m->feedback_valid = true;
+    m->feedback_recovery_pending = false;
+    m->ever_feedback_received = true;
+    m->position = m->single_position;
 
     if (recovering)
     {
@@ -515,20 +492,6 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
     m->last_feedback_tick = HAL_GetTick();
 
     return true;
-}
-
-void RS00_ResetSoftwareZero(rs00_t *motor)
-{
-    if (motor == NULL || !motor->continuous_valid) return;
-    motor->software_zero_offset = motor->continuous_position;
-    motor->position = 0.0f;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->target = 0.0f;
-    motor->trajectory_pending = false;
-    motor->trajectory_active = false;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
 }
 
 void RS00_GetPositionDegrees(const rs00_t *m, volatile float *position_degrees)
@@ -587,7 +550,6 @@ void RS00_Service(rs00_t *m)
         if (m->feedback_valid && fabsf(m->single_position) <= RS00_ZERO_POSITION_TOLERANCE_RAD)
         {
             m->continuous_position = 0.0f;
-            m->software_zero_offset = 0.0f;
             m->position = 0.0f;
             m->hold_position = 0.0f;
             m->reference_position = 0.0f;

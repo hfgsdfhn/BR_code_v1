@@ -60,5 +60,7 @@ extern volatile uint8_t g_whole_yaw_manual;
 
 
 extern volatile uint8_t g_rs_recovery_motion_release;
+extern volatile uint8_t suction_motor_stall[2][3];
+extern volatile uint8_t m2006_larm_stall;
 
 #endif

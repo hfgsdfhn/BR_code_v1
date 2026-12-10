@@ -1,4 +1,4 @@
-#include "final_task.h"
+﻿#include "final_task.h"
 #include "../Communication/guangdian.h"
 #include <math.h>
 #include <string.h>
@@ -7,85 +7,10 @@
 #include "cup_task.h"
 #include "status_task.h"
 
-
-
 send_to_final_t g_final_state;
 volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
-
-void auto_cup(cup_act_t cup_action)
-{
-    static cup_act_t active_action = CUP_END;
-    if (active_action != cup_action)
-    {
-        Cup_ResetAction();
-        active_action = cup_action;
-    }
-    switch (cup_action)
-    {
-    case CUP_PREPARE:
-        Cup_SetTarget(125.0f, 125.0f, 100.0f);
-        gpio_pb7 = 1U;
-        gpio_pd4 = 1U;
-        gpio_pd7 = 0U;
-        gpio_pb6 = 0U;
-        break;
-    case CUP_LFIRST_CATCH:
-        Cup_ServiceLFirstCatchStp23l();
-        break;
-    case CUP_LFIRST_PLACE:
-
-        break;
-    case CUP_LSECOND_CATCH:
-
-        break;
-    case CUP_LSECOND_PLACE:
-
-        break;
-    case CUP_LTHIRD_CATCH:
-
-        break;
-    case CUP_LTHIRD_PLACE:
-
-        break;
-    case CUP_END:
-        Cup_SetTarget(5.0f, 5.0f, 5.0f);
-        gpio_pb7 = 0U;
-        gpio_pd4 = 0U;
-        gpio_pd7 = 0U;
-        gpio_pb6 = 0U;
-        break;
-    default:
-        break;
-    }
-}
-
-void auto_arm(Arm_act_t arm_action)
-{
-    switch (arm_action)
-    {
-    case ARM_PREPARE:
-
-        break;
-    case ARM_LFIRST_CATCH:
-        break;
-    case ARM_LFIRST_PLACE:
-        break;
-    case ARM_LSECOND_CATCH:
-        break;
-    case ARM_LSECOND_PLACE:
-        break;
-    case ARM_LTHIRD_CATCH:
-        break;
-    case ARM_LTHIRD_PLACE:
-        break;
-    case ARM_END:
-        break;
-    default:
-        break;
-    }
-}
 
 typedef enum { PD11_FIRST_PRESS = 0U, PD11_SECOND_PRESS } pd11_stage_e;
 typedef enum { PD12_FIRST_PRESS = 0U, PD12_SECOND_PRESS } pd12_stage_e;
@@ -354,7 +279,7 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PLACE:
         if (Final_SingleArmPoseReached5(ARM_RARM_INDEX, arm_pose_pd15[ARM_RARM_INDEX]))
         {
-            gpio_pd6 = 1U;
+            Status_SetManualRightOutput(1U);
             pd13_flow = PD13_FLOW_IDLE;
             active_key = AUTO_KEY_NONE;
         }
@@ -492,7 +417,7 @@ static void Final_ProcessPD11(void)
             if (Final_CupM3508Reached(0.0f))
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
-                pd11_wait_deadline = HAL_GetTick() + 500U;
+                pd11_wait_deadline = HAL_GetTick() + 100U;
                 pd11_flow = PD11_FLOW_HOLD2;
             }
             break;
@@ -906,8 +831,8 @@ static void Final_AutoStep(void)
     {
         Final_ResetAllAutoState();
         if (pa8_pressed) { gpio_pd5 = 0U; arm_auto_target = 3U; }
-        else if (pa11_pressed) { gpio_pd6 = 0U; arm_auto_target = 4U; }
-        else { gpio_pd5 = 0U; gpio_pd6 = 0U; arm_auto_target = 5U; }
+        else if (pa11_pressed) { Status_SetManualRightOutput(0U); arm_auto_target = 4U; }
+        else { gpio_pd5 = 0U; Status_SetManualRightOutput(0U); arm_auto_target = 5U; }
         if (arm_auto_target == 3U) Arm_ApplySinglePose(ARM_LARM_INDEX, arm_pose_pd11[ARM_LARM_INDEX]);
         else if (arm_auto_target == 4U) Arm_ApplySinglePose(ARM_RARM_INDEX, arm_pose_pd11[ARM_RARM_INDEX]);
         else Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);

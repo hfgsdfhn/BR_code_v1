@@ -22,9 +22,13 @@
 #define M2006_CURRENT_SCALE (10.0f / 10000.0f)
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
+#define M2006_STALL_CURRENT_A 5.0f
+#define M2006_STALL_TEMPERATURE_C 50U
+#define M2006_STALL_ENCODER_STABLE_FRAMES 10U
 
 #define M2006_ZERO_STABLE_FRAMES 20U
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
+#define M2006_STARTUP_HOLD_DEG (5.0f)
 #define M2006_ZERO_MAX_STEP_COUNTS 128
 #define M2006_ZERO_MAX_SPEED_RPM 30
 #define RPM_TO_RAD_S 0.10471975512f
@@ -50,11 +54,17 @@ typedef struct
     int direction;
     uint16_t encoder;
     uint16_t last_encoder;
-    int32_t total_encoder;
+    int32_t total_encoder; /* Cumulative count since first feedback. */
+    int32_t zero_encoder;
     float output_ratio;
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
     int16_t current_raw;
+    uint8_t temperature_c;
+    uint8_t stall_encoder_stable_frames;
+    volatile uint8_t *stall_flag;
+    float stall_hold_current_a;
+    bool stall_latched;
     float position_rad;
     bool recovery_trajectory;
     float speed_rad_s;
