@@ -1,4 +1,4 @@
-﻿#include "chassis_task.h"                                                                                                                                                                                                                                               
+#include "chassis_task.h"
 #include "status_task.h"                                                                                                                                                                                                                                                
 #include "guangdian.h"                                                                                                                                                                                                                                              
 #include "chassis.h"                                                                                                                                                                                                                                                
@@ -38,7 +38,7 @@ void Chassis_Task_(void *argument)
         send_to_chassis_t status;
         if (osMessageQueueGet(Chassis_QueueHandle, &status, NULL, 0U) == osOK)
         {
-            if (PC3 != 0U && path_name != PATH_STATE_NO)
+            if (PC3 != 0U)
             {
                 auto_path(&status);
             }
@@ -122,10 +122,18 @@ void auto_path(send_to_chassis_t *status)
         case TO_NEAR_L1_PRIVATE_BIG_BLOCK: // 去近的私有区放大地块
             auto_path_follow(status, TO_NEAR_L1_PRIVATE_BIG_BLOCK);
             chassis_status.target_yaw = 1.57f;
+            if(br_path[TO_NEAR_L1_PRIVATE_BIG_BLOCK].finished)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case TO_NEAR_L1_PRIVATE_SKY_BLOCK: // 去近的L1私有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PRIVATE_SKY_BLOCK);
             chassis_status.target_yaw = -1.57f;
+            if(br_path[TO_NEAR_L1_PRIVATE_SKY_BLOCK].finished)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
@@ -192,10 +200,11 @@ void auto_path(send_to_chassis_t *status)
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
             chassis_status.path_flag = STOP_ROLL;
+            chassis_status.is_path_finish = PATH_STATE_NO;
             uint16_t i;
             for (i = 0U; i < br_path_count; i++)
             {
-                br_path[i].finished = false;
+                PathFollow_Reset(&br_path[i]);
             }
             break;
         }

@@ -6,7 +6,6 @@
 #include "chassis_task.h"
 #include "path_follow.h"
 #include "path.h"
-#include <stdlib.h>
 #include "guangdian.h"
 #include "board_can.h"
 #include "math.h"
@@ -154,10 +153,20 @@ void joy_to_mps(send_to_chassis_t *send)    //速度计算
            send->target_speed.vw = T_Speed_Control(send->target_speed.vw, target_vw,
                                              CHASSIS_ANGULAR_SPEED_STEP_RAD_S);
     }
-    send->target_speed.vx = T_Speed_Control(send->target_speed.vx, target_vx,
-                                             CHASSIS_LINEAR_SPEED_STEP_MPS);
-    send->target_speed.vy = T_Speed_Control(send->target_speed.vy, target_vy,
-                                             CHASSIS_LINEAR_SPEED_STEP_MPS);
+    if(PA1 == 1)
+    {
+        send->target_speed.vx = T_Speed_Control(send->target_speed.vx, target_vx,
+                                                 CHASSIS_LINEAR_SPEED_STEP_MPS_FAST);
+        send->target_speed.vy = T_Speed_Control(send->target_speed.vy, target_vy,
+                                                 CHASSIS_LINEAR_SPEED_STEP_MPS_FAST);
+    }
+    else
+    {
+        send->target_speed.vx = T_Speed_Control(send->target_speed.vx, target_vx,
+                                                 CHASSIS_LINEAR_SPEED_STEP_MPS);
+        send->target_speed.vy = T_Speed_Control(send->target_speed.vy, target_vy,
+                                                 CHASSIS_LINEAR_SPEED_STEP_MPS);
+    }
 }
 
 void key_to_chassis(send_to_chassis_t *send)
