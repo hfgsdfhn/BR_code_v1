@@ -25,7 +25,6 @@
 
 #define M2006_ZERO_STABLE_FRAMES 20U       /* 10 consecutive feedback frames with unchanged encoder */
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
-#define M2006_STARTUP_HOLD_DEG (5.0f)
 #define M2006_ZERO_MAX_SPEED_RPM 30
 #define RPM_TO_RAD_S 0.10471975512f
 #define TWO_PI 6.28318530718f
@@ -54,7 +53,6 @@ typedef struct
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
     int16_t current_raw;
-    uint8_t temperature_c;
     float position_rad;
     bool recovery_trajectory;
     float speed_rad_s;

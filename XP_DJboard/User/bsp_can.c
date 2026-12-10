@@ -9,11 +9,8 @@ volatile uint32_t can2_rx_overflow_count;
 volatile uint32_t can1_rx_fifo_overrun_count;
 volatile uint32_t can2_rx_fifo_overrun_count;
 volatile uint32_t can1_rx_202_count;
-volatile uint32_t can1_rx_203_count;
 volatile uint32_t can2_rx_202_count;
-volatile uint32_t can2_rx_203_count;
 volatile uint32_t can2_rx_202_rate_1s;
-volatile uint32_t can2_rx_203_rate_1s;
 volatile uint32_t can1_tx_count;
 volatile uint32_t can2_tx_count;
 volatile uint32_t can1_tx_fail_count;
@@ -35,7 +32,6 @@ volatile uint32_t can_init_last_error;
 static osMessageQueueId_t rx_queue;
 static uint32_t can2_rate_last_tick;
 static uint32_t can2_rate_last_202;
-static uint32_t can2_rate_last_203;
 
 bool BspCan_RxQueueInit(void)
 {
@@ -200,16 +196,12 @@ static void BspCan_Receive(CAN_HandleTypeDef *h, uint32_t fifo)
             can1_cnt++;
             if (f.id_type == CAN_ID_STD && f.id == 0x202U)
                 can1_rx_202_count++;
-            else if (f.id_type == CAN_ID_STD && f.id == 0x203U)
-                can1_rx_203_count++;
         }
         else
         {
             can2_cnt++;
             if (f.id_type == CAN_ID_STD && f.id == 0x202U)
                 can2_rx_202_count++;
-            else if (f.id_type == CAN_ID_STD && f.id == 0x203U)
-                can2_rx_203_count++;
         }
 
         if (!rx_queue || osMessageQueuePut(rx_queue, &f, 0U, 0U) != osOK)
@@ -292,9 +284,7 @@ void BspCan_UpdateRates(void)
         return;
 
     can2_rx_202_rate_1s = can2_rx_202_count - can2_rate_last_202;
-    can2_rx_203_rate_1s = can2_rx_203_count - can2_rate_last_203;
     can2_rate_last_202 = can2_rx_202_count;
-    can2_rate_last_203 = can2_rx_203_count;
     can2_rate_last_tick = now;
 }
 bool BspCan_HasBusOff(void)

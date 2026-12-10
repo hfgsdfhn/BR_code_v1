@@ -1,4 +1,4 @@
-﻿#include "m2006_simple.h"
+#include "m2006_simple.h"
 #include <math.h>
 #include <string.h>
 static int16_t motor_commands[4];

@@ -65,6 +65,7 @@ typedef struct
     volatile uint8_t *stall_flag;
     float stall_hold_current_a;
     bool stall_latched;
+    bool stall_protection_enabled;
     float position_rad;
     bool recovery_trajectory;
     float speed_rad_s;

@@ -65,8 +65,8 @@ volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.0
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
 volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.09f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
-volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 61.57f, 82.09f, 0.0f},
-                                                    {0.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
+volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{30.0f, 70.0f, 61.57f, 82.09f, 0.0f},
+                                                    {30.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
 volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 88.57f, 94.09f, 0.0f},
                                                     {0.0f, 70.0f, 95.0f, 55.0f, 0.0f}};
 volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{-85.0f, 30.0f, 38.57f, 19.09f, 0.0f},

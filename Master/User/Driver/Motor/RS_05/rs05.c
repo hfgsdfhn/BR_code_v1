@@ -496,8 +496,17 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
         m->hold_position = m->position;
         m->reference_position = m->position;
         m->reference_velocity = 0.0f;
-        m->target = m->position;
-        m->trajectory_pending = false;
+        if (m->id == 7U)
+        {
+            m->mode = RS_MODE_MIT;
+            m->target = 5.0f * RS05_DEG_TO_RAD;
+            m->trajectory_pending = fabsf(m->position - m->target) > RS05_TRAJECTORY_EPSILON_RAD;
+        }
+        else
+        {
+            m->target = m->position;
+            m->trajectory_pending = false;
+        }
         m->trajectory_active = false;
         m->startup_hold_active = false;
         m->recovery_trajectory = false;

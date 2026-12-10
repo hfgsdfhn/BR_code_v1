@@ -1,4 +1,4 @@
-﻿
+
 #include "pid.h"
 
 static float pid_clamp(float value, float limit)
