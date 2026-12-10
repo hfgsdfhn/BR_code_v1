@@ -12,6 +12,9 @@ volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
 
+volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{30.0f, 70.0f, 61.57f, 82.09f, 0.0f},
+                                                    {30.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
+
 typedef enum { PD11_FIRST_PRESS = 0U, PD11_SECOND_PRESS } pd11_stage_e;
 typedef enum { PD12_FIRST_PRESS = 0U, PD12_SECOND_PRESS } pd12_stage_e;
 typedef enum { PD15_FIRST_PRESS = 0U, PD15_SECOND_PRESS } pd15_stage_e;
@@ -272,12 +275,12 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PATH:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_SKY_BLOCK)
         {
-            Arm_ApplySinglePose(ARM_RARM_INDEX, arm_pose_pd15[ARM_RARM_INDEX]);
+            Arm_ApplySinglePose(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE;
         }
         break;
     case PD13_FLOW_PLACE:
-        if (Final_SingleArmPoseReached5(ARM_RARM_INDEX, arm_pose_pd15[ARM_RARM_INDEX]))
+        if (Final_SingleArmPoseReached5(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]))
         {
             Status_SetManualRightOutput(1U);
             pd13_flow = PD13_FLOW_IDLE;

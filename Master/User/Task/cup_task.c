@@ -45,6 +45,7 @@ typedef enum
 static cup_action_t cup_act;
 static uint8_t cup_act_step;
 static uint8_t pd13_press_step, pd14_press_step, pd15_press_step, pa8_press_step, pa11_press_step, pa12_press_step, k0_press_step;
+static bool pa8_home_pose_pending;
 static void Cup_ServiceAction(void);
 static bool Cup_Reached(float ux, float dx, float uy, float dy);
 static bool suction_position_hold;
@@ -512,8 +513,11 @@ static void Cup_ServiceAction(void)
 
     if (cup_act == CUP_ACT_PA8)
     {
-        if (cup_act_step == 0U)
+        /* The first press re-arms the home pose; only leave for the cup once it is reached. */
+        if (cup_act_step == 0U &&
+            (!pa8_home_pose_pending || Cup_Reached(5.0f, 125.0f, 95.0f, 100.0f)))
         {
+            pa8_home_pose_pending = false;
             gpio_pd3 = 1U;
             Cup_SetTarget(335.0f, 780.0f, 95.0f, 100.0f);
             cup_act_step = 1U;
@@ -585,7 +589,6 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
     static uint16_t previous_keys;
     static bool previous_keys_valid;
     static bool previous_pa5;
-    static bool pa8_target_initialized;
     uint16_t keys;
     uint16_t pressed;
     bool pa5;
@@ -633,19 +636,24 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
     {
         Cup_ResetAction();
         k0_press_step ^= 1U;
-        if (k0_press_step != 0U)
+        /* (PD7,PB6) vs (PB7,PD4): complementary groups flip together,
+           any other state (all equal or mixed) settles to PD7=PB6=1, PB7=PD4=0. */
+        bool complementary = (gpio_pd7 == gpio_pb6) &&
+                             (gpio_pb7 == gpio_pd4) &&
+                             (gpio_pd7 != gpio_pb7);
+        if (complementary)
+        {
+            gpio_pd7 = (uint8_t)(gpio_pd7 == 0U ? 1U : 0U);
+            gpio_pb6 = (uint8_t)(gpio_pb6 == 0U ? 1U : 0U);
+            gpio_pb7 = (uint8_t)(gpio_pb7 == 0U ? 1U : 0U);
+            gpio_pd4 = (uint8_t)(gpio_pd4 == 0U ? 1U : 0U);
+        }
+        else
         {
             gpio_pd7 = 1U;
             gpio_pb6 = 1U;
             gpio_pb7 = 0U;
             gpio_pd4 = 0U;
-        }
-        else
-        {
-            gpio_pd7 = 0U;
-            gpio_pb6 = 0U;
-            gpio_pb7 = 1U;
-            gpio_pd4 = 1U;
         }
     }
 
@@ -761,10 +769,10 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         gpio_pd3 = first_press ? 0U : 1U;
         suction_target[ucup][2U] = first_press ? 0.0f : 78.0f;
         suction_target[dcup][2U] = first_press ? 0.0f : 300.0f;
-        if (first_press && !pa8_target_initialized)
+        pa8_home_pose_pending = first_press;
+        if (first_press)
         {
             Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
-            pa8_target_initialized = true;
         }
     }
 
