@@ -1,4 +1,4 @@
-﻿#include "final_task.h"
+#include "final_task.h"
 #include "../Communication/guangdian.h"
 #include <math.h>
 #include <string.h>
@@ -105,7 +105,7 @@ static uint8_t arm_auto_target;
 
 static bool Final_CupM2006Reached(float upper, float lower, float uy, float dy)
 {
-    return fabsf(suction_feedback_angle[ucup][0U] - upper) <= 5.0f &&
+    return fabsf(suction_feedback_angle[dcup][0U] - upper) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][0U] - lower) <= 5.0f &&
            fabsf(suction_feedback_angle[ucup][1U] - uy) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][1U] - dy) <= 5.0f;
@@ -362,16 +362,11 @@ static void Final_ProcessPD11(void)
             break;
         case PD11_FLOW_CATCH1:
             Cup_ServiceLFirstCatchStp23l();
+            pd11_flow = PD11_FLOW_WAIT_SECOND;
             break;
-        default:
-            break;
-        }
-        break;
-
-    case PD11_SECOND_PRESS:
-        switch (pd11_flow)
-        {
         case PD11_FLOW_WAIT_SECOND:
+            /* 第一次夹取交给吸盘状态机继续完成，第二次按键只在这里消费 */
+            Cup_ServiceLFirstCatchStp23l();
             if (pd11_pressed)
             {
                 pd11_stage = PD11_SECOND_PRESS;
@@ -381,6 +376,14 @@ static void Final_ProcessPD11(void)
                 active_key = AUTO_KEY_PD11;
             }
             break;
+        default:
+            break;
+        }
+        break;
+
+    case PD11_SECOND_PRESS:
+        switch (pd11_flow)
+        {
         case PD11_FLOW_MOTOR1:
             if (Final_CupM3508Reached(300.0f))
             {
@@ -483,6 +486,11 @@ static void Final_ProcessPD12(void)
             break;
         case PD12_FLOW_CATCH1:
             Cup_ServiceLFirstCatchStp23l();
+            pd12_flow = PD12_FLOW_WAIT_SECOND;
+            break;
+        case PD12_FLOW_WAIT_SECOND:
+            /* 第一次夹取交给吸盘状态机继续完成，第二次按键只在这里消费 */
+            Cup_ServiceLFirstCatchStp23l();
             if (pd12_pressed)
             {
                 pd12_stage = PD12_SECOND_PRESS;
@@ -490,11 +498,6 @@ static void Final_ProcessPD12(void)
                 gpio_pd3 = 1U;
                 pd12_flow = PD12_FLOW_MOTOR1;
                 active_key = AUTO_KEY_PD12;
-            }
-            else
-            {
-                pd12_flow = PD12_FLOW_WAIT_SECOND;
-                active_key = AUTO_KEY_NONE;
             }
             break;
         default:
@@ -717,7 +720,6 @@ static void Final_AutoStep(void)
     uint8_t current_keys[3];
     uint8_t pressed_keys[3];
     bool laser;
-    bool pd12_down;
 
     if (previous_pc3_valid && !previous_pc3 && PC3 != 0U)
     {
@@ -726,8 +728,8 @@ static void Final_AutoStep(void)
 
         /* Re-arm automatic input whenever PC3 enters automatic mode again. */
         Final_ResetAllAutoState();
-        memset(previous_keys, 0, sizeof(previous_keys));
-        previous_keys_valid = true;
+        /* 下一个 tick 只重建边沿基线，不把当前按住的键当成新按下 */
+        previous_keys_valid = false;
         previous_laser = WUSESHI_JIGUANG;
         laser_stable_state = WUSESHI_JIGUANG;
         laser_candidate = WUSESHI_JIGUANG;
@@ -779,7 +781,6 @@ static void Final_AutoStep(void)
     pd10_pressed = (pressed_keys[0] & (1U << 0U)) != 0U;
     pd11_pressed = (pressed_keys[0] & (1U << 1U)) != 0U;
     pd12_pressed = (pressed_keys[0] & (1U << 2U)) != 0U;
-    pd12_down = (current_keys[0] & (1U << 2U)) != 0U;
     pd13_pressed = (pressed_keys[0] & (1U << 3U)) != 0U;
     pd14_pressed = (pressed_keys[0] & (1U << 4U)) != 0U;
     pd15_pressed = (pressed_keys[0] & (1U << 5U)) != 0U;
@@ -844,7 +845,7 @@ static void Final_AutoStep(void)
         Final_ResetOtherKeys(AUTO_KEY_PD11);
         active_key = AUTO_KEY_PD11;
     }
-    else if (pd12_pressed || (active_key == AUTO_KEY_NONE && pd12_down))
+    else if (pd12_pressed)
     {
         if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD12)
             Final_ResetAllAutoState();

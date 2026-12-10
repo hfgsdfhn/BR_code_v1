@@ -1,4 +1,4 @@
-﻿#include "bsp_can.h"
+#include "bsp_can.h"
 #include "can.h"
 #include "m2006.h"
 #include "my_main.h"
@@ -8,6 +8,10 @@
 #define XP_DJBOARD_CMD_ID 0x300U
 #define XP_DJBOARD_FB_ID_BASE 0x311U
 #define XP_DJBOARD_STATUS_ID_BASE 0x321U
+/* Protocol version and feedback layout marker: the master only accepts
+   frames that match it, so mismatched firmwares can never feed a wrong value. */
+#define XP_DJBOARD_PROTOCOL_VERSION 2U
+#define XP_DJBOARD_FB_LAYOUT_MAGIC 0xA5U
 static void ConfigureMotor(m2006_t *motor, float max_angle_deg, float trajectory_time_s, float position_kp, float position_ki, float speed_kp, float speed_ki)
 {
     motor->max_output_angle_deg = max_angle_deg;
@@ -66,6 +70,10 @@ static void XpDjBoard_H723_SendStatus(const m2006_t *motor)
                           ((motor->trajectory_active ? 1U : 0U) << 2U) |
                           ((motor->trajectory_pending ? 1U : 0U) << 3U) |
                           ((motor->startup_zero_calibrating ? 1U : 0U) << 4U));
+    s.data[1] = (uint8_t)((uint16_t)motor->current_raw >> 8U);
+    s.data[2] = (uint8_t)motor->current_raw;
+    s.data[3] = motor->temperature_c;
+    s.data[4] = XP_DJBOARD_PROTOCOL_VERSION;
     if (BspCan_Send(&s))
         Board_CanFeedbackSent();
     else
@@ -80,19 +88,19 @@ void XpDjBoard_H723_SendFeedback(const m2006_t *motor)
     f.id_type = CAN_ID_STD;
     f.id = XP_DJBOARD_FB_ID_BASE + (motor->id - 2U);
     f.length = 8U;
-    /* 16-bit wrapped encoder, as in the build that works: the master accumulates deltas. */
+    /* 32 位、相对回零点的编码器计数。16 位回绕值只能确定“模 10 度”的角度，
+       主控一旦重启或丢帧就无法还原绝对角度，所以这里直接给完整计数。 */
     {
-        int32_t wrapped = motor->total_encoder % 8192;
-        if (wrapped < 0)
-            wrapped += 8192;
-        f.data[0] = (uint8_t)((uint16_t)wrapped >> 8U);
-        f.data[1] = (uint8_t)wrapped;
+        uint32_t counts = (uint32_t)motor->total_encoder;
+        f.data[0] = (uint8_t)(counts >> 24U);
+        f.data[1] = (uint8_t)(counts >> 16U);
+        f.data[2] = (uint8_t)(counts >> 8U);
+        f.data[3] = (uint8_t)counts;
     }
-    f.data[2] = (uint8_t)(motor->speed_rpm >> 8U);
-    f.data[3] = (uint8_t)motor->speed_rpm;
-    f.data[4] = (uint8_t)(motor->current_raw >> 8U);
-    f.data[5] = (uint8_t)motor->current_raw;
+    f.data[4] = (uint8_t)((uint16_t)motor->speed_rpm >> 8U);
+    f.data[5] = (uint8_t)motor->speed_rpm;
     f.data[6] = motor->temperature_c;
+    f.data[7] = XP_DJBOARD_FB_LAYOUT_MAGIC;
     if (BspCan_Send(&f))
         Board_CanFeedbackSent();
     else
