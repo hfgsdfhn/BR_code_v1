@@ -19,13 +19,13 @@
 #define M2006_MOTOR_COUNT 8U
 #define M2006_ENCODER_COUNT 8192.0f
 #define M2006_REDUCTION_RATIO 36.0f
+/* 单帧最多允许多少个整圈（转速反馈异常时防止累加值被甩飞）。 */
+#define M2006_ENCODER_MAX_WRAPS 10
+/* 超过这个反馈间隔就不再按转速推算，交给断线重锚处理。 */
+#define M2006_ENCODER_MAX_FRAME_GAP_S 0.05f
 #define M2006_CURRENT_SCALE (10.0f / 10000.0f)
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
-#define M2006_STALL_CURRENT_A 5.0f
-#define M2006_STALL_TEMPERATURE_C 50U
-#define M2006_STALL_ENCODER_STABLE_FRAMES 10U
-
 #define M2006_ZERO_STABLE_FRAMES 20U
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_STARTUP_HOLD_DEG (5.0f)
@@ -56,16 +56,13 @@ typedef struct
     uint16_t last_encoder;
     int32_t total_encoder; /* Cumulative count since first feedback. */
     int32_t zero_encoder;
+    uint32_t last_frame_cycle;     /* DWT cycle counter of the previous feedback. */
+    uint32_t encoder_alias_events; /* Frames whose delta spanned > half a turn. */
     float output_ratio;
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
     int16_t current_raw;
     uint8_t temperature_c;
-    uint8_t stall_encoder_stable_frames;
-    volatile uint8_t *stall_flag;
-    float stall_hold_current_a;
-    bool stall_latched;
-    bool stall_protection_enabled;
     float position_rad;
     bool recovery_trajectory;
     float speed_rad_s;

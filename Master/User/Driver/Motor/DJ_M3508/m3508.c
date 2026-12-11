@@ -34,6 +34,60 @@ static float M3508_Clamp(float value, float minimum, float maximum)
     return value;
 }
 
+/* 编码器只有 8192 线，两帧之间转过半圈以上时，单靠 ±4096 判断会整圈丢掉
+   或多算：输出端正好是 360 / 19.2032 = 18.75 度，看起来就是“回零后差了
+   20 度”。按当前 50.4757 rad/s 的输出限速，2 ms 一帧就转过约 0.32 圈，
+   只要漏掉一帧，原始差值就超过 4096。这里用同一帧里电调回报的转速推算这
+   段时间应走过多少计数，再决定补几圈，反馈间隔抖动或丢帧时也不会静默丢圈。 */
+static int32_t M3508_ResolveEncoderDelta(int32_t raw_delta,
+                                         int16_t speed_rpm,
+                                         float dt_s)
+{
+    float expected;
+    int32_t wraps;
+
+    if ((dt_s > 0.0f) && (dt_s <= M3508_ENCODER_MAX_FRAME_GAP_S))
+    {
+        expected = (float)speed_rpm * (M3508_ENCODER_COUNT / 60.0f) * dt_s;
+        wraps = (int32_t)lroundf((expected - (float)raw_delta) / M3508_ENCODER_COUNT);
+        if (wraps > M3508_ENCODER_MAX_WRAPS)
+        {
+            wraps = M3508_ENCODER_MAX_WRAPS;
+        }
+        else if (wraps < -M3508_ENCODER_MAX_WRAPS)
+        {
+            wraps = -M3508_ENCODER_MAX_WRAPS;
+        }
+        return raw_delta + (wraps * (int32_t)M3508_ENCODER_COUNT);
+    }
+
+    /* 没有可用时基（首帧 / 长时间断线）时退回单圈假设。 */
+    if (raw_delta > 4096)
+    {
+        raw_delta -= (int32_t)M3508_ENCODER_COUNT;
+    }
+    else if (raw_delta < -4096)
+    {
+        raw_delta += (int32_t)M3508_ENCODER_COUNT;
+    }
+    return raw_delta;
+}
+
+static void M3508_TimeBaseInit(void)
+{
+    if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0U)
+    {
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        DWT->CYCCNT = 0U;
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    }
+}
+
+static uint32_t M3508_NowCycles(void)
+{
+    return DWT->CYCCNT;
+}
+
 static void M3508_ResetMotion(m3508_t *motor)
 {
     motor->reference_position_rad = motor->position_rad;
@@ -190,6 +244,7 @@ HAL_StatusTypeDef M3508_Init(m3508_t *motor,
     }
     m3508_command_current[id - 1U] = 0;
     memset(motor, 0, sizeof(*motor));
+    M3508_TimeBaseInit();
     motor->hcan = hcan;
     motor->id = id;
     motor->direction = (direction < 0) ? -1 : 1;
@@ -206,6 +261,8 @@ bool M3508_OnFrame(m3508_t *motor,
                    const can_frame_t *frame)
 {
     int32_t difference;
+    uint32_t now_cycle;
+    float dt_s;
     bool first_feedback;
     bool feedback_needs_reanchor;
 
@@ -224,14 +281,19 @@ bool M3508_OnFrame(m3508_t *motor,
     motor->temperature_c = frame->data[6];
     motor->feedback_age_cycles = 0U;
 
-    difference = (int32_t)motor->encoder - motor->last_encoder;
-    if (difference > 4096)
+    difference = (int32_t)motor->encoder - (int32_t)motor->last_encoder;
+    now_cycle = M3508_NowCycles();
+    dt_s = 0.0f;
+    if (motor->received)
     {
-        difference -= 8192;
+        dt_s = (float)(now_cycle - motor->last_frame_cycle) / (float)SystemCoreClock;
     }
-    else if (difference < -4096)
+    motor->last_frame_cycle = now_cycle;
+    difference = M3508_ResolveEncoderDelta(difference, motor->speed_rpm, dt_s);
+    if ((difference > 4096) || (difference < -4096))
     {
-        difference += 8192;
+        /* 这一帧的真实位移超过半圈，旧算法在这里会静默丢/多累加一圈。 */
+        motor->encoder_alias_events++;
     }
 
     /* 断线期间无法知道转子实际走过的角度，恢复反馈时重新锚定。 */
@@ -524,7 +586,7 @@ int16_t M3508_Calc(m3508_t *motor,
     {
         return 0;
     }
-    current = M3508_Clamp(current, -5, 5);
+    current = M3508_Clamp(current, -M3508_OUTPUT_CURRENT_LIMIT_A, M3508_OUTPUT_CURRENT_LIMIT_A);
 
 m3508_output_current:
     current_raw = motor->direction * current / M3508_CURRENT_SCALE;

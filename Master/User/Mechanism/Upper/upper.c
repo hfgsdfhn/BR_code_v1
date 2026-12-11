@@ -1,4 +1,4 @@
-#include "upper.h"
+﻿#include "upper.h"
 #include "cup_config.h"
 #include "cup_task.h"
 #include "arm_task.h"
@@ -21,6 +21,11 @@ static uint8_t zero_calibration_previous[2][ARM_JOINT_COUNT];
 __ALIGNED(32) volatile float arm_feedback_angle[2][ARM_JOINT_COUNT];
 volatile float arm_end_position_world[2][3];
 volatile float arm_end_target_world[2][3];
+
+/* hfdcan2 的 0x200 组帧由 SuctionCup_Task 统一发送（ID1/2/3 共用一帧），
+   larm 的 M2006 电流在 Arm_Task 里按自己的 dt 计算后交给它转发。 */
+volatile int16_t upper_larm_command_current;
+volatile uint32_t upper_larm_command_tick;
 #define ARM_IK_JOG_SPEED_CM_S 30.0f
 volatile uint8_t arm_ik_enable[2] = {0U, 0U};
 volatile uint8_t arm_ik_vertical_enabled[2];
@@ -50,14 +55,6 @@ volatile float rarm_shoulder_tau_nm = 0.0f;
 volatile float rarm_elbow_tau_nm = 0.0f;
 volatile float rarm_wrist_tau_nm = 0.0f;
 volatile float rarm_rotation_tau_nm = 0.0f;
-volatile float larm_mass_003_kg = 1.5f;
-volatile float larm_mass_004_kg = 0.001f;
-volatile float larm_mass_005_kg = 0.06f;
-volatile float larm_mass_006_kg = 1.22f;
-volatile float rarm_mass_003_kg = 1.35f;
-volatile float rarm_mass_004_kg = 0.1f;
-volatile float rarm_mass_005_kg = 0.3f;
-volatile float rarm_mass_006_kg = 1.2f;
 
 volatile float br_root_m2006_trajectory_time_s = BR_ROOT_M2006_TRAJECTORY_TIME_S;
 volatile float br_root_rs01_trajectory_time_s = BR_ROOT_RS01_TRAJECTORY_TIME_S;
@@ -758,21 +755,6 @@ void Upper_Service(uint32_t now) {
     j4310->trajectory_bypass = bypass_trajectory;
     upper_state.board[a].online = arm_debug_online[a] != 0U;
     br_gravity_models[a].payload_mass_kg = 0.174f;
-    if (a == ARM_LARM_INDEX)
-    {
-      br_gravity_models[a].link_mass_kg[0] = larm_mass_003_kg;
-      br_gravity_models[a].link_mass_kg[1] = larm_mass_004_kg;
-      br_gravity_models[a].link_mass_kg[2] = larm_mass_005_kg;
-      br_gravity_models[a].link_mass_kg[3] = larm_mass_006_kg;
-    }
-    else
-    {
-      br_gravity_models[a].link_mass_kg[0] = rarm_mass_003_kg;
-      br_gravity_models[a].link_mass_kg[1] = rarm_mass_004_kg;
-      br_gravity_models[a].link_mass_kg[2] = rarm_mass_005_kg;
-      br_gravity_models[a].link_mass_kg[3] = rarm_mass_006_kg;
-    }
-    /* Payload compensation stays off regardless of the PD5 and PD6 outputs. */
     upper_state.board[a].gravity_ready =
         BR_GravityEvaluate(&br_gravity_models[a], q, false, tau, NULL);
     float end_position_m[3];
@@ -848,4 +830,7 @@ void Upper_Service(uint32_t now) {
       Upper_ZeroCalibrationComplete(a, zero_joint);
     }
   }
+  /* larm 的 M2006 由机械臂任务自己推进轨迹/PID，不再借用吸盘任务的周期。 */
+  upper_larm_command_current = M2006_Calc(&m2006_larm, dt);
+  upper_larm_command_tick = now;
 }

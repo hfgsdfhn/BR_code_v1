@@ -36,6 +36,8 @@ typedef enum
 } arm_mode_t;
 
 extern volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT];
+extern volatile int16_t upper_larm_command_current;
+extern volatile uint32_t upper_larm_command_tick;
 
 typedef struct { float RS05, J4310, RS00_2, RS00_1, Root; } Arm_Pos;
 typedef struct { rs05_t *rotation; j4310_t *wrist; rs00_t *elbow; rs00_t *shoulder; m2006_t *left_root; rs01_t *right_root; } arm_group_t;
@@ -67,14 +69,6 @@ extern volatile float rarm_shoulder_tau_nm;
 extern volatile float rarm_elbow_tau_nm;
 extern volatile float rarm_wrist_tau_nm;
 extern volatile float rarm_rotation_tau_nm;
-extern volatile float larm_mass_003_kg;
-extern volatile float larm_mass_004_kg;
-extern volatile float larm_mass_005_kg;
-extern volatile float larm_mass_006_kg;
-extern volatile float rarm_mass_003_kg;
-extern volatile float rarm_mass_004_kg;
-extern volatile float rarm_mass_005_kg;
-extern volatile float rarm_mass_006_kg;
 
 void Upper_BindMotors(upper_t *upper);
 void Upper_OnFrame(upper_t *upper, const can_frame_t *frame);

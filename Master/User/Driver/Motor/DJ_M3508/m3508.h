@@ -16,9 +16,15 @@
 #define M3508_MOTOR_COUNT 8U
 #define M3508_ENCODER_COUNT 8192.0f
 #define M3508_REDUCTION_RATIO (3591.0f / 187.0f)
+/* 单帧最多允许多少个整圈（转速反馈异常时防止累加值被甩飞）。 */
+#define M3508_ENCODER_MAX_WRAPS 10
+/* 超过这个反馈间隔就不再按转速推算，交给断线重锚处理。 */
+#define M3508_ENCODER_MAX_FRAME_GAP_S 0.05f
 #define M3508_CURRENT_SCALE (20.0f / 16384.0f)
 #define M3508_CURRENT_RAW_LIMIT 16384.0f
 #define M3508_CUR_MAX_A 20.0f
+/* 实际输出电流上限（A）：发帧前对所有模式生效 */
+#define M3508_OUTPUT_CURRENT_LIMIT_A 10.0f
 
 #define M3508_ZERO_STABLE_FRAMES 20U
 #define M3508_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
@@ -50,6 +56,8 @@ typedef struct
     uint16_t last_encoder;
     int32_t total_encoder; /* Cumulative count since first feedback. */
     int32_t zero_encoder;
+    uint32_t last_frame_cycle;   /* DWT cycle counter of the previous feedback. */
+    uint32_t encoder_alias_events; /* Frames whose delta spanned > half a turn. */
     int16_t speed_rpm;
     int16_t current_raw;
     uint8_t temperature_c;

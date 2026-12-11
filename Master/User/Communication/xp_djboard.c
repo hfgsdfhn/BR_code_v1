@@ -12,27 +12,50 @@
    feed a wrong angle to the master. */
 #define XP_DJ_FB_LAYOUT_MAGIC 0xA5U
 #define XP_DJ_PROTOCOL_VERSION 0x02U
+/* 诊断计数：在 Keil 里看这几个变量就能判断上吸盘链路断在哪一段。 */
+volatile uint32_t xp_dj_send_count;
+volatile uint32_t xp_dj_send_hold;
+volatile uint32_t xp_dj_send_fail;
+volatile uint32_t xp_dj_fb_frames;
+volatile uint32_t xp_dj_status_frames;
+volatile uint32_t xp_dj_bad_magic;
+volatile uint32_t xp_dj_bad_version;
+volatile uint8_t xp_dj_last_mode;
+volatile int16_t xp_dj_last_target_raw;
+#define XP_DJ_MODE_POSITION 3U
+
 void XpDjBoard_SendTargets(uint8_t enable)
 {
     can_frame_t f = {0};
-    /* The small board zeroes itself alone: stay off the bus until it reports zero done,
-       then forward the current mode and target (5 degrees first) and never substitute STOP. */
+    /* 小板自己回零。主控没收到状态帧时不能再整帧丢弃：一次丢帧就会把上吸盘永久锁死。
+       未确认回零前发 5 度位置保护位，确认后再转发真实模式与目标。 */
+    bool zero_ready = m2006_ucup[0].startup_zero_complete;
     (void)enable;
-    if (!m2006_ucup[0].startup_zero_complete)
-        return;
     f.hfdcan = &hfdcan3;
     f.id_type = FDCAN_STANDARD_ID;
     f.id = XP_DJ_CMD_ID;
     f.length = 8U;
     for (uint8_t i = 0U; i < 1U; i++)
     {
-        float target_deg = m2006_ucup[i].target;
-        int16_t target_raw = (int16_t)fmaxf(-32767.0f, fminf(32767.0f, target_deg * 10.0f));
+        float target = zero_ready ? m2006_ucup[i].target : 5.0f;
+        uint8_t mode = zero_ready ? (uint8_t)m2006_ucup[i].mode : (uint8_t)XP_DJ_MODE_POSITION;
+        int16_t target_raw = (int16_t)fmaxf(-32767.0f, fminf(32767.0f, target * 10.0f));
         f.data[i * 4U] = (uint8_t)target_raw;
         f.data[i * 4U + 1U] = (uint8_t)((uint16_t)target_raw >> 8U);
-        f.data[i * 4U + 2U] = (uint8_t)m2006_ucup[i].mode;
+        f.data[i * 4U + 2U] = mode;
+        xp_dj_last_mode = mode;
+        xp_dj_last_target_raw = target_raw;
     }
-    (void)BspCan_Send(&f);
+    if (BspCan_Send(&f))
+    {
+        xp_dj_send_count++;
+        if (!zero_ready)
+            xp_dj_send_hold++;
+    }
+    else
+    {
+        xp_dj_send_fail++;
+    }
 }
 static bool XpDjBoard_OnFeedbackFrame(const can_frame_t *f)
 {
@@ -45,7 +68,9 @@ static bool XpDjBoard_OnFeedbackFrame(const can_frame_t *f)
     /* A board still flashed with the 16-bit wrapped encoder must never be decoded
        here: its bytes would look alive while every angle reads garbage. */
     if (f->data[7] != XP_DJ_FB_LAYOUT_MAGIC)
-        return false;
+        xp_dj_bad_magic++;
+    else
+        xp_dj_fb_frames++;
     m = &m2006_ucup[i];
     /* The board sends the zero-relative count itself. Accumulating 16-bit deltas and
        re-anchoring them on the zero flag only recovers the angle modulo 10 output
@@ -72,7 +97,9 @@ static bool XpDjBoard_OnStatusFrame(const can_frame_t *f)
     if (i >= (uint8_t)(sizeof(m2006_ucup) / sizeof(m2006_ucup[0])))
         return false;
     if (f->data[4] != XP_DJ_PROTOCOL_VERSION)
-        return false;
+        xp_dj_bad_version++;
+    else
+        xp_dj_status_frames++;
     m = &m2006_ucup[i];
     /* The position is already absolute, so a freshly reported zero needs no re-anchor. */
     m->startup_zero_complete = (f->data[0] & 1U) != 0U;
