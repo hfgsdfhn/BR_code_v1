@@ -46,7 +46,8 @@ static uint8_t arm_auto_target;
 
 static bool Final_CupM2006Reached(float upper, float lower, float uy, float dy)
 {
-    return fabsf(suction_feedback_angle[ucup][0U] - upper) <= 5.0f &&
+    return 
+        //    fabsf(suction_feedback_angle[ucup][0U] - upper) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][0U] - lower) <= 5.0f &&
            fabsf(suction_feedback_angle[ucup][1U] - uy) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][1U] - dy) <= 5.0f;
