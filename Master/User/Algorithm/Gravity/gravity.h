@@ -9,31 +9,12 @@
 
 typedef struct
 {
-    float origin[3];
-    const float (*fixed_rotation)[3];
-    float axis[3];
-    float mass_kg;
-    float com_m[3];
-    uint8_t joint_index;
-} br_gravity_link_t;
-
-typedef struct
-{
-    const br_gravity_link_t *link;
-    float link_mass_kg[BR_GRAVITY_LINK_COUNT];
-    float gravity_base[3];
+    /* Payload torque is applied only when grip == true. */
     float payload_mass_kg;
-    float payload_com_m[3];
-    const float *tool_offset_m;
-    bool calibrated;
 } br_gravity_model_t;
 
 extern br_gravity_model_t br_gravity_models[2];
 
-extern volatile float br_larm_link_37_m;
-extern volatile float br_larm_link_6_m;
-extern volatile float br_larm_link_21_5_m;
-extern volatile float br_larm_link_8_m;
 extern volatile float br_rarm_link_37_m;
 extern volatile float br_rarm_link_6_m;
 extern volatile float br_rarm_link_21_5_m;

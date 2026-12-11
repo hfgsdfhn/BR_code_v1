@@ -11,6 +11,22 @@ extern j4310_t j4310_ucup;
 #include <stdbool.h>
 #include <stdint.h>
 
+/* STP-23L 速度接管 M2006 的保持时间(ms) */
+#define STP23L_DRIVE_HOLD_MS 20U
+
+/* 上层按键动作，供自动流程选择具体杯口动作 */
+typedef enum
+{
+    CUP_ACT_NONE,
+    CUP_ACT_PD11,
+    CUP_ACT_PD13,
+    CUP_ACT_PD14,
+    CUP_ACT_PD15,
+    CUP_ACT_PA8,
+    CUP_ACT_PA11,
+    CUP_ACT_PA12
+} cup_action_t;
+
 extern m2006_t m2006_ucup[1];
 extern rs05_t rs05_ucup;
 extern m2006_t m2006_dcup[2];

@@ -1,0 +1,15 @@
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\bin\Release\net10.0-windows\win-x64\RobotArmHost.exe
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\bin\Release\net10.0-windows\win-x64\RobotArmHost.deps.json
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\bin\Release\net10.0-windows\win-x64\RobotArmHost.runtimeconfig.json
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\bin\Release\net10.0-windows\win-x64\RobotArmHost.dll
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\bin\Release\net10.0-windows\win-x64\System.IO.Ports.dll
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ArmTrajectoryHost.csproj.AssemblyReference.cache
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ArmTrajectoryHost.GeneratedMSBuildEditorConfig.editorconfig
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ArmTrajectoryHost.AssemblyInfoInputs.cache
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ArmTrajectoryHost.AssemblyInfo.cs
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ArmTrajectoryHost.csproj.CoreCompileInputs.cache
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ArmTraje.DFCD09E7.Up2Date
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\RobotArmHost.dll
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\refint\RobotArmHost.dll
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ArmTrajectoryHost.genruntimeconfig.cache
+D:\Desktop\ProjectTemplate\2027ROBOCON\First_Project\BR\机械臂轨迹\上位机源码\ArmTrajectoryHost\obj\Release\net10.0-windows\win-x64\ref\RobotArmHost.dll

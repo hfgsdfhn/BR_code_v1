@@ -344,8 +344,11 @@ void M2006_SetTargetDeferred(m2006_t *motor, m2006_mode_t mode, float target)
         return;
     }
 
-    /* 回零后先守住 5 度起动位，直到主控真正下发位置指令再交还控制权。 */
-    if (motor->startup_hold_active && (mode != M2006_MODE_POSITION))
+    /* 回零后先守住 5 度起动位；主控一旦下发位置或速度指令就交还控制权。
+       原先只认位置指令，主控在 STP23L 抓取阶段下发的速度指令会被这里静默丢弃，
+       上吸盘就只停在 5 度不动。 */
+    if (motor->startup_hold_active && (mode != M2006_MODE_POSITION) &&
+        (mode != M2006_MODE_SPEED))
     {
         return;
     }

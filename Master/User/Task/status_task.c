@@ -23,6 +23,8 @@ volatile uint8_t gpio_pd1 = 0U;
 volatile uint8_t gpio_pd3 = 0U;
 volatile uint8_t gpio_pd4 = 0U;
 volatile uint8_t gpio_pd5 = 0U;
+volatile uint8_t gpio_pd0 = 0U;
+volatile uint8_t gpio_pd11 = 0U;
 volatile uint8_t gpio_pc10 = 0U;
 volatile uint8_t gpio_pc11 = 0U;
 static uint32_t gpio_pc10_high_deadline;
@@ -55,6 +57,7 @@ void Status_InitGpio(void)
 {
     gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd7 = 0U;
     gpio_pd1 = 0U; gpio_pd3 = 0U; gpio_pd4 = 0U; gpio_pd5 = 0U;
+    gpio_pd0 = 0U; gpio_pd11 = 0U;
     gpio_pc10 = 0U; gpio_pc11 = 0U;
     gpio_pc10_high_deadline = 0U; gpio_pc10_pulse_active = 0U;
 }
@@ -103,6 +106,8 @@ void Status_ApplyGpio(void)
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_3, gpio_pd3 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_4, gpio_pd4 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_5, gpio_pd5 ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_0, gpio_pd0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_11, gpio_pd11 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_11, gpio_pc11 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_10, gpio_pc10 ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
@@ -175,13 +180,7 @@ static void Status_ReadAll(void)
 
 static void Queue_PublishLatest(osMessageQueueId_t queue, const void *message)
 {
-    union
-    {
-        send_to_chassis_t chassis;
-        send_to_arm_t arm;
-        send_to_cup_t cup;
-        send_to_final_t final_state;
-    } discarded;
+    queue_msg_u discarded;
     if (queue == NULL || message == NULL)
         return;
     if (osMessageQueuePut(queue, message, 0U, 0U) != osOK &&

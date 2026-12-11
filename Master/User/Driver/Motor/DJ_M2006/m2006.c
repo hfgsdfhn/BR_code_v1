@@ -37,6 +37,59 @@ static float M2006_Clamp(float value, float minimum, float maximum)
     return value;
 }
 
+/* 编码器只有 8192 线，两帧之间转过半圈以上时，单靠 ±4096 判断会整圈丢掉
+   或多算：减速比 36:1，一整圈就是输出端 360 / 36 = 10 度。按 20.36 rad/s 的
+   行程上限，2 ms 一帧约 1900 计数，反馈帧晚到或丢掉几帧就会越过 4096；此时
+   用同一帧里电调回报的转速推算这段时间应走过多少计数，再决定补几圈。 */
+static int32_t M2006_ResolveEncoderDelta(int32_t raw_delta,
+                                         int16_t speed_rpm,
+                                         float dt_s)
+{
+    float expected;
+    int32_t wraps;
+
+    if ((dt_s > 0.0f) && (dt_s <= M2006_ENCODER_MAX_FRAME_GAP_S))
+    {
+        expected = (float)speed_rpm * (M2006_ENCODER_COUNT / 60.0f) * dt_s;
+        wraps = (int32_t)lroundf((expected - (float)raw_delta) / M2006_ENCODER_COUNT);
+        if (wraps > M2006_ENCODER_MAX_WRAPS)
+        {
+            wraps = M2006_ENCODER_MAX_WRAPS;
+        }
+        else if (wraps < -M2006_ENCODER_MAX_WRAPS)
+        {
+            wraps = -M2006_ENCODER_MAX_WRAPS;
+        }
+        return raw_delta + (wraps * (int32_t)M2006_ENCODER_COUNT);
+    }
+
+    /* 没有可用时基（首帧 / 长时间断线）时退回单圈假设。 */
+    if (raw_delta > 4096)
+    {
+        raw_delta -= (int32_t)M2006_ENCODER_COUNT;
+    }
+    else if (raw_delta < -4096)
+    {
+        raw_delta += (int32_t)M2006_ENCODER_COUNT;
+    }
+    return raw_delta;
+}
+
+static void M2006_TimeBaseInit(void)
+{
+    if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0U)
+    {
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        DWT->CYCCNT = 0U;
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    }
+}
+
+static uint32_t M2006_NowCycles(void)
+{
+    return DWT->CYCCNT;
+}
+
 static bool M2006_HasTravelLimit(const m2006_t *motor)
 {
     return motor->startup_zero_complete && motor->max_output_angle_deg > 0.0f;
@@ -78,9 +131,6 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
         return;
     motor->startup_zero_calibrating = true;
     motor->startup_zero_complete = false;
-    motor->stall_protection_enabled = false;
-    motor->stall_latched = false;
-    motor->stall_encoder_stable_frames = 0U;
     motor->zero_stable_frames = 0U;
     motor->mode = M2006_MODE_SPEED;
     motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
@@ -215,6 +265,7 @@ HAL_StatusTypeDef M2006_Init(m2006_t *motor,
     }
     m2006_command_current[id - 1U] = 0;
     memset(motor, 0, sizeof(*motor));
+    M2006_TimeBaseInit();
     motor->hcan = hcan;
     motor->id = id;
     motor->direction = (direction < 0) ? -1 : 1;
@@ -232,6 +283,8 @@ bool M2006_OnFrame(m2006_t *motor,
                    const can_frame_t *frame)
 {
     int32_t difference;
+    uint32_t now_cycle;
+    float dt_s;
     bool first_feedback;
     bool feedback_needs_reanchor;
 
@@ -248,29 +301,21 @@ bool M2006_OnFrame(m2006_t *motor,
     motor->current_raw = (int16_t)(motor->direction * (float)(int16_t)M2006_ReadU16(&frame->data[4]));
 
     motor->temperature_c = frame->data[6];
-    if (motor->startup_zero_calibrating) {
-        motor->stall_encoder_stable_frames = 0U;
-    } else if (motor->encoder == motor->last_encoder) {
-        if (motor->stall_encoder_stable_frames < M2006_STALL_ENCODER_STABLE_FRAMES) motor->stall_encoder_stable_frames++;
-    } else {
-        motor->stall_encoder_stable_frames = 0U;
-    }
-    if (motor->stall_protection_enabled && !motor->startup_zero_calibrating && !motor->stall_latched && motor->stall_encoder_stable_frames >= M2006_STALL_ENCODER_STABLE_FRAMES &&
-        (M2006_Abs((float)motor->current_raw) * M2006_CURRENT_SCALE > M2006_STALL_CURRENT_A || motor->temperature_c >= M2006_STALL_TEMPERATURE_C)) {
-        motor->stall_latched = true;
-        motor->stall_hold_current_a = (float)motor->current_raw * M2006_CURRENT_SCALE;
-        if (motor->stall_flag != NULL) *motor->stall_flag = 1U;
-    }
     motor->feedback_age_cycles = 0U;
 
-    difference = (int32_t)motor->encoder - motor->last_encoder;
-    if (difference > 4096)
+    difference = (int32_t)motor->encoder - (int32_t)motor->last_encoder;
+    now_cycle = M2006_NowCycles();
+    dt_s = 0.0f;
+    if (motor->received)
     {
-        difference -= 8192;
+        dt_s = (float)(now_cycle - motor->last_frame_cycle) / (float)SystemCoreClock;
     }
-    else if (difference < -4096)
+    motor->last_frame_cycle = now_cycle;
+    difference = M2006_ResolveEncoderDelta(difference, motor->speed_rpm, dt_s);
+    if ((difference > 4096) || (difference < -4096))
     {
-        difference += 8192;
+        /* 这一帧的真实位移超过半圈，旧算法在这里会静默丢/多累加一圈。 */
+        motor->encoder_alias_events++;
     }
 
     if (!motor->received)
@@ -517,11 +562,6 @@ int16_t M2006_Calc(m2006_t *motor,
     float current;
     float current_raw;
 
-    if (motor->stall_latched)
-    {
-        return 0;
-    }
-
     if (motor->startup_zero_calibrating)
     {
         if (motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)
@@ -530,7 +570,6 @@ int16_t M2006_Calc(m2006_t *motor,
             motor->startup_zero_calibrating = false;
             motor->startup_zero_complete = true;
             M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, M2006_STARTUP_HOLD_DEG);
-            motor->stall_protection_enabled = (motor->stall_flag != NULL);
             return 0;
         }
         motor->mode = M2006_MODE_SPEED;
@@ -611,7 +650,7 @@ m2006_output_current:
     else if (current_raw < -M2006_CURRENT_RAW_LIMIT)
     {
         current_raw = -M2006_CURRENT_RAW_LIMIT;
-    }
+    }  
     if (current_raw >= 0.0f)
     {
         return (int16_t)(current_raw + 0.5f);
@@ -620,7 +659,7 @@ m2006_output_current:
 }
 
 void M2006_GetPositionDegrees(const m2006_t *motor, volatile float *position_degrees)
-{
+{ 
     if (position_degrees != NULL)
     {
         *position_degrees = (motor == NULL) ? 0.0f : motor->position_rad * 57.2957795131f;

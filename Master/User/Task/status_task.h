@@ -91,6 +91,15 @@ typedef struct
     uint32_t sequence;
 } send_to_final_t;
 
+/* 队列消息联合体：用于非阻塞地丢弃一条旧消息 */
+typedef union
+{
+    send_to_chassis_t chassis;
+    send_to_arm_t arm;
+    send_to_cup_t cup;
+    send_to_final_t final_state;
+} queue_msg_u;
+
 extern osMessageQueueId_t Chassis_QueueHandle;
 extern osMessageQueueId_t Arm_QueueHandle;
 extern osMessageQueueId_t Climb_QueueHandle;
@@ -100,6 +109,7 @@ extern volatile uint8_t final_chassis_approach_active;
 
 extern volatile uint8_t gpio_pb6, gpio_pb7, gpio_pd7;
 extern volatile uint8_t gpio_pd1, gpio_pd3, gpio_pd4, gpio_pd5;
+extern volatile uint8_t gpio_pd0, gpio_pd11;
 extern volatile uint8_t gpio_pc10, gpio_pc11;
 extern volatile uint8_t gpio_pa8, gpio_pc9, gpio_pc8;
 extern uint8_t gpio_pa8_flag;

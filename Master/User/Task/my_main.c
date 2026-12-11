@@ -1,4 +1,4 @@
-
+﻿
 #include "ethernet.h"
 #include "my_main.h"
 #include "upper.h"
@@ -20,8 +20,6 @@ m2006_t m2006_larm;
 m2006_t m2006_ucup[1];
 m2006_t m2006_dcup[2];
 m3508_t m3508_dcup[1];
-volatile uint8_t suction_motor_stall[2][3] = {{0U}};
-volatile uint8_t m2006_larm_stall = 0U;
 rs00_t rs00_larm[2], rs00_rarm[2];
 rs05_t rs05_larm, rs05_rarm;
 j4310_t j4310_larm, j4310_rarm, j4310_ucup;
@@ -80,15 +78,6 @@ void My_Init(void)
     M2006_StartSoftwareZeroCalibration(&m2006_dcup[0]);
     M2006_StartSoftwareZeroCalibration(&m2006_dcup[1]);
     M3508_StartSoftwareZeroCalibration(&m3508_dcup[0]);
-    suction_motor_stall[0][0] = 0U;
-    suction_motor_stall[0][1] = 0U;
-    suction_motor_stall[0][2] = 0U;
-    suction_motor_stall[1][0] = 0U;
-    suction_motor_stall[1][1] = 0U;
-    suction_motor_stall[1][2] = 0U;
-    m2006_larm_stall = 0U;
-    m2006_dcup[0].stall_flag = &suction_motor_stall[0][0];
-    m2006_dcup[1].stall_flag = &suction_motor_stall[0][1];
 
     M2006_Init(&m2006_ucup[0], &hfdcan3, 2U, -1);
     m2006_ucup[0].target = M2006_STARTUP_HOLD_DEG;

@@ -6,6 +6,15 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+/* USART10 → 上位机 二进制帧参数（帧格式见 arm_task.c） */
+#define ARM_LINK_MASK        0x03u
+#define ARM_LINK_PERIOD_MS   5u
+#define ARM_LINK_PAYLOAD_LEN (1u + 2u * ARM_JOINT_COUNT * 2u)
+#define ARM_LINK_FRAME_MAX   32u
+
+/* USART10 → 无线 DAPLink → 上位机：把两臂关节角打包成二进制帧发出 */
+void Arm_LinkTxService(uint32_t now_ms);
 extern volatile uint8_t gpio_pb6;
 extern volatile uint8_t gpio_pb7;
 extern volatile uint8_t gpio_pd7;

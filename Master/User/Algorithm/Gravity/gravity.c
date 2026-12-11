@@ -6,11 +6,7 @@
 #define BR_PI 3.14159265358979323846f
 #define BR_DEG_TO_RAD (BR_PI / 180.0f)
 
-volatile float br_larm_link_37_m = 0.36350003f;
-volatile float br_larm_link_6_m = 0.05488355f;
-volatile float br_larm_link_21_5_m = 0.21588995f;
-volatile float br_larm_link_8_m  = 0.11631447f;
-
+/* Left and right arms share one set of link lengths (right-arm CAD). */
 volatile float br_rarm_link_37_m = 0.36350003f;
 volatile float br_rarm_link_6_m = 0.05488355f;
 volatile float br_rarm_link_21_5_m = 0.21588995f;
@@ -18,14 +14,8 @@ volatile float br_rarm_link_8_m  = 0.15796782f;
 volatile float br_baselink_offset_cm[3] = {0.0f, -23.1f, -112.8f};
 static const float br_kinematic_zero_ground_deg_table[2][4] =
 {
-    {23.0f, 155.52f, 188.3f, 241.0f},
-    {24.0f, 161.22f, 194.3f, 206.0f}
-};
-
-static const float br_gravity_zero_ground_deg[2][4] =
-{
-    {20.0f, 150.0f, 195.0f, 235.0f},
-    {24.0f, 161.0f, 194.0f, 206.0f}
+    {26.0f, 161.22f, 194.0f, 207.0f},
+    {26.0f, 161.22f, 194.0f, 207.0f}
 };
 
 static const float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model)
@@ -34,40 +24,19 @@ static const float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model
                                           : br_kinematic_zero_ground_deg_table[0];
 }
 
-volatile float br_mass_003_kg = 0.770000000000f;
-volatile float br_mass_004_kg = 0.172000000000f;
-volatile float br_mass_005_kg = 0.530000000000f;
-volatile float br_mass_006_kg = 0.7765f;
+volatile float br_mass_003_kg = 1.2f;
+volatile float br_mass_004_kg = 0.0f;
+volatile float br_mass_005_kg = 0.0f;
+volatile float br_mass_006_kg = 1.1f;
 
-static const float br_com_37_m = 0.21244607f;
-static const float br_com_6_m = 0.049223881f;
-static const float br_com_21_5_m = 0.049902387f;
-static const float br_com_8_m = 0.080391522f;
+volatile float br_com_37_m = 0.21244607f;
+volatile float br_com_6_m = 0.0f;
+volatile float br_com_21_5_m = 0.0f;
+volatile float br_com_8_m = 0.07f;
 
-static const float br_tool_offset_m[3] = {0.0f, 0.0f, 0.0f};
-static const float br_identity[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+br_gravity_model_t br_gravity_models[2];
 
-static br_gravity_link_t br_g_links[BR_GRAVITY_LINK_COUNT] =
-{
-    {.origin = {0.0f, 0.0f, 0.0f}, .fixed_rotation = br_identity, .axis = {0.0f, 0.0f, 1.0f},
-     .mass_kg = 0.770000000000f, .com_m = {br_com_37_m, 0.0f, 0.0f}, .joint_index = 1U},
-    {.origin = {0.0f, 0.0f, 0.0f}, .fixed_rotation = br_identity, .axis = {0.0f, 0.0f, 1.0f},
-     .mass_kg = 0.172000000000f, .com_m = {br_com_6_m, 0.0f, 0.0f}, .joint_index = 2U},
-    {.origin = {0.0f, 0.0f, 0.0f}, .fixed_rotation = br_identity, .axis = {0.0f, 0.0f, 1.0f},
-     .mass_kg = 0.530000000000f, .com_m = {br_com_21_5_m, 0.0f, 0.0f}, .joint_index = 2U},
-    {.origin = {0.0f, 0.0f, 0.0f}, .fixed_rotation = br_identity, .axis = {0.0f, 0.0f, 1.0f},
-     .mass_kg = 1.108000000000f, .com_m = {br_com_8_m, 0.0f, 0.0f}, .joint_index = 3U}
-};
-
-br_gravity_model_t br_gravity_models[2] =
-{
-    {.link = br_g_links, .link_mass_kg = {0.770000000000f, 0.172000000000f, 0.530000000000f, 1.108000000000f}, .gravity_base = {0.0f, -9.80665f, 0.0f},
-     .payload_mass_kg = 0.174f, .payload_com_m = {0.0f, 0.0f, 0.0f},
-     .tool_offset_m = br_tool_offset_m, .calibrated = true},
-    {.link = br_g_links, .link_mass_kg = {0.770000000000f, 0.172000000000f, 0.530000000000f, 1.108000000000f}, .gravity_base = {0.0f, -9.80665f, 0.0f},
-     .payload_mass_kg = 0.174f, .payload_com_m = {0.0f, 0.0f, 0.0f},
-     .tool_offset_m = br_tool_offset_m, .calibrated = true}
-};
+static const float br_gravity_base[3] = {0.0f, -9.80665f, 0.0f};
 
 typedef struct { float x; float y; } br_vec2_t;
 
@@ -81,14 +50,11 @@ static br_vec2_t br_polar(float length, float angle)
 
 static void br_pose(const br_gravity_model_t *model, const float q[BR_ARM_DOF], br_vec2_t joint[4], br_vec2_t com[4], br_vec2_t *tool)
 {
-    const bool rarm = model == &br_gravity_models[1];
-    const float link_37_m = rarm ? br_rarm_link_37_m : br_larm_link_37_m;
-    const float link_6_m = rarm ? br_rarm_link_6_m : br_larm_link_6_m;
-    const float link_21_5_m = rarm ? br_rarm_link_21_5_m : br_larm_link_21_5_m;
-    const float link_8_m = rarm ? br_rarm_link_8_m : br_larm_link_8_m;
-    const float *zero_ground_deg = model == &br_gravity_models[1]
-                                      ? br_gravity_zero_ground_deg[1]
-                                      : br_gravity_zero_ground_deg[0];
+    const float link_37_m = br_rarm_link_37_m;
+    const float link_6_m = br_rarm_link_6_m;
+    const float link_21_5_m = br_rarm_link_21_5_m;
+    const float link_8_m = br_rarm_link_8_m;
+    const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1 = zero_ground_deg[0] * BR_DEG_TO_RAD + q[1];
     const float a2 = zero_ground_deg[1] * BR_DEG_TO_RAD + q[1] - q[2];
     const float a3 = zero_ground_deg[2] * BR_DEG_TO_RAD + q[1] - q[2];
@@ -118,10 +84,10 @@ static float br_torque(br_vec2_t origin, br_vec2_t center, float mass, const flo
 bool BR_ForwardKinematics(const br_gravity_model_t *model,
                           const float q[BR_ARM_DOF], float end_world_m[3])
 {
-    const float l1 = model == &br_gravity_models[1] ? br_rarm_link_37_m : br_larm_link_37_m;
-    const float l2 = model == &br_gravity_models[1] ? br_rarm_link_6_m : br_larm_link_6_m;
-    const float l3 = model == &br_gravity_models[1] ? br_rarm_link_21_5_m : br_larm_link_21_5_m;
-    const float l4 = model == &br_gravity_models[1] ? br_rarm_link_8_m : br_larm_link_8_m;
+    const float l1 = br_rarm_link_37_m;
+    const float l2 = br_rarm_link_6_m;
+    const float l3 = br_rarm_link_21_5_m;
+    const float l4 = br_rarm_link_8_m;
     const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1_zero = zero_ground_deg[0] * BR_DEG_TO_RAD;
     const float a2_zero = zero_ground_deg[1] * BR_DEG_TO_RAD;
@@ -129,7 +95,7 @@ bool BR_ForwardKinematics(const br_gravity_model_t *model,
     const float a4_zero = zero_ground_deg[3] * BR_DEG_TO_RAD;
     float a1, a2, a3, a4, planar_x, planar_y;
 
-    if (model == NULL || q == NULL || end_world_m == NULL || model->link == NULL)
+    if (model == NULL || q == NULL || end_world_m == NULL)
         return false;
     for (unsigned i = 0U; i < BR_ARM_DOF; ++i)
         if (!isfinite(q[i])) return false;
@@ -200,10 +166,10 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
                           bool lock_tool_pitch, float tool_pitch_rad,
                           bool prefer_small_second_rs00)
 {
-    const float l1 = model == &br_gravity_models[1] ? br_rarm_link_37_m : br_larm_link_37_m;
-    const float l2 = model == &br_gravity_models[1] ? br_rarm_link_6_m : br_larm_link_6_m;
-    const float l3 = model == &br_gravity_models[1] ? br_rarm_link_21_5_m : br_larm_link_21_5_m;
-    const float l4 = model == &br_gravity_models[1] ? br_rarm_link_8_m : br_larm_link_8_m;
+    const float l1 = br_rarm_link_37_m;
+    const float l2 = br_rarm_link_6_m;
+    const float l3 = br_rarm_link_21_5_m;
+    const float l4 = br_rarm_link_8_m;
     const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1_zero = zero_ground_deg[0] * BR_DEG_TO_RAD;
     const float a2_zero = zero_ground_deg[1] * BR_DEG_TO_RAD;
@@ -227,7 +193,7 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
     bool mirror_found = false;
 
     if (model == NULL || target_world_m == NULL || current_q == NULL ||
-        q_target_deg == NULL || model->link == NULL ||
+        q_target_deg == NULL ||
         (lock_tool_pitch && !isfinite(tool_pitch_rad)))
         return false;
     for (unsigned i = 0U; i < 3U; ++i)
@@ -348,29 +314,33 @@ bool BR_GravityEvaluate(const br_gravity_model_t *model,
                         float tau[BR_ARM_DOF], float *potential_j)
 {
     br_vec2_t joint[4], com[4], tool;
-    if (model == NULL || q == NULL || tau == NULL || model->link == NULL ||
+    const float link_mass_kg[BR_GRAVITY_LINK_COUNT] =
+    {
+        br_mass_003_kg, br_mass_004_kg, br_mass_005_kg, br_mass_006_kg
+    };
+    if (model == NULL || q == NULL || tau == NULL ||
         !isfinite(model->payload_mass_kg) || model->payload_mass_kg < 0.0f)
         return false;
     for (unsigned i = 0U; i < BR_ARM_DOF; ++i)
         if (!isfinite(q[i])) return false;
     for (unsigned i = 0U; i < BR_GRAVITY_LINK_COUNT; ++i)
-        if (!isfinite(model->link_mass_kg[i]) || model->link_mass_kg[i] < 0.0f) return false;
+        if (!isfinite(link_mass_kg[i]) || link_mass_kg[i] < 0.0f) return false;
     memset(tau, 0, sizeof(float) * BR_ARM_DOF);
     br_pose(model, q, joint, com, &tool);
 
-    tau[1] = br_torque(joint[0], com[0], model->link_mass_kg[0], model->gravity_base) +
-             br_torque(joint[0], com[1], model->link_mass_kg[1], model->gravity_base) +
-             br_torque(joint[0], com[2], model->link_mass_kg[2], model->gravity_base) +
-             br_torque(joint[0], com[3], model->link_mass_kg[3], model->gravity_base);
-    tau[2] = br_torque(joint[1], com[1], model->link_mass_kg[1], model->gravity_base) +
-             br_torque(joint[1], com[2], model->link_mass_kg[2], model->gravity_base) +
-             br_torque(joint[1], com[3], model->link_mass_kg[3], model->gravity_base);
-    tau[3] = br_torque(joint[3], com[3], model->link_mass_kg[3], model->gravity_base);
+    tau[1] = br_torque(joint[0], com[0], link_mass_kg[0], br_gravity_base) +
+             br_torque(joint[0], com[1], link_mass_kg[1], br_gravity_base) +
+             br_torque(joint[0], com[2], link_mass_kg[2], br_gravity_base) +
+             br_torque(joint[0], com[3], link_mass_kg[3], br_gravity_base);
+    tau[2] = br_torque(joint[1], com[1], link_mass_kg[1], br_gravity_base) +
+             br_torque(joint[1], com[2], link_mass_kg[2], br_gravity_base) +
+             br_torque(joint[1], com[3], link_mass_kg[3], br_gravity_base);
+    tau[3] = br_torque(joint[3], com[3], link_mass_kg[3], br_gravity_base);
     if (grip && model->payload_mass_kg > 0.0f)
     {
-        tau[1] += br_torque(joint[0], tool, model->payload_mass_kg, model->gravity_base);
-        tau[2] += br_torque(joint[1], tool, model->payload_mass_kg, model->gravity_base);
-        tau[3] += br_torque(joint[3], tool, model->payload_mass_kg, model->gravity_base);
+        tau[1] += br_torque(joint[0], tool, model->payload_mass_kg, br_gravity_base);
+        tau[2] += br_torque(joint[1], tool, model->payload_mass_kg, br_gravity_base);
+        tau[3] += br_torque(joint[3], tool, model->payload_mass_kg, br_gravity_base);
     }
     tau[2] = -tau[2];
     tau[3] = -tau[3];
@@ -380,8 +350,8 @@ bool BR_GravityEvaluate(const br_gravity_model_t *model,
     {
         *potential_j = 0.0f;
         for (unsigned i = 0U; i < 4U; ++i)
-            *potential_j -= model->link_mass_kg[i] * model->gravity_base[1] * com[i].y;
-        if (grip) *potential_j -= model->payload_mass_kg * model->gravity_base[1] * tool.y;
+            *potential_j -= link_mass_kg[i] * br_gravity_base[1] * com[i].y;
+        if (grip) *potential_j -= model->payload_mass_kg * br_gravity_base[1] * tool.y;
     }
     for (unsigned i = 0U; i < BR_ARM_DOF; ++i)
         if (!isfinite(tau[i])) return false;
