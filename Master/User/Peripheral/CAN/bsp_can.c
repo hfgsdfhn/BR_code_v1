@@ -183,6 +183,13 @@ HAL_StatusTypeDef BspCan_Init(void)
 
     HAL_StatusTypeDef status = HAL_OK;
 
+    /* 帧时间戳依赖 DWT 周期计数，这里最早打开，早于任何电机初始化。 */
+    if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0U)
+    {
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        DWT->CYCCNT = 0U;
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    }
     if (BspCan_Start(&hfdcan1) != HAL_OK)
     {
         status = HAL_ERROR;
@@ -355,6 +362,7 @@ static void BspCan_DrainFifo(FDCAN_HandleTypeDef *hfdcan,
         frame.id = header.Identifier;
         frame.id_type = header.IdType;
         frame.length = (uint8_t)header.DataLength;
+        frame.rx_cycle = DWT->CYCCNT;
         if (hfdcan == &hfdcan1)
         {
             can1_cnt++;

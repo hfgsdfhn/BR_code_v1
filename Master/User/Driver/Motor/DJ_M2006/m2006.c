@@ -4,8 +4,17 @@
 #include <math.h>
 #include "quintic_planner.h"
 
-volatile float m2006_trajectory_max_speed_rad_s = 20.35987756f;
-volatile float m2006_trajectory_max_acceleration_rad_s2 = 20.0f;
+/* DJI 官方 M2006 P36：额定 24V，空载 500rpm = 52.3599rad/s，持续最大扭矩 1N·m，
+   1N·m 下最高 416rpm = 43.56rad/s。手册未给角加速度，按 alpha = T/J（J 约 0.02kg·m^2）
+   折算取 50rad/s^2。 */
+volatile float m2006_trajectory_max_speed_rad_s = 52.35987756f;
+volatile float m2006_trajectory_max_acceleration_rad_s2 = 50.0f;
+
+/* 速度模式（STP23L 抓取阶段）的斜坡加速度，单位 rad/s^2。
+   与轨迹加速度刻意分开：轨迹要快（同步 uy/dy），抓取段要慢（原来 20rad/s^2 的手感）。
+   这是驱动的默认值，上层可用 motor->speed_ramp_accel_rad_s2 按轴覆盖
+   （杯口走 cup_config.h 的 BR_M2006_SPEED_RAMP_ACCEL_RAD_S2）。 */
+static const float m2006_speed_ramp_accel_rad_s2 = 20.0f;
 
 volatile float m2006_trajectory_time_s = 0.0f;
 
@@ -37,12 +46,9 @@ static float M2006_Clamp(float value, float minimum, float maximum)
     return value;
 }
 
-/* 编码器只有 8192 线，两帧之间转过半圈以上时，单靠 ±4096 判断会整圈丢掉
-   或多算：减速比 36:1，一整圈就是输出端 360 / 36 = 10 度。按 20.36 rad/s 的
-   行程上限，2 ms 一帧约 1900 计数，反馈帧晚到或丢掉几帧就会越过 4096；此时
-   用同一帧里电调回报的转速推算这段时间应走过多少计数，再决定补几圈。 */
 static int32_t M2006_ResolveEncoderDelta(int32_t raw_delta,
                                          int16_t speed_rpm,
+                                         int16_t previous_speed_rpm,
                                          float dt_s)
 {
     float expected;
@@ -50,7 +56,8 @@ static int32_t M2006_ResolveEncoderDelta(int32_t raw_delta,
 
     if ((dt_s > 0.0f) && (dt_s <= M2006_ENCODER_MAX_FRAME_GAP_S))
     {
-        expected = (float)speed_rpm * (M2006_ENCODER_COUNT / 60.0f) * dt_s;
+        expected = ((float)speed_rpm + (float)previous_speed_rpm) * 0.5f *
+                    (M2006_ENCODER_COUNT / 60.0f) * dt_s;
         wraps = (int32_t)lroundf((expected - (float)raw_delta) / M2006_ENCODER_COUNT);
         if (wraps > M2006_ENCODER_MAX_WRAPS)
         {
@@ -63,7 +70,6 @@ static int32_t M2006_ResolveEncoderDelta(int32_t raw_delta,
         return raw_delta + (wraps * (int32_t)M2006_ENCODER_COUNT);
     }
 
-    /* 没有可用时基（首帧 / 长时间断线）时退回单圈假设。 */
     if (raw_delta > 4096)
     {
         raw_delta -= (int32_t)M2006_ENCODER_COUNT;
@@ -146,6 +152,7 @@ void M2006_ResetSoftwareZero(m2006_t *motor)
     if (motor == NULL || !motor->received)
         return;
     motor->zero_encoder = motor->total_encoder;
+    motor->last_speed_rpm = motor->speed_rpm;
     motor->position_rad = 0.0f;
     motor->target_position_rad = 0.0f;
     motor->reference_position_rad = 0.0f;
@@ -180,7 +187,7 @@ static void M2006_BeginPositionTrajectory(m2006_t *motor)
     quintic_plan_t plan;
     float distance = motor->target_position_rad - motor->position_rad;
 
-    Quintic_SetDefaultLimits(motor->recovery_trajectory ? (m2006_trajectory_max_speed_rad_s * 0.3333333333f) : m2006_trajectory_max_speed_rad_s, m2006_trajectory_max_acceleration_rad_s2,
+    Quintic_SetDefaultLimits(motor->recovery_trajectory ? (motor->speed_limit_rad_s * 0.3333333333f) : motor->speed_limit_rad_s, motor->accel_limit_rad_s2,
                              M2006_MIN_TRAJECTORY_S);
     Quintic_Plan(&plan, motor->position_rad, motor->target_position_rad, motor->speed_rad_s, Quintic_DefaultDuration(motor->target_position_rad - motor->position_rad, motor->speed_rad_s, motor->trajectory_time_s));
     motor->trajectory_start_rad = motor->position_rad;
@@ -239,7 +246,8 @@ static void M2006_UpdateSpeedRamp(m2006_t *motor, float dt_s)
 {
     float delta;
     float step;
-    float acceleration_limit = m2006_trajectory_max_acceleration_rad_s2;
+    float acceleration_limit = (motor->speed_ramp_accel_rad_s2 > 0.0f) ? motor->speed_ramp_accel_rad_s2
+                                                                       : m2006_speed_ramp_accel_rad_s2;
 
     if (!motor->speed_reference_valid)
     {
@@ -271,7 +279,10 @@ HAL_StatusTypeDef M2006_Init(m2006_t *motor,
     motor->direction = (direction < 0) ? -1 : 1;
     motor->output_ratio = 1.0f;
     motor->trajectory_enabled = true;
-    PID_Init(&motor->position_pid, M2006_POSITION_KP, M2006_POSITION_KI, M2006_POSITION_KD, m2006_trajectory_max_speed_rad_s, M2006_POSITION_INTEGRAL_LIMIT);
+    motor->speed_limit_rad_s = m2006_trajectory_max_speed_rad_s;
+    motor->accel_limit_rad_s2 = m2006_trajectory_max_acceleration_rad_s2;
+    motor->speed_ramp_accel_rad_s2 = m2006_speed_ramp_accel_rad_s2;
+    PID_Init(&motor->position_pid, M2006_POSITION_KP, M2006_POSITION_KI, M2006_POSITION_KD, motor->speed_limit_rad_s, M2006_POSITION_INTEGRAL_LIMIT);
     PID_Init(&motor->speed_pid, M2006_SPEED_KP, M2006_SPEED_KI, M2006_SPEED_KD, M2006_SPEED_OUTPUT_LIMIT, M2006_SPEED_INTEGRAL_LIMIT);
     PID_SetIntegralSeparationRange(&motor->position_pid, M2006_POSITION_I_FULL, M2006_POSITION_I_SEPARATION);
     PID_SetIntegralSeparationRange(&motor->speed_pid, M2006_SPEED_I_FULL, M2006_SPEED_I_SEPARATION);
@@ -287,6 +298,7 @@ bool M2006_OnFrame(m2006_t *motor,
     float dt_s;
     bool first_feedback;
     bool feedback_needs_reanchor;
+    bool feedback_gap_too_long;
 
     if (motor == NULL || frame == NULL || frame->hfdcan != motor->hcan || frame->id_type != FDCAN_STANDARD_ID || (frame->id != (0x200U + motor->id)) ||
         (frame->length != 8U))
@@ -295,7 +307,7 @@ bool M2006_OnFrame(m2006_t *motor,
     }
 
     first_feedback = !motor->received;
-    feedback_needs_reanchor = motor->received && !motor->feedback_online;
+    feedback_needs_reanchor = false;
     motor->encoder = M2006_ReadU16(&frame->data[0]);
     motor->speed_rpm = (int16_t)M2006_ReadU16(&frame->data[2]);
     motor->current_raw = (int16_t)(motor->direction * (float)(int16_t)M2006_ReadU16(&frame->data[4]));
@@ -304,14 +316,20 @@ bool M2006_OnFrame(m2006_t *motor,
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - (int32_t)motor->last_encoder;
-    now_cycle = M2006_NowCycles();
+    now_cycle = (frame->rx_cycle != 0U) ? frame->rx_cycle : M2006_NowCycles();
     dt_s = 0.0f;
     if (motor->received)
     {
         dt_s = (float)(now_cycle - motor->last_frame_cycle) / (float)SystemCoreClock;
     }
     motor->last_frame_cycle = now_cycle;
-    difference = M2006_ResolveEncoderDelta(difference, motor->speed_rpm, dt_s);
+    feedback_gap_too_long = motor->received &&
+                           ((dt_s <= 0.0f) || (dt_s > M2006_ENCODER_MAX_FRAME_GAP_S));
+    if (feedback_gap_too_long)
+    {
+        feedback_needs_reanchor = true;
+    }
+    difference = M2006_ResolveEncoderDelta(difference, motor->speed_rpm, motor->last_speed_rpm, dt_s);
     if ((difference > 4096) || (difference < -4096))
     {
         /* 这一帧的真实位移超过半圈，旧算法在这里会静默丢/多累加一圈。 */
@@ -344,6 +362,7 @@ bool M2006_OnFrame(m2006_t *motor,
         }
     }
     motor->last_encoder = motor->encoder;
+    motor->last_speed_rpm = motor->speed_rpm;
     motor->position_rad =
         motor->direction * (float)(motor->total_encoder - motor->zero_encoder) * TWO_PI / (M2006_ENCODER_COUNT * M2006_REDUCTION_RATIO);
     motor->speed_rad_s = motor->direction * (float)motor->speed_rpm * RPM_TO_RAD_S / M2006_REDUCTION_RATIO;
@@ -557,7 +576,7 @@ int16_t M2006_Calc(m2006_t *motor,
                    float dt_s)
 {
 
-    motor->position_pid.output_limit = m2006_trajectory_max_speed_rad_s;
+    motor->position_pid.output_limit = motor->speed_limit_rad_s;
     float target_speed;
     float current;
     float current_raw;
@@ -602,7 +621,7 @@ int16_t M2006_Calc(m2006_t *motor,
     }
     else if (motor->mode == M2006_MODE_POSITION)
     {
-        float speed_limit = m2006_trajectory_max_speed_rad_s;
+        float speed_limit = motor->speed_limit_rad_s;
         if (motor->trajectory_enabled)
         {
             if (motor->trajectory_pending)

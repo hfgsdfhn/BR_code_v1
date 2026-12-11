@@ -1,4 +1,4 @@
-﻿#include "upper.h"
+#include "upper.h"
 #include "cup_config.h"
 #include "cup_task.h"
 #include "arm_task.h"
@@ -478,6 +478,15 @@ void Upper_BindMotors(upper_t *upper)
     m2006_ucup[0].trajectory_enabled = BR_M2006_CUP0_USE_QUINTIC != 0U;
     m2006_dcup[1].trajectory_time_s = BR_M2006_CUP1_TRAJECTORY_TIME_S;
     m2006_dcup[1].trajectory_enabled = BR_M2006_CUP1_USE_QUINTIC != 0U;
+    m2006_dcup[0].speed_limit_rad_s = BR_M2006_CUP0_TRAJECTORY_MAX_SPEED_RAD_S;
+    m2006_dcup[0].accel_limit_rad_s2 = BR_M2006_CUP0_TRAJECTORY_MAX_ACCEL_RAD_S2;
+    m2006_ucup[0].speed_limit_rad_s = BR_M2006_CUP0_TRAJECTORY_MAX_SPEED_RAD_S;
+    m2006_ucup[0].accel_limit_rad_s2 = BR_M2006_CUP0_TRAJECTORY_MAX_ACCEL_RAD_S2;
+    m2006_dcup[1].speed_limit_rad_s = BR_M2006_CUP1_TRAJECTORY_MAX_SPEED_RAD_S;
+    m2006_dcup[1].accel_limit_rad_s2 = BR_M2006_CUP1_TRAJECTORY_MAX_ACCEL_RAD_S2;
+    /* STP23L 抓取段的斜坡加速度（速度模式），与上面的轨迹加速度互不影响。 */
+    m2006_dcup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
+    m2006_ucup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
     Upper_ConfigureM2006Gains();
     upper->arm[0] = (arm_group_t){&rs05_larm, &j4310_larm, &rs00_larm[1], &rs00_larm[0], &m2006_larm, NULL};
     upper->arm[1] = (arm_group_t){&rs05_rarm, &j4310_rarm, &rs00_rarm[1], &rs00_rarm[0], NULL, &rs01_rarm};

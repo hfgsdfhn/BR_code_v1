@@ -6,8 +6,8 @@
 #include <stdint.h>
 #include "fdcan.h"
 
-#define BSP_CAN_RX_QUEUE_DEPTH 128U
-#define BSP_CAN_RX_MAX_FRAMES_PER_SLICE 8U
+#define BSP_CAN_RX_QUEUE_DEPTH 512U
+#define BSP_CAN_RX_MAX_FRAMES_PER_SLICE 64U
 
 #define BSP_CAN_RECOVER_INTERVAL_MS 10U
 #define BSP_CAN_CHANNEL_COUNT 3U
@@ -50,6 +50,9 @@ typedef struct
     uint32_t id;
     uint32_t id_type;
     uint8_t length;
+    /* 帧进入软件队列的时刻（DWT 周期计数），在中断里打戳；用它算相邻帧间隔，
+       不能用任务里取帧的时刻，否则任务被挤占后一串帧的时间戳全挤在一起。 */
+    uint32_t rx_cycle;
     uint8_t data[8];
 } can_frame_t;
 

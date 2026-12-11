@@ -59,8 +59,13 @@ typedef struct
     uint32_t last_frame_cycle;     /* DWT cycle counter of the previous feedback. */
     uint32_t encoder_alias_events; /* Frames whose delta spanned > half a turn. */
     float output_ratio;
+    /* 本轴有效限幅（输出轴）。M2006_Init 取全局默认，可由配置按轴覆盖。 */
+    float speed_limit_rad_s;
+    float accel_limit_rad_s2;
+    float speed_ramp_accel_rad_s2; /* 速度模式斜坡加速度（输出轴 rad/s^2）。 */
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
+    int16_t last_speed_rpm;
     int16_t current_raw;
     uint8_t temperature_c;
     float position_rad;
