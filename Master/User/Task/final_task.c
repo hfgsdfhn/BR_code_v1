@@ -486,7 +486,7 @@ static void Final_ProcessPD12(void)
             if (g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_BIG_BLOCK)
             {
                 suction_target[dcup][2U] = 300.0f;
-                pd11_flow = PD11_FLOW_CATCH2;
+                pd12_flow = PD12_FLOW_CATCH2;
             }
             break;
         case PD12_FLOW_CATCH2:
@@ -494,14 +494,14 @@ static void Final_ProcessPD12(void)
             {
                 suction_target[ucup][2U] = 0.0f;
                 gpio_pd3 = 0U;
-                pd11_flow = PD12_FLOW_CATCH3;
+                pd12_flow = PD12_FLOW_CATCH3;
             }
             break;
         case PD12_FLOW_CATCH3:
             if (Final_CupJ4310Reached(0.0f))
             {
                 Cup_SetTarget(185.0f, 730.0f, 5.0f, 10.0f);
-                pd11_flow = PD12_FLOW_CATCH4;
+                pd12_flow = PD12_FLOW_CATCH4;
             }
             break;
         case PD12_FLOW_CATCH4:
@@ -509,7 +509,7 @@ static void Final_ProcessPD12(void)
             {
                 suction_target[dcup][2U] = 0.0f;
                 gpio_pd3 = 0U;
-                pd11_flow = PD12_FLOW_MOTOR2;
+                pd12_flow = PD12_FLOW_MOTOR2;
             }
             break;
         case PD12_FLOW_MOTOR2:

@@ -37,6 +37,7 @@ static bool pd13_position_second_group;
 static cup_action_t cup_act;
 static uint8_t cup_act_step;
 static uint8_t pd13_press_step, pd14_press_step, pd15_press_step, pa8_press_step, pa11_press_step, pa12_press_step, k0_press_step;
+static uint32_t pd10_release_tick;
 static bool pd13_prepare_done;
 static bool pd13_prepare_pending; 
 static bool pa8_home_pose_pending;
@@ -212,11 +213,7 @@ static void SuctionCup_SendGroupFrames(void)
     static uint32_t last_send_tick;
     uint32_t now = HAL_GetTick();
     float dt_s = M2006_TARGET_UPDATE_PERIOD_S;
-
-    /* M2006 轨迹按调用次数累加 dt，若固定写 2 ms，一旦本任务被抢占或
-       周期被拉长（网口/CAN/遥控同优先级抢占），2 s 的转动会被拉成更长时间；
-       而 EL05(RS05) 的轨迹按 HAL_GetTick 墙钟推进，两者就会不同步。
-       这里用两次发送的实际间隔作为 dt，让 M2006 的轨迹时长与墙钟一致。 */
+    
     if (last_send_tick != 0U)
     {
         dt_s = (float)(uint32_t)(now - last_send_tick) * 0.001f;
@@ -227,10 +224,6 @@ static void SuctionCup_SendGroupFrames(void)
     }
     last_send_tick = now;
 
-    /* 0x200 是 hfdcan2 上 ID1~ID4 的共用组帧，ID1(larm)/ID2/ID3 必须由同一个
-       发送者填满，否则两帧会互相把对方的电机电流清零。larm 的电流在 Arm_Task
-       的 Upper_Service 里按它自己的 dt 计算，这里只做转发；超过 50 ms 没更新
-       就发 0，避免机械臂任务异常时电机保持旧电流。 */
     if ((uint32_t)(now - upper_larm_command_tick) <= 50U)
         can2_current[0] = upper_larm_command_current;
     else
@@ -575,7 +568,7 @@ static void Cup_ServiceAction(void)
     if (cup_act == CUP_ACT_PA8)
     {
         if (cup_act_step == 0U &&
-            (!pa8_home_pose_pending || Cup_Reached(5.0f, 125.0f, 95.0f, 100.0f)))
+            (!pa8_home_pose_pending || Cup_Reached(5.0f, 125.0f, 95.0f, 100.0f) && Cup_M3508InRange(0.0f, 10.0f)))
         {
             pa8_home_pose_pending = false;
             Cup_SetTarget(335.0f, 780.0f, 95.0f, 100.0f);
@@ -597,23 +590,26 @@ static void Cup_ServiceAction(void)
             Cup_SetTarget(335.0f, 830.0f, cup_act == CUP_ACT_PD14 ? 185.0f : 5.0f, cup_act == CUP_ACT_PD14 ? 190.0f : 10.0f);
             cup_act_step = 1U;
         }
-        else if (cup_act_step == 4U &&
-                 Cup_Reached(100.0f, 600.0f,
-                             cup_act == CUP_ACT_PD14 ? 185.0f : 5.0f,
-                             cup_act == CUP_ACT_PD14 ? 190.0f : 10.0f))
-        {
-            Cup_SetTarget(185.0f, 730.0f,
-                          cup_act == CUP_ACT_PD14 ? 185.0f : 5.0f,
-                          cup_act == CUP_ACT_PD14 ? 190.0f : 10.0f);
-            cup_act_step = 2U;
-        }
         else if (cup_act_step == 2U && Cup_M3508InRange(0.0f, 10.0f))
         {
-            gpio_pb7 = 1U;
-            gpio_pd4 = 1U;
+            /* M3508 回到 0–10°：不动四路阀，只切到等 PD10。 */
+            cup_act_step = 3U;
+        }
+        else if (cup_act_step == 4U && (HAL_GetTick() - pd10_release_tick) >= 400U)
+        {
+            /* PD10 按下满 400ms：先关掉四路杯口阀。 */
             gpio_pd7 = 0U;
             gpio_pb6 = 0U;
-            cup_act_step = 3U;
+            gpio_pb7 = 0U;
+            gpio_pd4 = 0U;
+            cup_act_step = 5U;
+        }
+        else if (cup_act_step == 5U && (HAL_GetTick() - pd10_release_tick) >= 500U)
+        {
+            /* 关阀后再等 100ms，回 (5,125,95,100)。 */
+            Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
+            cup_act = CUP_ACT_NONE;
+            cup_act_step = 0U;
         }
         return;
     }
@@ -713,25 +709,44 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
 
     if ((pressed & (1U << 0U)) != 0U)
     {
-        Cup_ResetAction();
-        k0_press_step ^= 1U;
-
-        bool complementary = (gpio_pd7 == gpio_pb6) &&
-                             (gpio_pb7 == gpio_pd4) &&
-                             (gpio_pd7 != gpio_pb7);
-        if (complementary)
+        bool cup_release_wait = ((cup_act == CUP_ACT_PD14) || (cup_act == CUP_ACT_PD15)) &&
+                                (cup_act_step == 3U);
+        if (cup_release_wait)
         {
-            gpio_pd7 = (uint8_t)(gpio_pd7 == 0U ? 1U : 0U);
-            gpio_pb6 = (uint8_t)(gpio_pb6 == 0U ? 1U : 0U);
-            gpio_pb7 = (uint8_t)(gpio_pb7 == 0U ? 1U : 0U);
-            gpio_pd4 = (uint8_t)(gpio_pd4 == 0U ? 1U : 0U);
+            /* PD14/PD15 第二次按下且 M3508 已回 0°：PD10 只作为归位触发，400ms 关阀、再 100ms 下发位姿。 */
+            pd10_release_tick = HAL_GetTick();
+            cup_act_step = 4U;
         }
         else
         {
-            gpio_pd7 = 1U;
-            gpio_pb6 = 1U;
-            gpio_pb7 = 0U;
-            gpio_pd4 = 0U;
+            Cup_ResetAction();
+            k0_press_step ^= 1U;
+
+            /* 阀组划分：(pd7, pb7) 一组，(pb6, pd4) 一组。
+               四个引脚全同电平 -> 先归到默认 (pd7,pb7)=(1,0)、(pb6,pd4)=(1,0)；
+               否则按组处理：组内互补就整组翻转，组内同电平就不动。 */
+            if ((gpio_pd7 == gpio_pb7) &&
+                (gpio_pb6 == gpio_pd4) &&
+                (gpio_pd7 == gpio_pb6))
+            {
+                gpio_pd7 = 1U;
+                gpio_pb6 = 1U;
+                gpio_pb7 = 0U;
+                gpio_pd4 = 0U;
+            }
+            else
+            {
+                if (gpio_pd7 != gpio_pb7)
+                {
+                    gpio_pd7 = (uint8_t)(gpio_pd7 == 0U ? 1U : 0U);
+                    gpio_pb7 = (uint8_t)(gpio_pb7 == 0U ? 1U : 0U);
+                }
+                if (gpio_pb6 != gpio_pd4)
+                {
+                    gpio_pb6 = (uint8_t)(gpio_pb6 == 0U ? 1U : 0U);
+                    gpio_pd4 = (uint8_t)(gpio_pd4 == 0U ? 1U : 0U);
+                }
+            }
         }
     }
 
@@ -754,7 +769,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         gpio_pd3 = 0U;
         suction_target[ucup][2U] = 0.0f;
         suction_target[dcup][2U] = 0.0f;
-        Cup_SetTarget(5.0f, 545.0f, 95.0f, 100.0f);
+        Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
     }
 
     if ((pressed & (1U << 3U)) != 0U)
@@ -805,11 +820,11 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         gpio_pd3 = second_press ? 0U : 1U;
         suction_target[ucup][2U] = 0.0f;
         suction_target[dcup][2U] = second_press ? 0.0f : 300.0f;
-        if (second_press)
-            Cup_SetTarget(100.0f, 600.0f, 185.0f, 190.0f);
+        if (!second_press)
+            Cup_SetTarget(335.0f, 830.0f, 95.0f, 100.0f);
         k0_press_step = 0U;
         cup_act = CUP_ACT_PD14;
-        cup_act_step = second_press ? 4U : 0U;
+        cup_act_step = second_press ? 2U : 0U;
     }
 
     if ((pressed & (1U << 5U)) != 0U)
@@ -823,11 +838,11 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         gpio_pd3 = second_press ? 0U : 1U;
         suction_target[ucup][2U] = 0.0f;
         suction_target[dcup][2U] = second_press ? 0.0f : 300.0f;
-        if (second_press)
-            Cup_SetTarget(100.0f, 600.0f, 5.0f, 10.0f);
+        if (!second_press)
+            Cup_SetTarget(335.0f, 830.0f, 95.0f, 100.0f);
         k0_press_step = 0U;
         cup_act = CUP_ACT_PD15;
-        cup_act_step = second_press ? 4U : 0U;
+        cup_act_step = second_press ? 2U : 0U;
     }
 
     if ((pressed & (1U << 6U)) != 0U)
