@@ -574,7 +574,7 @@ static void Cup_ServiceAction(void)
             Cup_SetTarget(335.0f, 780.0f, 95.0f, 100.0f);
             cup_act_step = 1U;
         }
-        else if (cup_act_step == 2U && Cup_M3508InRange(835.0f, 845.0f))
+        else if (cup_act_step == 2U && Cup_M3508InRange(820.0f, 840.0f))
         {
 
             Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
@@ -637,7 +637,7 @@ static void Cup_ServiceAction(void)
         {
             cup_act_step = 3U;
         }
-        else if (cup_act_step == 2U && Cup_M3508InRange(835.0f, 845.0f))
+        else if (cup_act_step == 2U && Cup_M3508InRange(820.0f, 840.0f))
         {
             stp23l_state = 0U;
             stp23l_started[0] = false;
@@ -804,7 +804,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         {
             gpio_pd3 = 1U;
             suction_target[ucup][2U] = 78.0f;
-            suction_target[dcup][2U] = 840.0f;
+            suction_target[dcup][2U] = 830.0f;
             cup_act_step = 2U;
         }
     }
@@ -863,7 +863,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         gpio_pd4 = 0U;
         gpio_pd3 = first_press ? 0U : 1U;
         suction_target[ucup][2U] = first_press ? 0.0f : 78.0f;
-        suction_target[dcup][2U] = first_press ? 0.0f : 840.0f;
+        suction_target[dcup][2U] = first_press ? 0.0f : 830.0f;
         pa8_home_pose_pending = first_press;
         if (first_press)
         {
@@ -928,7 +928,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
             gpio_pd4 = 0U;
             gpio_pd3 = 0U;
             suction_target[ucup][2U] = 0.0f;
-            suction_target[dcup][2U] = 840.0f;
+            suction_target[dcup][2U] = 830.0f;
             Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
         }
         else

@@ -55,7 +55,7 @@ static bool Final_CupM2006Reached(float upper, float lower, float uy, float dy)
 
 static bool Final_CupM3508Reached(float target)
 {
-    return fabsf(suction_feedback_angle[dcup][2U] - target) <= 5.0f;
+    return fabsf(suction_feedback_angle[dcup][2U] - target) <= 10.0f;
 }
 
 static bool Final_CupJ4310Reached(float target)
@@ -316,7 +316,7 @@ static void Final_ProcessPD11(void)
             {
                 pd11_stage = PD11_SECOND_PRESS;
                 suction_target[ucup][2U] = 78.0f;
-                suction_target[dcup][2U] = 840.0f;
+                suction_target[dcup][2U] = 830.0f;
                 gpio_pd3 = 1U;
                 pd11_flow = PD11_FLOW_MOTOR1;
                 active_key = AUTO_KEY_PD11;
@@ -331,7 +331,7 @@ static void Final_ProcessPD11(void)
         switch (pd11_flow)
         {
         case PD11_FLOW_MOTOR1:
-            if (Final_CupM3508Reached(840.0f))
+            if (Final_CupM3508Reached(830.0f))
             {
                 Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
                 pd11_flow = PD11_FLOW_WAIT_SECOND_CUP;
@@ -456,7 +456,7 @@ static void Final_ProcessPD12(void)
                 pd12_stage = PD12_SECOND_PRESS;
                 suction_target[ucup][2U] = 78.0f;
                 gpio_pd3 = 1U;
-                suction_target[dcup][2U] = 840.0f;
+                suction_target[dcup][2U] = 830.0f;
                 pd12_flow = PD12_FLOW_MOTOR1;
                 active_key = AUTO_KEY_PD12;
             }
@@ -470,7 +470,7 @@ static void Final_ProcessPD12(void)
         switch (pd12_flow)
         {
         case PD12_FLOW_MOTOR1:
-            if (Final_CupM3508Reached(840.0f))
+            if (Final_CupM3508Reached(830.0f))
             {
                 Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
                 pd12_flow = PD12_FLOW_WAIT_SECOND_CUP;
