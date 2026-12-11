@@ -41,6 +41,7 @@ static float M3508_Clamp(float value, float minimum, float maximum)
    段时间应走过多少计数，再决定补几圈，反馈间隔抖动或丢帧时也不会静默丢圈。 */
 static int32_t M3508_ResolveEncoderDelta(int32_t raw_delta,
                                          int16_t speed_rpm,
+                                         int16_t previous_speed_rpm,
                                          float dt_s)
 {
     float expected;
@@ -48,7 +49,8 @@ static int32_t M3508_ResolveEncoderDelta(int32_t raw_delta,
 
     if ((dt_s > 0.0f) && (dt_s <= M3508_ENCODER_MAX_FRAME_GAP_S))
     {
-        expected = (float)speed_rpm * (M3508_ENCODER_COUNT / 60.0f) * dt_s;
+        expected = ((float)speed_rpm + (float)previous_speed_rpm) * 0.5f *
+                    (M3508_ENCODER_COUNT / 60.0f) * dt_s;
         wraps = (int32_t)lroundf((expected - (float)raw_delta) / M3508_ENCODER_COUNT);
         if (wraps > M3508_ENCODER_MAX_WRAPS)
         {
@@ -123,6 +125,7 @@ void M3508_ResetSoftwareZero(m3508_t *motor)
     if (motor == NULL || !motor->received)
         return;
     motor->zero_encoder = motor->total_encoder;
+    motor->last_speed_rpm = motor->speed_rpm;
     motor->position_rad = 0.0f;
     motor->target_position_rad = 0.0f;
     motor->reference_position_rad = 0.0f;
@@ -265,6 +268,7 @@ bool M3508_OnFrame(m3508_t *motor,
     float dt_s;
     bool first_feedback;
     bool feedback_needs_reanchor;
+    bool feedback_gap_too_long;
 
     if (motor == NULL || frame == NULL || frame->hfdcan != motor->hcan || frame->id_type != FDCAN_STANDARD_ID || (frame->id != (0x200U + motor->id)) ||
         (frame->length != 8U))
@@ -273,7 +277,7 @@ bool M3508_OnFrame(m3508_t *motor,
     }
 
     first_feedback = !motor->received;
-    feedback_needs_reanchor = motor->received && !motor->feedback_online;
+    feedback_needs_reanchor = false;
     motor->encoder = M3508_ReadU16(&frame->data[0]);
     motor->speed_rpm = (int16_t)M3508_ReadU16(&frame->data[2]);
     motor->current_raw = (int16_t)(motor->direction * (float)(int16_t)M3508_ReadU16(&frame->data[4]));
@@ -282,14 +286,21 @@ bool M3508_OnFrame(m3508_t *motor,
     motor->feedback_age_cycles = 0U;
 
     difference = (int32_t)motor->encoder - (int32_t)motor->last_encoder;
-    now_cycle = M3508_NowCycles();
+    now_cycle = (frame->rx_cycle != 0U) ? frame->rx_cycle : M3508_NowCycles();
     dt_s = 0.0f;
     if (motor->received)
     {
         dt_s = (float)(now_cycle - motor->last_frame_cycle) / (float)SystemCoreClock;
     }
     motor->last_frame_cycle = now_cycle;
-    difference = M3508_ResolveEncoderDelta(difference, motor->speed_rpm, dt_s);
+    feedback_gap_too_long = motor->received &&
+                           ((dt_s <= 0.0f) || (dt_s > M3508_ENCODER_MAX_FRAME_GAP_S));
+    if (feedback_gap_too_long)
+    {
+        /* A long gap has unknown motion. Re-anchor the raw encoder. */
+        feedback_needs_reanchor = true;
+    }
+    difference = M3508_ResolveEncoderDelta(difference, motor->speed_rpm, motor->last_speed_rpm, dt_s);
     if ((difference > 4096) || (difference < -4096))
     {
         /* 这一帧的真实位移超过半圈，旧算法在这里会静默丢/多累加一圈。 */
@@ -329,6 +340,7 @@ bool M3508_OnFrame(m3508_t *motor,
         }
     }
     motor->last_encoder = motor->encoder;
+    motor->last_speed_rpm = motor->speed_rpm;
     motor->position_rad =
         motor->direction * (float)(motor->total_encoder - motor->zero_encoder) * TWO_PI / (M3508_ENCODER_COUNT * M3508_REDUCTION_RATIO);
     motor->speed_rad_s = motor->direction * (float)motor->speed_rpm * RPM_TO_RAD_S / M3508_REDUCTION_RATIO;

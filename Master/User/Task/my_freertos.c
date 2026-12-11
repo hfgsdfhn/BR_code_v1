@@ -62,7 +62,7 @@ static const osThreadAttr_t uart_task_attributes = {
 static const osThreadAttr_t can_rx_task_attributes = {
     .name = "Can_Rx_Task",
     .stack_size = 2048U,
-    .priority = osPriorityNormal,
+    .priority = osPriorityAboveNormal,
 };
 
 void My_FreeRTOS_Init(void)

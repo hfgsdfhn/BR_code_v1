@@ -59,6 +59,7 @@ typedef struct
     uint32_t last_frame_cycle;   /* DWT cycle counter of the previous feedback. */
     uint32_t encoder_alias_events; /* Frames whose delta spanned > half a turn. */
     int16_t speed_rpm;
+    int16_t last_speed_rpm; /* Previous feedback speed for trapezoidal delta prediction. */
     int16_t current_raw;
     uint8_t temperature_c;
     float position_rad;

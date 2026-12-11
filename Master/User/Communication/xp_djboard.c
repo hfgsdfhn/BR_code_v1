@@ -23,9 +23,17 @@ volatile uint32_t xp_dj_bad_version;
 volatile uint8_t xp_dj_last_mode;
 volatile int16_t xp_dj_last_target_raw;
 #define XP_DJ_MODE_POSITION 3U
+#define XP_DJ_COMMAND_PERIOD_MS 2U
 
 void XpDjBoard_SendTargets(uint8_t enable)
 {
+    static uint32_t last_send_tick;
+    uint32_t now = HAL_GetTick();
+
+    if (last_send_tick != 0U && (uint32_t)(now - last_send_tick) < XP_DJ_COMMAND_PERIOD_MS)
+        return;
+    last_send_tick = now;
+
     can_frame_t f = {0};
     /* 小板自己回零。主控没收到状态帧时不能再整帧丢弃：一次丢帧就会把上吸盘永久锁死。
        未确认回零前发 5 度位置保护位，确认后再转发真实模式与目标。 */

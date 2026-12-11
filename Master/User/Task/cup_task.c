@@ -30,7 +30,6 @@ volatile float suction_target[2][3] = {{5.0f, 5.0f, 0.0f}, {5.0f, 5.0f, 5.0f}};
 volatile uint8_t stp23l_state;
 bool stp23l_started[2];
 bool stp23l_done[2];
-static uint32_t stp23l_drive_tick[2];
 static bool stp23l_drive_speed[2];
 static bool Cup_Stp23lDrivesM2006(unsigned side);
 static bool pd13_position_second_group;
@@ -75,8 +74,7 @@ static bool SuctionCup_TargetsChanged(void)
 
 static bool Cup_Stp23lDrivesM2006(unsigned side)
 {
-    return stp23l_drive_speed[side] &&
-           (uint32_t)(HAL_GetTick() - stp23l_drive_tick[side]) <= STP23L_DRIVE_HOLD_MS;
+    return stp23l_drive_speed[side];
 }
 
 static bool SuctionCup_PositionControlAllowed(void)
@@ -94,7 +92,6 @@ static bool SuctionCup_PositionControlAllowed(void)
     {
         if (pc3)
         {
-            /* Entering automatic mode keeps both cups at their current feedback positions. */
             for (side = 0U; side < 2U; ++side)
             {
                 for (axis = 0U; axis < 3U; ++axis)
@@ -127,10 +124,6 @@ static bool SuctionCup_PositionControlAllowed(void)
     /* Startup zero calibration always has priority over the PC3 mode. */
     return SuctionCup_StartupZeroActive() || !suction_position_hold;
 }
-
-volatile uint32_t cup_motor_offline_count = 0U;
-volatile uint32_t cup_motor_recover_count = 0U;
-static bool cup_motor_online_prev[6];
 
 __ALIGNED(32) volatile float suction_feedback_angle[2][3];
 volatile float stp23l_up_distance_cm;
@@ -243,67 +236,6 @@ static void SuctionCup_SendGroupFrames(void)
     J4310_Service(&j4310_ucup, 0.0f, HAL_GetTick());
     XpDjBoard_SendTargets((suction_enable != 0U || SuctionCup_StartupZeroActive()) ? 1U : 0U);
 }
-static void SuctionCup_MotorWatchdog(void)
-{
-    bool online_now[6];
-    unsigned i;
-
-    for (i = 0U; i < 2U; i++)
-    {
-        if (i == 0U && m2006_ucup[0].feedback_online)
-        {
-            if (m2006_ucup[i].feedback_age_cycles < M2006_FEEDBACK_TIMEOUT_CYCLES)
-            {
-                m2006_ucup[0].feedback_age_cycles++;
-            }
-            else
-            {
-                m2006_ucup[0].feedback_online = false;
-            }
-        }
-        if (m2006_dcup[i].feedback_online)
-        {
-            if (m2006_dcup[i].feedback_age_cycles < M2006_FEEDBACK_TIMEOUT_CYCLES)
-            {
-                m2006_dcup[i].feedback_age_cycles++;
-            }
-            else
-            {
-                m2006_dcup[i].feedback_online = false;
-            }
-        }
-        online_now[i] = (i == 0U) ? m2006_ucup[0].feedback_online : rs05_ucup.feedback_valid;
-        online_now[i + 2U] = m2006_dcup[i].feedback_online;
-    }
-    if (m3508_dcup[0].feedback_online)
-    {
-        if (m3508_dcup[0].feedback_age_cycles < M3508_FEEDBACK_TIMEOUT_CYCLES)
-        {
-            m3508_dcup[0].feedback_age_cycles++;
-        }
-        else
-        {
-            m3508_dcup[0].feedback_online = false;
-        }
-    }
-    online_now[4] = m3508_dcup[0].feedback_online;
-    if (rs05_ucup.feedback_valid && (uint32_t)(HAL_GetTick() - rs05_ucup.last_feedback_tick) > 50U)
-        rs05_ucup.feedback_valid = false;
-    online_now[5] = rs05_ucup.feedback_valid;
-
-    for (i = 0U; i < 6U; i++)
-    {
-        if (cup_motor_online_prev[i] && !online_now[i])
-        {
-            cup_motor_offline_count++;
-        }
-        else if (!cup_motor_online_prev[i] && online_now[i])
-        {
-            cup_motor_recover_count++;
-        }
-        cup_motor_online_prev[i] = online_now[i];
-    }
-}
 
 /* STP23L 抓取阶段诊断：在 Keil 里看这几个变量即可判断上吸盘停在哪一步。 */
 volatile uint32_t cup_diag_stp_state;
@@ -354,7 +286,6 @@ void Cup_ServiceLFirstCatchStp23l(void)
             float distance = *distances[side];
             if (side == 0U)
                 cup_diag_ucup_distance = distance;
-            /* STP23L 用独立限位：0 表示不按角度截断，只等测距到位。 */
             float stp23l_limit_deg = (side == 0U) ? BR_M2006_UPPER_CUP_STP23L_MAX_DEG
                                                   : BR_M2006_LOWER_CUP_STP23L_MAX_DEG;
             bool stp23l_has_limit = stp23l_limit_deg > 0.0f;
@@ -365,7 +296,6 @@ void Cup_ServiceLFirstCatchStp23l(void)
                 stp23l_drive_speed[side] = false;
                 continue;
             }
-            /* 距离为 0 表示这一侧还没有收到过有效帧，不能当成“已经贴住” */
             if (!stp23l_started[side] && distance > 0.0f && distance <= 25.0f)
                 stp23l_started[side] = true;
             if (!stp23l_started[side] || stp23l_done[side])
@@ -394,7 +324,6 @@ void Cup_ServiceLFirstCatchStp23l(void)
                 if (side == 0U)
                     cup_diag_ucup_drive++;
                 stp23l_drive_speed[side] = true;
-                stp23l_drive_tick[side] = HAL_GetTick();
             }
         }
         if (stp23l_done[0] && stp23l_done[1])
@@ -405,7 +334,6 @@ void SuctionCup_Service(void)
 {
     unsigned i;
     bool position_control_allowed;
-    SuctionCup_MotorWatchdog();
 
     position_control_allowed = SuctionCup_PositionControlAllowed();
 
@@ -415,7 +343,14 @@ void SuctionCup_Service(void)
 
     if (position_control_allowed && cup_act == CUP_ACT_PD13 && cup_act_step == 1U &&
         !pd13_prepare_pending)
+    {
         Cup_ServiceLFirstCatchStp23l();
+    }
+    else
+    {
+        stp23l_drive_speed[0] = false;
+        stp23l_drive_speed[1] = false;
+    }
 
     {
         if (!Cup_Stp23lDrivesM2006(0U))
@@ -525,7 +460,8 @@ void Cup_SetTarget(float ux, float dx, float uy, float dy)
 
 static bool Cup_Reached(float ux, float dx, float uy, float dy)
 {
-    return fabsf(suction_feedback_angle[ucup][0U] - ux) <= 5.0f &&
+    return 
+        //    fabsf(suction_feedback_angle[ucup][0U] - ux) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][0U] - dx) <= 5.0f &&
            fabsf(suction_feedback_angle[ucup][1U] - uy) <= 5.0f &&
 		   fabsf(suction_feedback_angle[dcup][1U] - dy) <= 5.0f;
@@ -568,7 +504,7 @@ static void Cup_ServiceAction(void)
     if (cup_act == CUP_ACT_PA8)
     {
         if (cup_act_step == 0U &&
-            (!pa8_home_pose_pending || Cup_Reached(5.0f, 125.0f, 95.0f, 100.0f) && Cup_M3508InRange(0.0f, 10.0f)))
+            (!pa8_home_pose_pending || Cup_Reached(5.0f, 125.0f, 95.0f, 100.0f)))
         {
             pa8_home_pose_pending = false;
             Cup_SetTarget(335.0f, 780.0f, 95.0f, 100.0f);
@@ -592,12 +528,10 @@ static void Cup_ServiceAction(void)
         }
         else if (cup_act_step == 2U && Cup_M3508InRange(0.0f, 10.0f))
         {
-            /* M3508 回到 0–10°：不动四路阀，只切到等 PD10。 */
             cup_act_step = 3U;
         }
         else if (cup_act_step == 4U && (HAL_GetTick() - pd10_release_tick) >= 400U)
         {
-            /* PD10 按下满 400ms：先关掉四路杯口阀。 */
             gpio_pd7 = 0U;
             gpio_pb6 = 0U;
             gpio_pb7 = 0U;
@@ -606,7 +540,6 @@ static void Cup_ServiceAction(void)
         }
         else if (cup_act_step == 5U && (HAL_GetTick() - pd10_release_tick) >= 500U)
         {
-            /* 关阀后再等 100ms，回 (5,125,95,100)。 */
             Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
             cup_act = CUP_ACT_NONE;
             cup_act_step = 0U;
@@ -661,6 +594,32 @@ static void Cup_ServiceAction(void)
     }
 }
 
+static void Cup_ToggleValveGroups(void)
+{
+    if ((gpio_pd7 == gpio_pb7) &&
+        (gpio_pb6 == gpio_pd4) &&
+        (gpio_pd7 == gpio_pb6))
+    {
+        gpio_pd7 = 1U;
+        gpio_pb6 = 1U;
+        gpio_pb7 = 0U;
+        gpio_pd4 = 0U;
+    }
+    else
+    {
+        if (gpio_pd7 != gpio_pb7)
+        {
+            gpio_pd7 = (uint8_t)(gpio_pd7 == 0U ? 1U : 0U);
+            gpio_pb7 = (uint8_t)(gpio_pb7 == 0U ? 1U : 0U);
+        }
+        if (gpio_pb6 != gpio_pd4)
+        {
+            gpio_pb6 = (uint8_t)(gpio_pb6 == 0U ? 1U : 0U);
+            gpio_pd4 = (uint8_t)(gpio_pd4 == 0U ? 1U : 0U);
+        }
+    }
+}
+
 static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
 {
     static uint16_t previous_keys;
@@ -711,42 +670,16 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
     {
         bool cup_release_wait = ((cup_act == CUP_ACT_PD14) || (cup_act == CUP_ACT_PD15)) &&
                                 (cup_act_step == 3U);
+        k0_press_step ^= 1U;
+        Cup_ToggleValveGroups();
         if (cup_release_wait)
         {
-            /* PD14/PD15 第二次按下且 M3508 已回 0°：PD10 只作为归位触发，400ms 关阀、再 100ms 下发位姿。 */
             pd10_release_tick = HAL_GetTick();
             cup_act_step = 4U;
         }
         else
         {
             Cup_ResetAction();
-            k0_press_step ^= 1U;
-
-            /* 阀组划分：(pd7, pb7) 一组，(pb6, pd4) 一组。
-               四个引脚全同电平 -> 先归到默认 (pd7,pb7)=(1,0)、(pb6,pd4)=(1,0)；
-               否则按组处理：组内互补就整组翻转，组内同电平就不动。 */
-            if ((gpio_pd7 == gpio_pb7) &&
-                (gpio_pb6 == gpio_pd4) &&
-                (gpio_pd7 == gpio_pb6))
-            {
-                gpio_pd7 = 1U;
-                gpio_pb6 = 1U;
-                gpio_pb7 = 0U;
-                gpio_pd4 = 0U;
-            }
-            else
-            {
-                if (gpio_pd7 != gpio_pb7)
-                {
-                    gpio_pd7 = (uint8_t)(gpio_pd7 == 0U ? 1U : 0U);
-                    gpio_pb7 = (uint8_t)(gpio_pb7 == 0U ? 1U : 0U);
-                }
-                if (gpio_pb6 != gpio_pd4)
-                {
-                    gpio_pb6 = (uint8_t)(gpio_pb6 == 0U ? 1U : 0U);
-                    gpio_pd4 = (uint8_t)(gpio_pd4 == 0U ? 1U : 0U);
-                }
-            }
         }
     }
 

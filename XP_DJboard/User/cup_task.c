@@ -7,7 +7,9 @@ extern void XpDjBoard_H723_SendFeedback(const m2006_t *motor);
 #define BOARD_CUP_DEFAULT_DT_S 0.001f
 #define BOARD_CUP_MIN_DT_S 0.0005f
 #define BOARD_CUP_MAX_DT_S 0.05f
+#define BOARD_CUP_FEEDBACK_PERIOD_MS 4U
 static uint32_t cup_last_step_tick;
+static uint32_t cup_last_feedback_tick;
 static float cup_seconds_per_tick = 0.001f;
 
 void SuctionCup_Task(void *argument)
@@ -36,7 +38,11 @@ void SuctionCup_Task(void *argument)
             if (!board_cup_enable)
                 M2006_SetTargetDeferred(&board_m2006[i], M2006_MODE_STOP, 0.0f);
             (void)M2006_Update(&board_m2006[i], dt_s);
-            XpDjBoard_H723_SendFeedback(&board_m2006[i]);
+            if ((uint32_t)(now_tick - cup_last_feedback_tick) >= BOARD_CUP_FEEDBACK_PERIOD_MS)
+            {
+                XpDjBoard_H723_SendFeedback(&board_m2006[i]);
+                cup_last_feedback_tick = now_tick;
+            }
         }
 
         (void)M2006_SendGroup(&hcan2, 1U);
