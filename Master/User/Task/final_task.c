@@ -355,19 +355,25 @@ static void Final_ProcessPD11(void)
             if (Final_CupM3508Reached(300.0f))
             {
                 suction_target[ucup][2U] = 0.0f;
-                gpio_pd3 = 0U;
                 pd11_flow = PD11_FLOW_CATCH3;
             }
             break;
         case PD11_FLOW_CATCH3:
             if (Final_CupJ4310Reached(0.0f))
             {
-                Cup_SetTarget(185.0f, 730.0f, 185.0f, 190.0f);
+                Cup_SetTarget(185.0f, 730.0f, 95.0f, 10.0f);
                 pd11_flow = PD11_FLOW_CATCH4;
             }
             break;
         case PD11_FLOW_CATCH4:
-            if (Final_CupM2006Reached(185.0f, 730.0f, 185.0f, 190.0f))
+            if (Final_CupM2006Reached(185.0f, 730.0f, 95.0f, 10.0f))
+            {
+                Cup_SetTarget(185.0f, 730.0f, 5.0f, 10.0f);
+                pd11_flow = PD11_FLOW_CATCH5;
+            }
+            break;
+        case PD11_FLOW_CATCH5:
+            if (Final_CupM2006Reached(185.0f, 730.0f, 5.0f, 10.0f))
             {
                 suction_target[dcup][2U] = 0.0f;
                 gpio_pd3 = 0U;
