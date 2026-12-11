@@ -27,9 +27,9 @@ static uint8_t leg_down_flag;
 static uint8_t chassis_emmergency_stop;
 float Angle_Error(float target, float current);
 float chassis_pid[3][4] = {
-    {3.0f, 0.0f, 0.0f,6.0f},        //3508位置环
-    {1.5f, 0.0f, 0.0f, 6.0f},       //3508速度环
-    {5.0f, 0.0f, 0.0f, 1.0f},       //2006速度环
+    {3.0f, 0.0f, 0.0f,6.0f}, 
+    {1.5f, 0.0f, 0.0f, 6.0f},
+    {5.0f, 0.0f, 0.0f, 1.0f},
 	};
 static float joystick_axis_to_unit(int16_t value)
 {
