@@ -1,4 +1,4 @@
-#include "chassis_task.h"
+﻿#include "chassis_task.h"
 #include "status_task.h"                                                                                                                                                                                                                                                
 #include "guangdian.h"                                                                                                                                                                                                                                              
 #include "chassis.h"                                                                                                                                                                                                                                                
@@ -143,13 +143,12 @@ void auto_path(send_to_chassis_t *status)
             break;
         case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
-            chassis_status.path_flag = RUN_ROLL;
-            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK]) + 3.1415f;
+            chassis_status.target_yaw = 1.57f;
             if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].nearest_index == br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].path_size - 1U)
             {
                 br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].finished = 1;
                 path_name = PATH_STATE_NO;
-                chassis_status.path_flag = STOP_ROLL;
+                chassis_status.path_flag = RUN_ROLL;
             }
             break;
         case BACK_TO_HANDOFF_THEN_BALL_PICKUP: // 回到交接区后移动到拿球点

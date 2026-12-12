@@ -27,8 +27,6 @@ volatile uint8_t gpio_pd0 = 0U;
 volatile uint8_t gpio_pd11 = 0U;
 volatile uint8_t gpio_pc10 = 0U;
 volatile uint8_t gpio_pc11 = 0U;
-static uint32_t gpio_pc10_high_deadline;
-static uint8_t gpio_pc10_pulse_active;
 
 //Input
 volatile uint8_t gpio_pa8 = 0U;
@@ -59,7 +57,6 @@ void Status_InitGpio(void)
     gpio_pd1 = 0U; gpio_pd3 = 0U; gpio_pd4 = 0U; gpio_pd5 = 0U;
     gpio_pd0 = 0U; gpio_pd11 = 0U;
     gpio_pc10 = 0U; gpio_pc11 = 0U;
-    gpio_pc10_high_deadline = 0U; gpio_pc10_pulse_active = 0U;
 }
 
 void receive_chassis(send_to_chassis_t *send)
@@ -75,30 +72,8 @@ void receive_chassis(send_to_chassis_t *send)
     }
 }
 
-void Status_SetManualRightOutput(uint8_t right_active)
-{
-    if (right_active != 0U)
-    {
-        gpio_pc11 = 0U;
-        gpio_pc10 = 1U;
-        gpio_pc10_high_deadline = HAL_GetTick() + 1000U;
-        gpio_pc10_pulse_active = 1U;
-    }
-    else
-    {
-        gpio_pc11 = 0U;
-        gpio_pc10 = 0U;
-        gpio_pc10_pulse_active = 0U;
-    }
-}
-
 void Status_ApplyGpio(void)
 {
-    if (gpio_pc10_pulse_active != 0U && (int32_t)(HAL_GetTick() - gpio_pc10_high_deadline) >= 0)
-    {
-        gpio_pc10 = 0U;
-        gpio_pc10_pulse_active = 0U;
-    }
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, gpio_pb6 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, gpio_pb7 ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_7, gpio_pd7 ? GPIO_PIN_SET : GPIO_PIN_RESET);

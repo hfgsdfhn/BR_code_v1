@@ -27,7 +27,7 @@ volatile uint8_t suction_enable = 1U;
 volatile uint8_t j4310_ucup_control_parameter = 0U;
 volatile uint8_t rs05_ucup_control_parameter = 0U;
 volatile float suction_target[2][3] = {{5.0f, 5.0f, 0.0f}, {5.0f, 5.0f, 5.0f}};
-/* 指令代次：suction_target 每变化一次（=新指令下发）自增，用于到位判定的 2s 超时重新计时 */
+/* 指令代次：suction_target 每变化一次（=新指令下发）自增，用于到位判定的 1.5s 超时重新计时 */
 volatile uint32_t cup_command_epoch = 0U;
 volatile uint8_t stp23l_state;
 bool stp23l_started[2];
@@ -462,7 +462,7 @@ void SuctionCup_Service(void)
     SuctionCup_SendGroupFrames();
 
     /* 控制指令已下发：suction_target 一有变化（不管是谁写的）就记为一次新指令，
-     * 让所有到位判定的 2s 超时从这一刻重新开始计时。 */
+     * 让所有到位判定的 1.5s 超时从这一刻重新开始计时。 */
     {
         static float previous_target[2][3];
         unsigned side;
@@ -512,22 +512,25 @@ void Cup_SetTarget(float ux, float dx, float uy, float dy)
 
 /* 到位判定统一入口：
  * 指令代次变化（新指令下发）或上一次判定为“到位”时重新计时；
- * 累计 2s 仍未到位则直接返回 true（超时兜底），让流程继续往下走。 */
+ * 累计 1.5s 仍未到位则直接返回 true（超时兜底），让流程继续往下走。 */
 bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached)
 {
-    uint32_t now = HAL_GetTick();
+    uint32_t now;
+
+    /* 反馈到位时立即通过，不受计时器状态影响。 */
+    if (reached)
+    {
+        timer->started = 0U;
+        return true;
+    }
+
+    now = HAL_GetTick();
 
     if ((timer->started == 0U) || (timer->epoch != cup_command_epoch))
     {
         timer->started = 1U;
         timer->epoch = cup_command_epoch;
         timer->start_tick = now;
-    }
-
-    if (reached)
-    {
-        timer->started = 0U;
-        return true;
     }
 
     if ((uint32_t)(now - timer->start_tick) >= CUP_REACH_TIMEOUT_MS)

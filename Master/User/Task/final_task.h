@@ -11,8 +11,23 @@ typedef enum { PD11_FIRST_PRESS = 0U, PD11_SECOND_PRESS } pd11_stage_e;
 typedef enum { PD12_FIRST_PRESS = 0U, PD12_SECOND_PRESS } pd12_stage_e;
 typedef enum { PD13_FIRST_PRESS = 0U, PD13_SECOND_PRESS } pd13_stage_e;
 typedef enum { PD15_FIRST_PRESS = 0U, PD15_SECOND_PRESS } pd15_stage_e;
-typedef enum { PD13_FLOW_IDLE = 0U, PD13_FLOW_PREPARE, PD13_FLOW_PATH, PD13_FLOW_PLACE } pd13_flow_e;
-typedef enum { PD14_FLOW_IDLE = 0U, PD14_FLOW_PREPARE, PD14_FLOW_PATH, PD14_FLOW_PLACE } pd14_flow_e;
+
+typedef enum
+{ 
+    PD13_FLOW_IDLE = 0U, 
+    PD13_FLOW_PREPARE, 
+    PD13_FLOW_PATH, 
+    PD13_FLOW_PLACE 
+} pd13_flow_e;
+typedef enum 
+{ 
+    PD14_FLOW_IDLE = 0U, 
+    PD14_FLOW_PREPARE, 
+    PD14_FLOW_PATH, 
+    PD14_FLOW_PLACE,
+    PD14_FLOW_PLACE2,
+    PD14_FLOW_RETURN_ZERO_AND_PATH
+} pd14_flow_e;
 
 typedef enum
 {
@@ -52,7 +67,8 @@ typedef enum
     PD12_FLOW_MOTOR2,
     PD12_FLOW_HOLD2,
     PD12_FLOW_RETURN_PREPARE,
-    PD12_FLOW_RETURN
+    PD12_FLOW_RETURN,
+    PD12_FLOW_RETURN2
 } pd12_flow_e;
 
 typedef enum

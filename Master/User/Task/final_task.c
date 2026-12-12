@@ -7,26 +7,28 @@
 #include "cup_task.h"
 #include "status_task.h"
 
-/* PA11/PA12：选中机械臂“根部旋转”的两个目标角（第一次按下 / 第二次按下）
- * 关节选 ARM_JOINT_ROTATION：手动模式下 PA11 控制的就是它（行程 -90~180），
- * 而根部关节 ARM_JOINT_ROOT 只有 ±100，180° 会被钳位成 100°。
- * 若确实要转 ROOT 关节，把 FINAL_ROOT_ROTATE_JOINT 改成 ARM_JOINT_ROOT。 */
 #define FINAL_ROOT_ROTATE_JOINT    ARM_JOINT_ROTATION
 #define FINAL_PA11_ROOT_FIRST_DEG  180.0f
 #define FINAL_PA11_ROOT_SECOND_DEG 0.0f
 #define FINAL_PA12_ROOT_FIRST_DEG  90.0f
 #define FINAL_PA12_ROOT_SECOND_DEG (-90.0f)
 
-/* PD4 连按两次的判定窗口：窗口内第二次按下 = 执行 arm_pose_pd14 */
 #define FINAL_PD4_DOUBLE_PRESS_MS  400U
+#define FINAL_PD13_VALVE_PULSE_MS  100U
+
+#define FINAL_PD14_VALVE_PULSE_MS  100U
+
+#define FINAL_PD14_SHOULDER_LEAD_MS 400U
+
+#define FINAL_ARM_POSE_TIMEOUT_MS 1500U
 
 send_to_final_t g_final_state;
 volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
 
-volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{30.0f, 70.0f, 68.0f, 43.0f, 0.0f},
-                                                    {30.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
+volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{18.0f, 70.0f, 68.0f, 43.0f, 0.0f},
+                                                    {18.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
 
 volatile pd11_stage_e pd11_stage = PD11_FIRST_PRESS;
 volatile pd12_stage_e pd12_stage = PD12_FIRST_PRESS;
@@ -40,15 +42,39 @@ volatile pd14_flow_e pd14_flow = PD14_FLOW_IDLE;
 static uint32_t pd11_wait_deadline;
 static uint32_t pd12_wait_deadline;
 static uint32_t pd15_wait_deadline;
+static uint8_t pd15_valve_pulse_active;
+static uint32_t pd15_valve_pulse_tick;
+static uint8_t pd15_pose3_staged;
+static uint32_t pd15_pose3_stage_tick;
+
 volatile uint8_t active_key = AUTO_KEY_NONE;
-/* 自动模式下 PA8 选中的机械臂：0=左臂（默认），1=右臂；PA8/PA11/PA12 之间互不重置 */
+
 volatile uint8_t final_auto_selected_arm = ARM_LARM_INDEX;
-static uint8_t pa11_root_stage; /* 0：下一次按下 180°，1：下一次按下 0° */
-static uint8_t pa12_root_stage; /* 0：下一次按下 90°，1：下一次按下 -90° */
-static uint8_t pd13_ik_armed;        /* PD13 第一次按下后，等双臂到位再进自动 IK */
-static uint8_t final_auto_ik_active; /* 双臂已进入自动 IK 点动模式 */
-static uint8_t pd4_pose_pending;     /* bit0/bit1：该臂 PD4 双击位姿执行中 */
+static uint8_t pa11_root_stage; 
+static uint8_t pa12_root_stage; 
+static uint8_t pd13_ik_armed;        
+static uint8_t final_auto_ik_active; 
+static uint8_t pd13_valve_pulse_active; 
+static uint32_t pd13_valve_pulse_tick;  
+static uint8_t pd14_valve_pulse_active;   
+static uint32_t pd14_valve_pulse_tick;    
+static uint8_t pd14_shoulder_lead_active; 
+static uint8_t pd4_pose_stage[2];
 static uint32_t pd4_last_press_tick[2];
+static uint32_t pd4_pose_start_tick[2];
+static uint32_t pd14_shoulder_lead_tick;  
+
+
+static void Final_ResetPD14BlockState(void)
+{
+    if (pd14_valve_pulse_active != 0U)
+        gpio_pd11 = 0U;
+    pd14_valve_pulse_active = 0U;
+    pd14_valve_pulse_tick = 0U;
+    pd14_shoulder_lead_active = 0U;
+    pd14_shoulder_lead_tick = 0U;
+}
+static uint8_t pd4_pose_pending;     
 static bool pd10_pressed;
 static bool pd11_pressed;
 static bool pd12_pressed;
@@ -62,8 +88,6 @@ static bool pd10_slope_active;
 static bool laser_rising;
 static bool laser_stable_state;
 
-/* 三个杯口到位判定都带 2s 超时兜底（Cup_ReachTimed）：指令下发后 2s 内
- * 收不到到位反馈就直接判“到位”，避免反馈丢失时自动流程卡死。 */
 static bool Final_CupM2006Reached(float upper, float lower, float uy, float dy)
 {
     static cup_reach_timer_t timer;
@@ -98,39 +122,96 @@ static bool Final_CupJ4310Reached(float target)
 static bool Final_ArmPoseReached(const volatile float left_pose[ARM_JOINT_COUNT],
                                  const volatile float right_pose[ARM_JOINT_COUNT])
 {
+    static const volatile float *last_left_pose;
+    static const volatile float *last_right_pose;
+    static uint32_t start_tick;
+    static bool timer_started;
+    bool reached = true;
+    uint32_t now;
+
     for (uint8_t arm = 0U; arm < 2U; ++arm)
     {
         const volatile float *pose = arm == ARM_LARM_INDEX ? left_pose : right_pose;
         for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
         {
             if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 5.0f)
-                return false;
+            {
+                reached = false;
+                break;
+            }
+        }
+        if (!reached)
+            break;
+    }
+
+    if (reached)
+    {
+        timer_started = false;
+        return true;
+    }
+
+    now = HAL_GetTick();
+    if (!timer_started || last_left_pose != left_pose || last_right_pose != right_pose)
+    {
+        last_left_pose = left_pose;
+        last_right_pose = right_pose;
+        start_tick = now;
+        timer_started = true;
+    }
+
+    if ((uint32_t)(now - start_tick) >= FINAL_ARM_POSE_TIMEOUT_MS)
+    {
+        timer_started = false;
+        return true;
+    }
+
+    return false;
+}
+
+static bool Final_SingleArmPoseReached(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
+{
+    static uint8_t last_arm;
+    static const volatile float *last_pose;
+    static uint32_t start_tick;
+    static bool timer_started;
+    bool reached = true;
+    uint32_t now;
+
+    if (arm >= 2U)
+        return false;
+
+    for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
+    {
+        if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 5.0f)
+        {
+            reached = false;
+            break;
         }
     }
-    return true;
-}
 
-static bool Final_ArmPoseReached5(const volatile float left_pose[ARM_JOINT_COUNT],
-                                  const volatile float right_pose[ARM_JOINT_COUNT])
-{
-    for (uint8_t arm = 0U; arm < 2U; ++arm)
+    if (reached)
     {
-        const volatile float *pose = arm == ARM_LARM_INDEX ? left_pose : right_pose;
-        for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
-            if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 5.0f)
-                return false;
+        timer_started = false;
+        return true;
     }
-    return true;
-}
 
-static bool Final_SingleArmPoseReached5(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
-{
-    for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
-        if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 5.0f)
-            return false;
-    return true;
-}
+    now = HAL_GetTick();
+    if (!timer_started || last_arm != arm || last_pose != pose)
+    {
+        last_arm = arm;
+        last_pose = pose;
+        start_tick = now;
+        timer_started = true;
+    }
 
+    if ((uint32_t)(now - start_tick) >= FINAL_ARM_POSE_TIMEOUT_MS)
+    {
+        timer_started = false;
+        return true;
+    }
+
+    return false;
+}
 static void Final_ResetAllAutoState(void)
 {
     path_name = PATH_STATE_NO;
@@ -153,10 +234,23 @@ static void Final_ResetAllAutoState(void)
     Arm_AutoExitIK(ARM_LARM_INDEX);
     Arm_AutoExitIK(ARM_RARM_INDEX);
     pd13_ik_armed = 0U;
+    if (pd13_valve_pulse_active != 0U)
+        gpio_pc10 = 0U;
+    pd13_valve_pulse_active = 0U;
+    pd13_valve_pulse_tick = 0U;
+    Final_ResetPD14BlockState();
     final_auto_ik_active = 0U;
     pd4_pose_pending = 0U;
+    pd4_pose_stage[0] = 0U;
+    pd4_pose_stage[1] = 0U;
     pd4_last_press_tick[0] = 0U;
     pd4_last_press_tick[1] = 0U;
+    pd15_valve_pulse_active = 0U;
+    pd15_valve_pulse_tick = 0U;
+    pd15_pose3_staged = 0U;
+    pd15_pose3_stage_tick = 0U;
+    pd4_pose_start_tick[0] = 0U;
+    pd4_pose_start_tick[1] = 0U;
 }
 
 static void Final_ResetOtherKeys(uint8_t key)
@@ -205,38 +299,34 @@ static void Final_ProcessPD10Slope(void)
     }
 }
 
-/* PA11/PA12：只旋转当前选中机械臂的根部旋转关节（不动其它关节，也不改控制模式） */
+
 static void Final_ApplySelectedArmRoot(float degrees)
 {
     uint8_t arm = (final_auto_selected_arm != ARM_LARM_INDEX) ? ARM_RARM_INDEX : ARM_LARM_INDEX;
     (void)Arm_ApplyJointTargetDegrees(arm, FINAL_ROOT_ROTATE_JOINT, degrees);
 }
 
-/* 自动 IK 点动用的末端轴位掩码：PD3=X-，PD6=X+，PD7=Y+，PD5=Y-，PD4=Z- */
+
 static void Final_ProcessAutoJog(uint8_t arm, uint8_t keys)
 {
-    uint8_t positive_axes = 0U;
-    uint8_t negative_axes = 0U;
-    if ((keys & (uint8_t)(1U << 3U)) != 0U) positive_axes |= (uint8_t)(1U << 0U); /* PD6：X 增大 */
-    if ((keys & (uint8_t)(1U << 0U)) != 0U) negative_axes |= (uint8_t)(1U << 0U); /* PD3：X 减小 */
-    if ((keys & (uint8_t)(1U << 4U)) != 0U) positive_axes |= (uint8_t)(1U << 1U); /* PD7：Y 增大 */
-    if ((keys & (uint8_t)(1U << 2U)) != 0U) negative_axes |= (uint8_t)(1U << 1U); /* PD5：Y 减小 */
-    if ((keys & (uint8_t)(1U << 1U)) != 0U) negative_axes |= (uint8_t)(1U << 2U); /* PD4：Z 减小 */
-    Arm_AutoSetIKJog(arm, positive_axes, negative_axes);
+    Arm_AutoSetIKJog(arm,
+                       (uint8_t)(((keys & (1U << 3U)) != 0U ? (1U << 0U) : 0U) |
+                                  ((keys & (1U << 4U)) != 0U ? (1U << 1U) : 0U)),
+                       (uint8_t)(((keys & (1U << 0U)) != 0U ? (1U << 0U) : 0U) |
+                                  ((keys & (1U << 2U)) != 0U ? (1U << 1U) : 0U) |
+                                  ((keys & (1U << 1U)) != 0U ? (1U << 2U) : 0U)));
 }
-
-/* PD4：对应机械臂真空泵开、真空电磁阀关（松开后保持） */
 static void Final_SetArmVacuumPump(uint8_t arm)
 {
     if (arm == ARM_LARM_INDEX)
     {
-        gpio_pd0 = 1U;  /* 左臂真空泵 */
-        gpio_pd11 = 0U; /* 左臂真空电磁阀 */
+        gpio_pd0 = 1U;  
+        gpio_pd11 = 0U; 
     }
     else
     {
-        gpio_pc11 = 1U; /* 右臂真空泵 */
-        gpio_pc10 = 0U; /* 右臂真空电磁阀 */
+        gpio_pc11 = 1U; 
+        gpio_pc10 = 0U; 
     }
 }
 
@@ -250,7 +340,7 @@ static void Final_ProcessPD13(void)
         break;
     case PD13_FLOW_PREPARE:
         Arm_ApplyDualPose(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]);
-        if (Final_ArmPoseReached5(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]))
+        if (Final_ArmPoseReached(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]))
         {
             path_name = TO_NEAR_L1_PRIVATE_SKY_BLOCK;
             pd13_flow = PD13_FLOW_PATH;
@@ -264,11 +354,24 @@ static void Final_ProcessPD13(void)
         }
         break;
     case PD13_FLOW_PLACE:
-        if (Final_SingleArmPoseReached5(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]))
+        
+        if (pd13_valve_pulse_active != 0U)
         {
-            Status_SetManualRightOutput(1U);
-            pd13_flow = PD13_FLOW_IDLE;
-            active_key = AUTO_KEY_NONE;
+            if ((int32_t)(HAL_GetTick() - pd13_valve_pulse_tick) >= (int32_t)FINAL_PD13_VALVE_PULSE_MS)
+            {
+                gpio_pc10 = 0U;
+                pd13_valve_pulse_active = 0U;
+                Arm_ApplySinglePose(ARM_RARM_INDEX, arm_pose_pd14[ARM_RARM_INDEX]);
+                pd13_flow = PD13_FLOW_IDLE;
+                active_key = AUTO_KEY_NONE;
+            }
+        }
+        else if (Final_SingleArmPoseReached(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]))
+        {
+            gpio_pc11 = 0U; 
+            gpio_pc10 = 1U; 
+            pd13_valve_pulse_tick = HAL_GetTick();
+            pd13_valve_pulse_active = 1U;
         }
         break;
     default:
@@ -283,12 +386,13 @@ static void Final_ProcessPD14(void)
     case PD14_FLOW_IDLE:
         if (pd14_pressed)
         {
+            Final_ResetPD14BlockState();
             pd14_flow = PD14_FLOW_PREPARE;
         }
         break;
     case PD14_FLOW_PREPARE:
         Arm_ApplyDualPose(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]);
-        if (Final_ArmPoseReached5(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]))
+        if (Final_ArmPoseReached(arm_pose_pd14[ARM_LARM_INDEX], arm_pose_pd14[ARM_RARM_INDEX]))
         {
             path_name = TO_NEAR_L1_PUBLIC_SKY_BLOCK;
             pd14_flow = PD14_FLOW_PATH;
@@ -297,14 +401,54 @@ static void Final_ProcessPD14(void)
     case PD14_FLOW_PATH:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_SKY_BLOCK)
         {
-            Arm_ApplySinglePose(ARM_LARM_INDEX, arm_pose_pd15[ARM_LARM_INDEX]);
+            Arm_ApplySinglePose(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]);
             pd14_flow = PD14_FLOW_PLACE;
         }
         break;
     case PD14_FLOW_PLACE:
-        if (Final_SingleArmPoseReached5(ARM_LARM_INDEX, arm_pose_pd15[ARM_LARM_INDEX]))
+        
+        if (pd14_valve_pulse_active == 0U && pd14_shoulder_lead_active == 0U &&
+            Final_SingleArmPoseReached(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]))
         {
-            gpio_pd5 = 1U;
+            gpio_pd0 = 0U;  
+            gpio_pd11 = 1U; 
+            pd14_valve_pulse_tick = HAL_GetTick();
+            pd14_valve_pulse_active = 1U;
+
+            (void)Arm_ApplyJointTargetDegrees(ARM_LARM_INDEX, ARM_JOINT_SHOULDER,
+                                              arm_pose_pd14[ARM_LARM_INDEX][ARM_JOINT_SHOULDER]);
+            pd14_shoulder_lead_tick = HAL_GetTick();
+            pd14_shoulder_lead_active = 1U;
+        }
+        if (pd14_valve_pulse_active != 0U &&
+            (int32_t)(HAL_GetTick() - pd14_valve_pulse_tick) >= (int32_t)FINAL_PD14_VALVE_PULSE_MS)
+        {
+            gpio_pd11 = 0U; 
+            pd14_valve_pulse_active = 0U;
+        }
+        if (pd14_shoulder_lead_active != 0U &&
+            (int32_t)(HAL_GetTick() - pd14_shoulder_lead_tick) >= (int32_t)FINAL_PD14_SHOULDER_LEAD_MS)
+        {
+            
+            pd14_shoulder_lead_active = 0U;
+            Arm_ApplySinglePose(ARM_LARM_INDEX, arm_pose_pd14[ARM_LARM_INDEX]);
+            pd14_flow = PD14_FLOW_PLACE2;
+        }
+        break;
+    case PD14_FLOW_PLACE2:
+        
+        if (Final_SingleArmPoseReached(ARM_LARM_INDEX, arm_pose_pd14[ARM_LARM_INDEX]))
+        {
+            Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
+            path_name = BACK_TO_HANDOFF_THEN_BALL_PICKUP;
+            pd14_flow = PD14_FLOW_RETURN_ZERO_AND_PATH;
+        }
+        break;
+    case PD14_FLOW_RETURN_ZERO_AND_PATH:
+        
+        if (Final_ArmPoseReached(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]) &&
+            g_final_state.is_path_finish == BACK_TO_HANDOFF_THEN_BALL_PICKUP)
+        {
             pd14_flow = PD14_FLOW_IDLE;
             active_key = AUTO_KEY_NONE;
         }
@@ -433,13 +577,6 @@ static void Final_ProcessPD11(void)
                 pd11_flow = PD11_FLOW_RETURN;
             }
             break;
-        // case PD11_FLOW_RETURN_PREPARE:
-        //     if (Final_CupM2006Reached(5.0f, 125.0f, 95.0f, 100.0f))
-        //     {
-        //         path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
-        //         pd11_flow = PD11_FLOW_RETURN;
-        //     }
-        //     break;
         case PD11_FLOW_RETURN:
             if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
             {
@@ -571,24 +708,24 @@ static void Final_ProcessPD12(void)
             if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
-                Cup_SetTarget(5.0f, 125.0f, 185.0f, 190.0f);
+                Cup_SetTarget(5.0f, 370.0f, 185.0f, 190.0f);
                 suction_target[dcup][2U] = 78.0f;
                 path_name = BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF;
                 pd12_flow = PD12_FLOW_RETURN;
             }
             break;
-        // case PD12_FLOW_RETURN_PREPARE:
-        //     if (Final_CupM2006Reached(5.0f, 125.0f, 95.0f, 100.0f))
-        //     {
-        //         path_name = BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF;
-        //         pd12_flow = PD12_FLOW_RETURN;
-        //     }
-        //     break;
         case PD12_FLOW_RETURN:
             if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF)
             {
-                Cup_SetTarget(5.0f, 5.0f, 95.0f, 10.0f);
+                Cup_SetTarget(5.0f, 370.0f, 95.0f, 10.0f);
+                pd12_wait_deadline = HAL_GetTick() + 1000U;
                 suction_target[ucup][2U] = 78.0f;
+                pd12_flow = PD12_FLOW_RETURN2;
+            }
+        case PD12_FLOW_RETURN2:
+            if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
+            {
+                Cup_SetTarget(5.0f, 5.0f, 95.0f, 10.0f);
                 pd12_stage = PD12_FIRST_PRESS;
                 pd12_flow = PD12_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
@@ -601,6 +738,7 @@ static void Final_ProcessPD12(void)
     }
 }
 
+
 static void Final_ProcessPD15(void)
 {
     switch (pd15_stage)
@@ -611,24 +749,12 @@ static void Final_ProcessPD15(void)
         case PD15_FLOW_IDLE:
             if (pd15_pressed)
             {
-                laser_rising = false; /* 只认本次按下之后的激光上升沿 */
-                path_name = BACK_TO_HANDOFF_THEN_BALL_PICKUP;
-                pd15_flow = PD15_FLOW_PATH1;
-            }
-            break;
-        case PD15_FLOW_PATH1:
-            if (g_final_state.is_path_finish == BACK_TO_HANDOFF_THEN_BALL_PICKUP)
-            {
-                Arm_ApplyDualPose(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
-                pd15_wait_deadline = HAL_GetTick() + 2000U; /* 下发位姿起计时，超 2s 判定成功 */
+                laser_rising = false;
                 pd15_flow = PD15_FLOW_ARM1;
             }
             break;
         case PD15_FLOW_ARM1:
-            /* 到位 + 激光上升沿，或下发位姿后超过 2s，都判成功 */
-            if ((Final_ArmPoseReached(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]) &&
-                 laser_rising) ||
-                (int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+            if (laser_rising)
             {
                 laser_rising = false;
                 path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
@@ -736,9 +862,9 @@ static void Final_AutoStep(void)
         suction_target[ucup][0U] = 5.0f;
         suction_target[ucup][1U] = 5.0f;
 
-        /* Re-arm automatic input whenever PC3 enters automatic mode again. */
+        
         Final_ResetAllAutoState();
-        /* 下一个 tick 只重建边沿基线，不把当前按住的键当成新按下 */
+        
         previous_keys_valid = false;
         previous_laser = WUSESHI_JIGUANG;
         laser_stable_state = WUSESHI_JIGUANG;
@@ -815,8 +941,7 @@ static void Final_AutoStep(void)
         laser_stable_state = laser_candidate;
     }
 
-    /* 除了 PD3~PD7 点动，任何一个原来走位姿的键被按下都要先退出 IK，
-     * 否则逆解会每周期覆写 arm_target，把位姿流程顶掉 */
+    
     if ((final_auto_ik_active != 0U || pd13_ik_armed != 0U || pd4_pose_pending != 0U) &&
         (pd10_pressed || pd11_pressed || pd12_pressed || pd14_pressed || pd15_pressed))
     {
@@ -834,20 +959,20 @@ static void Final_AutoStep(void)
         Final_ResetOtherKeys(AUTO_KEY_PD13);
         if (pd13_stage == PD13_FIRST_PRESS)
         {
-            /* 第一次按下：两个臂同时响应 arm_pose_pd15，到位后再进 IK 点动模式 */
+            
             pd13_stage = PD13_SECOND_PRESS;
             pd13_flow = PD13_FLOW_IDLE;
             Arm_AutoExitIK(ARM_LARM_INDEX);
             Arm_AutoExitIK(ARM_RARM_INDEX);
             final_auto_ik_active = 0U;
             pd4_pose_pending = 0U;
-            Arm_ApplyDualPose(arm_pose_pd15[ARM_LARM_INDEX], arm_pose_pd15[ARM_RARM_INDEX]);
+            Arm_ApplyDualPose(arm_pose_pd13[ARM_LARM_INDEX], arm_pose_pd13[ARM_RARM_INDEX]);
             pd13_ik_armed = 1U;
             active_key = AUTO_KEY_NONE;
         }
         else
         {
-            /* 第二次按下：恢复原来的 PD13 流程，先退出 IK */
+            
             Arm_AutoExitIK(ARM_LARM_INDEX);
             Arm_AutoExitIK(ARM_RARM_INDEX);
             pd13_ik_armed = 0U;
@@ -861,23 +986,24 @@ static void Final_AutoStep(void)
         if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD14)
             Final_ResetAllAutoState();
         Final_ResetOtherKeys(AUTO_KEY_PD14);
+        Final_ResetPD14BlockState();
         pd14_flow = PD14_FLOW_PREPARE;
         active_key = AUTO_KEY_PD14;
     }
     else if (pa8_pressed)
     {
-        /* PA8：切换左右选中的机械臂（默认左臂），只影响 PA11/PA12 等按键作用在哪条臂上 */
+        
         final_auto_selected_arm = (final_auto_selected_arm == ARM_LARM_INDEX) ? ARM_RARM_INDEX : ARM_LARM_INDEX;
     }
     else if (pa11_pressed)
     {
-        /* PA11：选中机械臂根部旋转，第一次 80°，第二次 0° */
+        
         Final_ApplySelectedArmRoot(pa11_root_stage == 0U ? FINAL_PA11_ROOT_FIRST_DEG : FINAL_PA11_ROOT_SECOND_DEG);
         pa11_root_stage ^= 1U;
     }
     else if (pa12_pressed)
     {
-        /* PA12：选中机械臂根部旋转，第一次 90°，第二次 -90° */
+        
         Final_ApplySelectedArmRoot(pa12_root_stage == 0U ? FINAL_PA12_ROOT_FIRST_DEG : FINAL_PA12_ROOT_SECOND_DEG);
         pa12_root_stage ^= 1U;
     }
@@ -936,9 +1062,9 @@ static void Final_AutoStep(void)
         break;
     }
 
-    /* PD13 第一次按下：两条臂都到位之后再进入 IK（当前末端坐标 + a4 垂直于地面） */
+    
     if (pd13_ik_armed != 0U &&
-        Final_ArmPoseReached5(arm_pose_pd15[ARM_LARM_INDEX], arm_pose_pd15[ARM_RARM_INDEX]))
+        Final_ArmPoseReached(arm_pose_pd13[ARM_LARM_INDEX], arm_pose_pd13[ARM_RARM_INDEX]))
     {
         Arm_AutoEnterIK(ARM_LARM_INDEX);
         Arm_AutoEnterIK(ARM_RARM_INDEX);
@@ -946,51 +1072,81 @@ static void Final_AutoStep(void)
         final_auto_ik_active = 1U;
     }
 
-    /* PD4 双击：该臂执行 arm_pose_pd14，到位后重新进入 IK */
+    
     for (uint8_t pose_arm = 0U; pose_arm < 2U; ++pose_arm)
     {
         if ((pd4_pose_pending & (uint8_t)(1U << pose_arm)) == 0U)
             continue;
-        if (Final_SingleArmPoseReached5(pose_arm, arm_pose_pd14[pose_arm]))
+        if (pd4_pose_stage[pose_arm] == 3U &&
+            (Final_SingleArmPoseReached(pose_arm, arm_pose_pd15[pose_arm]) ||
+             (uint32_t)(HAL_GetTick() - pd4_pose_start_tick[pose_arm]) >= FINAL_ARM_POSE_TIMEOUT_MS))
         {
             pd4_pose_pending &= (uint8_t)~(1U << pose_arm);
+            pd4_pose_stage[pose_arm] = 0U;
+            pd4_pose_start_tick[pose_arm] = 0U;
             Arm_AutoEnterIK(pose_arm);
+        }
+        else if (pd4_pose_stage[pose_arm] == 1U &&
+            (Final_SingleArmPoseReached(pose_arm, arm_pose_pd15_1[pose_arm]) ||
+             (uint32_t)(HAL_GetTick() - pd4_pose_start_tick[pose_arm]) >= FINAL_ARM_POSE_TIMEOUT_MS))
+        {
+            Final_SetArmVacuumPump(pose_arm);
+            Arm_ApplySinglePose(pose_arm, arm_pose_pd14[pose_arm]);
+            pd4_pose_stage[pose_arm] = 2U;
+            pd4_pose_start_tick[pose_arm] = HAL_GetTick();
+        }
+        else if (pd4_pose_stage[pose_arm] == 2U &&
+                 (Final_SingleArmPoseReached(pose_arm, arm_pose_pd14[pose_arm]) ||
+                  (uint32_t)(HAL_GetTick() - pd4_pose_start_tick[pose_arm]) >= FINAL_ARM_POSE_TIMEOUT_MS))
+        {
+            pd4_pose_pending &= (uint8_t)~(1U << pose_arm);
+            pd4_pose_stage[pose_arm] = 0U;
+            pd4_pose_start_tick[pose_arm] = 0U;
+            
         }
     }
 
-    /* PD3/PD6/PD7/PD5/PD4：选中机械臂末端坐标实时逆解点动（PD13 进入 IK 之后才生效） */
+    
     if (final_auto_ik_active != 0U)
     {
         const uint8_t jog_arm = (final_auto_selected_arm != ARM_LARM_INDEX) ? ARM_RARM_INDEX : ARM_LARM_INDEX;
 
-        /* a4 垂直于地面：只要在自动 IK 里就每周期强制保持，不允许被其它流程关掉 */
+        
         Arm_AutoSetIKVertical(ARM_LARM_INDEX, true);
         Arm_AutoSetIKVertical(ARM_RARM_INDEX, true);
         const bool pd4_edge = (pressed_keys[2] & (uint8_t)(1U << 1U)) != 0U;
 
-        if (pd4_edge && (pd4_pose_pending & (uint8_t)(1U << jog_arm)) == 0U)
+        if (pd4_edge && (pd4_pose_pending & (uint8_t)(1U << jog_arm)) == 0U ||
+            (pd4_edge && pd4_pose_stage[jog_arm] == 3U))
         {
             const uint32_t now_ms = HAL_GetTick();
-            /* 只要按下 PD4：先开该臂真空泵、关该臂真空电磁阀，松开后保持 */
-            Final_SetArmVacuumPump(jog_arm);
-            if (pd4_last_press_tick[jog_arm] != 0U &&
-                (uint32_t)(now_ms - pd4_last_press_tick[jog_arm]) <= FINAL_PD4_DOUBLE_PRESS_MS)
+            const bool double_press = pd4_last_press_tick[jog_arm] != 0U &&
+                                       (uint32_t)(now_ms - pd4_last_press_tick[jog_arm]) <= FINAL_PD4_DOUBLE_PRESS_MS;
+            pd4_last_press_tick[jog_arm] = double_press ? 0U : now_ms;
+            Arm_AutoExitIK(jog_arm);
+            if (double_press)
             {
-                pd4_last_press_tick[jog_arm] = 0U;
-                Arm_AutoExitIK(jog_arm);
-                Arm_ApplySinglePose(jog_arm, arm_pose_pd14[jog_arm]);
-                pd4_pose_pending |= (uint8_t)(1U << jog_arm);
+                Final_SetArmVacuumPump(jog_arm);
+                Arm_ApplySinglePose(jog_arm, arm_pose_pd15_1[jog_arm]);
+                pd4_pose_stage[jog_arm] = 1U;
             }
             else
             {
-                pd4_last_press_tick[jog_arm] = now_ms;
+                Arm_ApplySinglePose(jog_arm, arm_pose_pd15[jog_arm]);
+                pd4_pose_stage[jog_arm] = 3U;
             }
+            pd4_pose_pending |= (uint8_t)(1U << jog_arm);
+            pd4_pose_start_tick[jog_arm] = now_ms;
         }
 
         if ((pd4_pose_pending & (uint8_t)(1U << jog_arm)) != 0U)
             Arm_AutoSetIKJog(jog_arm, 0U, 0U);
         else
-            Final_ProcessAutoJog(jog_arm, current_keys[2]);
+            Final_ProcessAutoJog(jog_arm, (uint8_t)((key_pd3 != 0U ? (1U << 0U) : 0U) |
+                                                   (key_pd4 != 0U ? (1U << 1U) : 0U) |
+                                                   (key_pd5 != 0U ? (1U << 2U) : 0U) |
+                                                   (key_pd6 != 0U ? (1U << 3U) : 0U) |
+                                                   (key_pd7 != 0U ? (1U << 4U) : 0U)));
     }
 
     final_auto_control_lock = active_key != AUTO_KEY_NONE ? 1U : 0U;
@@ -1013,3 +1169,14 @@ void Final_Task(void *argument)
         osDelay(1U);
     }
 }
+
+
+
+
+
+
+
+
+
+
+
