@@ -29,6 +29,7 @@ extern rs05_t rs05_ucup;
 extern m2006_t m2006_dcup[2];
 extern m3508_t m3508_dcup[1];
 
+/* 吸盘电机总使能：1=使能（上电默认），0=全部吸盘轴失能（M2006/M3508/J4310/RS05 与 DJ 小板一起停）。 */
 extern volatile uint8_t suction_enable;
 /* 0: normal MIT control, 1: damping, 2: mechanical zero calibration. */
 extern volatile uint8_t j4310_ucup_control_parameter;

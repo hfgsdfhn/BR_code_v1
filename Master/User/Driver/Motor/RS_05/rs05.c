@@ -64,8 +64,10 @@ static void RS05_PlanTrajectory(rs05_t *m, float start, float target)
 {
     quintic_plan_t plan;
     float duration_ms;
+    float accel_limit;
 
-    Quintic_SetDefaultLimits(m->recovery_trajectory ? (rs05_trajectory_max_speed_rad_s * 0.3333333333f) : rs05_trajectory_max_speed_rad_s, rs05_trajectory_max_acceleration_rad_s2,
+    accel_limit = (m->accel_limit_rad_s2 > 0.0f) ? m->accel_limit_rad_s2 : rs05_trajectory_max_acceleration_rad_s2;
+    Quintic_SetDefaultLimits(m->recovery_trajectory ? (rs05_trajectory_max_speed_rad_s * 0.3333333333f) : rs05_trajectory_max_speed_rad_s, accel_limit,
                              (float)RS05_TRAJECTORY_PERIOD_MS * 0.001f);
     Quintic_Plan(&plan, start, target, m->velocity, Quintic_DefaultDuration(target - start, m->velocity, m->trajectory_time_s));
     m->trajectory_start_position = start;

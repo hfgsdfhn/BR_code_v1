@@ -9,6 +9,7 @@
 /* ---- 自动流程状态机类型定义 ---- */
 typedef enum { PD11_FIRST_PRESS = 0U, PD11_SECOND_PRESS } pd11_stage_e;
 typedef enum { PD12_FIRST_PRESS = 0U, PD12_SECOND_PRESS } pd12_stage_e;
+typedef enum { PD13_FIRST_PRESS = 0U, PD13_SECOND_PRESS } pd13_stage_e;
 typedef enum { PD15_FIRST_PRESS = 0U, PD15_SECOND_PRESS } pd15_stage_e;
 typedef enum { PD13_FLOW_IDLE = 0U, PD13_FLOW_PREPARE, PD13_FLOW_PATH, PD13_FLOW_PLACE } pd13_flow_e;
 typedef enum { PD14_FLOW_IDLE = 0U, PD14_FLOW_PREPARE, PD14_FLOW_PATH, PD14_FLOW_PLACE } pd14_flow_e;
@@ -21,6 +22,7 @@ typedef enum
     PD11_FLOW_CATCH1,
     PD11_FLOW_MOTOR1,
     PD11_FLOW_WAIT_SECOND,
+    PD11_FLOW_WAIT_SECOND2,
     PD11_FLOW_WAIT_SECOND_CUP,
     PD11_FLOW_PATH2,
     PD11_FLOW_CATCH2,
@@ -41,6 +43,7 @@ typedef enum
     PD12_FLOW_CATCH1,
     PD12_FLOW_MOTOR1,
     PD12_FLOW_WAIT_SECOND,
+    PD12_FLOW_WAIT_SECOND2,
     PD12_FLOW_WAIT_SECOND_CUP,
     PD12_FLOW_PATH2,
     PD12_FLOW_CATCH2,
@@ -68,8 +71,7 @@ typedef enum
     PD15_FLOW_DONE
 } pd15_flow_e;
 
-enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD13 = 13U, AUTO_KEY_PD14 = 14U, AUTO_KEY_PD15 = 15U, AUTO_KEY_PA8 = 16U, AUTO_KEY_PA11 = 17U, AUTO_KEY_PA12 = 18U };
-typedef enum { ARM_AUTO_IDLE = 0U, ARM_AUTO_DUAL_PREPARE, ARM_AUTO_PATH, ARM_AUTO_SINGLE_PLACE, ARM_AUTO_DIRECT } arm_auto_flow_e;
+enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD13 = 13U, AUTO_KEY_PD14 = 14U, AUTO_KEY_PD15 = 15U };
 
 extern osThreadId_t Final_TaskHandle;
 extern osThreadId_t Status_TaskHandle;
@@ -79,6 +81,8 @@ extern osThreadId_t Chassis_TaskHandle;
 extern send_to_final_t g_final_state;
 extern volatile uint8_t final_depth_block_detected;
 extern volatile uint8_t final_chassis_approach_active;
+/* 自动模式下 PA8 选中的机械臂：ARM_LARM_INDEX=左臂（默认），ARM_RARM_INDEX=右臂 */
+extern volatile uint8_t final_auto_selected_arm;
 
 void auto_arm(Arm_act_t action);
 void auto_cup(cup_act_t action);

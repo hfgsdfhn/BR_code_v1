@@ -24,17 +24,16 @@ static const float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model
                                           : br_kinematic_zero_ground_deg_table[0];
 }
 
-volatile float br_mass_003_kg = 1.2f;
-volatile float br_mass_004_kg = 0.0f;
-volatile float br_mass_005_kg = 0.0f;
-volatile float br_mass_006_kg = 1.1f;
-
 volatile float br_com_37_m = 0.21244607f;
-volatile float br_com_6_m = 0.0f;
-volatile float br_com_21_5_m = 0.0f;
+volatile float br_com_6_m = -0.1f;
+volatile float br_com_21_5_m = -0.1f;
 volatile float br_com_8_m = 0.07f;
 
-br_gravity_model_t br_gravity_models[2];
+br_gravity_model_t br_gravity_models[2] =
+{
+    {0.0f, {0.2f, 0.2f, 0.2f, 1.1f}},
+    {0.0f, {0.85f, 0.1f, 0.1f, 1.1f}}
+};
 
 static const float br_gravity_base[3] = {0.0f, -9.80665f, 0.0f};
 
@@ -314,13 +313,11 @@ bool BR_GravityEvaluate(const br_gravity_model_t *model,
                         float tau[BR_ARM_DOF], float *potential_j)
 {
     br_vec2_t joint[4], com[4], tool;
-    const float link_mass_kg[BR_GRAVITY_LINK_COUNT] =
-    {
-        br_mass_003_kg, br_mass_004_kg, br_mass_005_kg, br_mass_006_kg
-    };
+    const float *link_mass_kg;
     if (model == NULL || q == NULL || tau == NULL ||
         !isfinite(model->payload_mass_kg) || model->payload_mass_kg < 0.0f)
         return false;
+    link_mass_kg = model->link_mass_kg;
     for (unsigned i = 0U; i < BR_ARM_DOF; ++i)
         if (!isfinite(q[i])) return false;
     for (unsigned i = 0U; i < BR_GRAVITY_LINK_COUNT; ++i)

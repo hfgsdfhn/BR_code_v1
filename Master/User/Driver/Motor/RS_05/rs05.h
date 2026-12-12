@@ -62,6 +62,7 @@ typedef struct
     float reference_position;
     float reference_velocity;
     float trajectory_time_s;
+    float accel_limit_rad_s2;   /* 0 = 用全局 rs05_trajectory_max_acceleration_rad_s2 */
     float trajectory_start_position;
     float trajectory_delta_position;
     float trajectory_k0;

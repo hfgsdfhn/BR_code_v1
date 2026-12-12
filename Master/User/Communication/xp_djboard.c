@@ -38,7 +38,6 @@ void XpDjBoard_SendTargets(uint8_t enable)
     /* 小板自己回零。主控没收到状态帧时不能再整帧丢弃：一次丢帧就会把上吸盘永久锁死。
        未确认回零前发 5 度位置保护位，确认后再转发真实模式与目标。 */
     bool zero_ready = m2006_ucup[0].startup_zero_complete;
-    (void)enable;
     f.hfdcan = &hfdcan3;
     f.id_type = FDCAN_STANDARD_ID;
     f.id = XP_DJ_CMD_ID;
@@ -47,6 +46,12 @@ void XpDjBoard_SendTargets(uint8_t enable)
     {
         float target = zero_ready ? m2006_ucup[i].target : 5.0f;
         uint8_t mode = zero_ready ? (uint8_t)m2006_ucup[i].mode : (uint8_t)XP_DJ_MODE_POSITION;
+        if (enable == 0U)
+        {
+            /* 总使能关闭：小板收 mode=0(STOP)、目标 0，上吸盘 M2006 失能。 */
+            target = 0.0f;
+            mode = 0U;
+        }
         int16_t target_raw = (int16_t)fmaxf(-32767.0f, fminf(32767.0f, target * 10.0f));
         f.data[i * 4U] = (uint8_t)target_raw;
         f.data[i * 4U + 1U] = (uint8_t)((uint16_t)target_raw >> 8U);

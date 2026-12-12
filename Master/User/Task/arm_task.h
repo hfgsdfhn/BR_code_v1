@@ -52,6 +52,13 @@ void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT], const vo
 void Arm_ApplySinglePose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
 void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation);
+/* 只设置单个关节的目标角，保持该关节现有控制模式 */
+bool Arm_ApplyJointTargetDegrees(uint8_t arm, arm_joint_t joint, float degrees);
+/* 自动模式：以当前末端坐标为起点进入/退出 IK（a4 垂直于地面），以及末端点动 */
+void Arm_AutoEnterIK(uint8_t arm);
+void Arm_AutoExitIK(uint8_t arm);
+void Arm_AutoSetIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes);
+void Arm_AutoSetIKVertical(uint8_t arm, bool enable);
 
 void Arm_TaskInit(void);
 void Arm_TaskStop(void);

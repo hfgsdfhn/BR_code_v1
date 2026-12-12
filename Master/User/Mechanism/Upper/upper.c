@@ -468,6 +468,7 @@ void Upper_BindMotors(upper_t *upper)
     rs00_rarm[1].damping_kd = 4.0f;
     rs05_ucup.mit_kp = br_el05_ucup_mit_kp;
     rs05_ucup.mit_kd = br_el05_ucup_mit_kd;
+    rs05_ucup.accel_limit_rad_s2 = BR_EL05_UCUP_TRAJECTORY_MAX_ACCEL_RAD_S2;
     j4310_ucup.mit_kp = br_j4310_ucup_mit_kp;
     j4310_ucup.mit_kd = br_j4310_ucup_mit_kd;
     j4310_ucup.trajectory_time_s = br_j4310_ucup_trajectory_time_s;
@@ -780,14 +781,9 @@ void Upper_Service(uint32_t now) {
       memset(tau, 0, sizeof(tau));
     if (a == ARM_LARM_INDEX)
     {
-      if (larm_manual_tau_enable == 0U)
-      {
-        larm_shoulder_tau_nm = tau[ARM_JOINT_SHOULDER];
-        larm_elbow_tau_nm = tau[ARM_JOINT_ELBOW];
-        larm_wrist_tau_nm = tau[ARM_JOINT_WRIST];
-        larm_rotation_tau_nm = tau[ARM_JOINT_ROTATION];
-      }
-      else
+      /* Manual torque is pure user input: when enabled it replaces the
+         gravity-compensation torque instead of being seeded from it. */
+      if (larm_manual_tau_enable != 0U)
       {
         tau[ARM_JOINT_SHOULDER] = larm_shoulder_tau_nm;
         tau[ARM_JOINT_ELBOW] = larm_elbow_tau_nm;
@@ -797,14 +793,8 @@ void Upper_Service(uint32_t now) {
     }
     else
     {
-      if (rarm_manual_tau_enable == 0U)
-      {
-        rarm_shoulder_tau_nm = tau[ARM_JOINT_SHOULDER];
-        rarm_elbow_tau_nm = tau[ARM_JOINT_ELBOW];
-        rarm_wrist_tau_nm = tau[ARM_JOINT_WRIST];
-        rarm_rotation_tau_nm = tau[ARM_JOINT_ROTATION];
-      }
-      else
+      /* Same rule for the right arm: manual torque never reads gravity. */
+      if (rarm_manual_tau_enable != 0U)
       {
         tau[ARM_JOINT_SHOULDER] = rarm_shoulder_tau_nm;
         tau[ARM_JOINT_ELBOW] = rarm_elbow_tau_nm;
