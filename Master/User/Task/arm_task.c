@@ -95,10 +95,10 @@ volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
 volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
-volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 68.0f, 43.0f, 0.0f},
-                                                    {0.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
-volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 95.0f, 55.0f, 0.0f},
-                                                    {0.0f, 70.0f, 95.0f, 55.0f, 0.0f}};
+volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 64.8f, 63.0f, 30.8f, 0.0f},
+                                                    {0.0f, 64.8f, 63.0f, 30.8f, 0.0f}};
+volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 63.4f, 83.6f, 9.56f, 0.0f},
+                                                    {0.0f, 63.4f, 83.6f, 9.56f, 0.0f}};
 volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {-88.0f, 55.0f, 47.5f, -53.8f, 0.0f}};
 volatile float xarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
@@ -318,6 +318,61 @@ void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation)
     osMutexRelease(br_mutex);
 }
 
+/* PD11 归零（arm_pose_pd11 全 0）两段式执行：
+ * 按下后先只动肩关节，保持 ARM_PD11_SHOULDER_LEAD_MS 之后，再把同一批关节一起打到 0 位。 */
+#define ARM_PD11_SHOULDER_LEAD_MS 200U
+
+static uint8_t pd11_lead_mask;      /* bit0=左臂 bit1=右臂，0=没有待执行的整体归零 */
+static uint32_t pd11_lead_deadline;
+
+/* 开始两段式归零：arm_mask 指定本次归零的臂，先只把肩关节目标压到 arm_pose_pd11。 */
+static void Arm_StartPd11Zeroing(uint8_t arm_mask)
+{
+    if (arm_mask == 0U || br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t arm = 0U; arm < 2U; ++arm)
+    {
+        if ((arm_mask & (uint8_t)(1U << arm)) == 0U)
+            continue;
+        arm_debug_target_source[arm] = 1U;
+        arm_target[arm][ARM_JOINT_SHOULDER] =
+            Upper_ClampJointTarget(arm, ARM_JOINT_SHOULDER, arm_pose_pd11[arm][ARM_JOINT_SHOULDER]);
+    }
+    osMutexRelease(br_mutex);
+    pd11_lead_mask = arm_mask;
+    pd11_lead_deadline = HAL_GetTick() + ARM_PD11_SHOULDER_LEAD_MS;
+}
+
+/* 取消还没到期的那一段：期间按了别的键或切换了遥控模式时调用，避免 200ms 后把新动作盖掉。 */
+static void Arm_CancelPd11Zeroing(void)
+{
+    pd11_lead_mask = 0U;
+}
+
+/* 肩关节先动满 ARM_PD11_SHOULDER_LEAD_MS 后，再把同一批关节一起打到 arm_pose_pd11 的 0 位。 */
+static void Arm_ServicePd11Zeroing(void)
+{
+    uint8_t arm_mask;
+
+    if (pd11_lead_mask == 0U || (int32_t)(HAL_GetTick() - pd11_lead_deadline) < 0)
+        return;
+    arm_mask = pd11_lead_mask;
+    pd11_lead_mask = 0U;
+    if (br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t arm = 0U; arm < 2U; ++arm)
+    {
+        if ((arm_mask & (uint8_t)(1U << arm)) == 0U)
+            continue;
+        arm_debug_target_source[arm] = 1U;
+        for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+            arm_target[arm][joint] = arm_pose_pd11[arm][joint];
+    }
+    osMutexRelease(br_mutex);
+}
+
 static void Arm_StartPowerOnZeroing(void)
 {
     static bool completed;
@@ -471,6 +526,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         previous_pose_mode_valid = false;
         dual_pose_sequence = 0U;
         dual_pose_sequence_stage = 0U;
+        Arm_CancelPd11Zeroing();
         Upper_SetArmIKJog(0U, 0U, 0U);
         return;
     }
@@ -563,6 +619,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         pa11_rotation_index = 0U;
         dual_pose_sequence = 0U;
         dual_pose_sequence_stage = 0U;
+        Arm_CancelPd11Zeroing();
     }
 
     if (previous_mode_valid && previous_pa6_low_mode && previous_pa5_low_mode && !(pa6_low_mode && pa5_low_mode))
@@ -677,6 +734,9 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (!pa6_low_mode && !pa5_low_mode)
     {
         uint8_t arm = Arm_SelectedRemoteArm();
+        /* 这一段里按了 PD11 以外的键，就取消还没到期的 PD11 两段式归零。 */
+        if ((pressed_keys & (uint16_t)~(1U << 1)) != 0U)
+            Arm_CancelPd11Zeroing();
         if ((pressed_keys & (1U << 3)) != 0U)
         {
             if (pd13_wait_gpio_low[arm] != 0U)
@@ -740,7 +800,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         if ((pressed_keys & (1U << 1)) != 0U)
         {
-            Arm_ApplyRemotePose(arm_pose_pd11, false);
+            /* 先只动肩关节 200ms，再由 Arm_ServicePd11Zeroing 把全部关节一起打到 0 位。 */
+            Arm_StartPd11Zeroing((uint8_t)(1U << arm));
             if (arm == ARM_LARM_INDEX)
                 gpio_pd5 = 0U;
             else
@@ -754,6 +815,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     else if (!pa6_low_mode && pa5_low_mode)
     {
         /* PA5 低：光电只做触发检测，不再自动控制机械臂，动作全部由遥控按键决定。 */
+        if ((pressed_keys & (uint16_t)~(1U << 1)) != 0U)
+            Arm_CancelPd11Zeroing();
         if ((pressed_keys & (1U << 3)) != 0U)
         {
             Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
@@ -779,7 +842,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         if ((pressed_keys & (1U << 1)) != 0U)
         {
-            Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
+            /* 先只动肩关节 200ms，再由 Arm_ServicePd11Zeroing 把全部关节一起打到 0 位。 */
+            Arm_StartPd11Zeroing((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)));
             gpio_pd5 = 0U;
             Status_SetManualRightOutput(0U);
             pd13_10_index = 0U;
@@ -861,6 +925,7 @@ void Arm_Task(void *argument)
             Arm_ProcessRemote(&latest_status);
         Arm_ServiceOutputPairs();
         Arm_UpdateDualPoseSequence();
+        Arm_ServicePd11Zeroing();
         Upper_Service(HAL_GetTick());
         Arm_StartPowerOnZeroing();
         Arm_LinkTxService(HAL_GetTick());
