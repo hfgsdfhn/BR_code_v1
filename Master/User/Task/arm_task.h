@@ -29,6 +29,9 @@ extern volatile uint8_t arm_debug_ik_success[2];
 extern volatile uint8_t arm_debug_target_source[2];
 extern volatile uint8_t arm_debug_online[2];
 extern volatile uint8_t arm_debug_ik_target_valid[2];
+/* PA6 高 + PA5 低 模式下的光电检测结果（1=检测到触发，只检测不动作）。 */
+extern volatile uint8_t arm_photo_triggered;
+extern volatile uint32_t arm_photo_edge_count;
 
 extern volatile float arm_pose_pd11[2][ARM_JOINT_COUNT];
 extern volatile float arm_pose_pd13[2][ARM_JOINT_COUNT];

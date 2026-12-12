@@ -25,7 +25,7 @@ volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
 
-volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{30.0f, 70.0f, 61.57f, 82.09f, 0.0f},
+volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{30.0f, 70.0f, 68.0f, 43.0f, 0.0f},
                                                     {30.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
 
 volatile pd11_stage_e pd11_stage = PD11_FIRST_PRESS;
@@ -40,8 +40,6 @@ volatile pd14_flow_e pd14_flow = PD14_FLOW_IDLE;
 static uint32_t pd11_wait_deadline;
 static uint32_t pd12_wait_deadline;
 static uint32_t pd15_wait_deadline;
-static uint32_t pd15_rotation_deadline;
-static bool pd15_rotation_pending;
 volatile uint8_t active_key = AUTO_KEY_NONE;
 /* 自动模式下 PA8 选中的机械臂：0=左臂（默认），1=右臂；PA8/PA11/PA12 之间互不重置 */
 volatile uint8_t final_auto_selected_arm = ARM_LARM_INDEX;
@@ -91,7 +89,7 @@ static bool Final_ArmPoseReached(const volatile float left_pose[ARM_JOINT_COUNT]
         const volatile float *pose = arm == ARM_LARM_INDEX ? left_pose : right_pose;
         for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
         {
-            if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 1.0f)
+            if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > 5.0f)
                 return false;
         }
     }
@@ -131,7 +129,6 @@ static void Final_ResetAllAutoState(void)
     pd11_flow = PD11_FLOW_IDLE;
     pd12_flow = PD12_FLOW_IDLE;
     pd15_flow = PD15_FLOW_IDLE;
-    pd15_rotation_pending = false;
     pd13_stage = PD13_FIRST_PRESS;
     pd14_flow = PD14_FLOW_IDLE;
     final_auto_selected_arm = ARM_LARM_INDEX;
@@ -600,6 +597,7 @@ static void Final_ProcessPD15(void)
         case PD15_FLOW_IDLE:
             if (pd15_pressed)
             {
+                laser_rising = false; /* 只认本次按下之后的激光上升沿 */
                 path_name = BACK_TO_HANDOFF_THEN_BALL_PICKUP;
                 pd15_flow = PD15_FLOW_PATH1;
             }
@@ -607,31 +605,18 @@ static void Final_ProcessPD15(void)
         case PD15_FLOW_PATH1:
             if (g_final_state.is_path_finish == BACK_TO_HANDOFF_THEN_BALL_PICKUP)
             {
-                Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
-                pd15_rotation_deadline = HAL_GetTick() + 200U;
-                pd15_rotation_pending = true;
+                Arm_ApplyDualPose(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
+                pd15_wait_deadline = HAL_GetTick() + 1000U; /* 下发位姿起计时，超 1s 判定成功 */
                 pd15_flow = PD15_FLOW_ARM1;
             }
             break;
         case PD15_FLOW_ARM1:
-            if (pd15_rotation_pending &&
-                (int32_t)(HAL_GetTick() - pd15_rotation_deadline) >= 0)
-            {
-                Arm_ApplyDualPoseRotation(xarm_pose_pd15[ARM_LARM_INDEX][ARM_JOINT_ROTATION],
-                                          xarm_pose_pd15[ARM_RARM_INDEX][ARM_JOINT_ROTATION]);
-                pd15_rotation_pending = false;
-            }
-            if (Final_ArmPoseReached(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]) && laser_rising)
+            /* 到位 + 激光上升沿，或下发位姿后超过 1s，都判成功 */
+            if ((Final_ArmPoseReached(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]) &&
+                 laser_rising) ||
+                (int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
             {
                 laser_rising = false;
-                pd15_wait_deadline = HAL_GetTick() + 500U;
-                pd15_flow = PD15_FLOW_LASER_DELAY;
-            }
-            break;
-        case PD15_FLOW_LASER_DELAY:
-            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
-            {
-                Arm_ApplyDualPose(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]);
                 path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
                 pd15_flow = PD15_FLOW_PATH2;
             }
