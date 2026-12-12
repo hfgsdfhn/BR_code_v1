@@ -62,23 +62,37 @@ static bool pd10_slope_active;
 static bool laser_rising;
 static bool laser_stable_state;
 
+/* 三个杯口到位判定都带 2s 超时兜底（Cup_ReachTimed）：指令下发后 2s 内
+ * 收不到到位反馈就直接判“到位”，避免反馈丢失时自动流程卡死。 */
 static bool Final_CupM2006Reached(float upper, float lower, float uy, float dy)
 {
-    return 
+    static cup_reach_timer_t timer;
+
+    bool reached =
            fabsf(suction_feedback_angle[ucup][0U] - upper) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][0U] - lower) <= 5.0f &&
            fabsf(suction_feedback_angle[ucup][1U] - uy) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][1U] - dy) <= 5.0f;
+
+    return Cup_ReachTimed(&timer, reached);
 }
 
 static bool Final_CupM3508Reached(float target)
 {
-    return fabsf(suction_feedback_angle[dcup][2U] - target) <= 10.0f;
+    static cup_reach_timer_t timer;
+
+    bool reached = fabsf(suction_feedback_angle[dcup][2U] - target) <= 10.0f;
+
+    return Cup_ReachTimed(&timer, reached);
 }
 
 static bool Final_CupJ4310Reached(float target)
 {
-    return fabsf(suction_feedback_angle[ucup][2U] - target) <= 5.0f;
+    static cup_reach_timer_t timer;
+
+    bool reached = fabsf(suction_feedback_angle[ucup][2U] - target) <= 5.0f;
+
+    return Cup_ReachTimed(&timer, reached);
 }
 
 static bool Final_ArmPoseReached(const volatile float left_pose[ARM_JOINT_COUNT],
@@ -606,12 +620,12 @@ static void Final_ProcessPD15(void)
             if (g_final_state.is_path_finish == BACK_TO_HANDOFF_THEN_BALL_PICKUP)
             {
                 Arm_ApplyDualPose(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]);
-                pd15_wait_deadline = HAL_GetTick() + 1000U; /* 下发位姿起计时，超 1s 判定成功 */
+                pd15_wait_deadline = HAL_GetTick() + 2000U; /* 下发位姿起计时，超 2s 判定成功 */
                 pd15_flow = PD15_FLOW_ARM1;
             }
             break;
         case PD15_FLOW_ARM1:
-            /* 到位 + 激光上升沿，或下发位姿后超过 1s，都判成功 */
+            /* 到位 + 激光上升沿，或下发位姿后超过 2s，都判成功 */
             if ((Final_ArmPoseReached(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]) &&
                  laser_rising) ||
                 (int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)

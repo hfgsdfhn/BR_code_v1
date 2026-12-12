@@ -27,6 +27,8 @@ volatile uint8_t suction_enable = 1U;
 volatile uint8_t j4310_ucup_control_parameter = 0U;
 volatile uint8_t rs05_ucup_control_parameter = 0U;
 volatile float suction_target[2][3] = {{5.0f, 5.0f, 0.0f}, {5.0f, 5.0f, 5.0f}};
+/* 指令代次：suction_target 每变化一次（=新指令下发）自增，用于到位判定的 2s 超时重新计时 */
+volatile uint32_t cup_command_epoch = 0U;
 volatile uint8_t stp23l_state;
 bool stp23l_started[2];
 bool stp23l_done[2];
@@ -458,6 +460,29 @@ void SuctionCup_Service(void)
 
     Cup_ServiceAction();
     SuctionCup_SendGroupFrames();
+
+    /* 控制指令已下发：suction_target 一有变化（不管是谁写的）就记为一次新指令，
+     * 让所有到位判定的 2s 超时从这一刻重新开始计时。 */
+    {
+        static float previous_target[2][3];
+        unsigned side;
+        unsigned axis;
+        uint8_t changed = 0U;
+
+        for (side = 0U; side < 2U; ++side)
+        {
+            for (axis = 0U; axis < 3U; ++axis)
+            {
+                if (previous_target[side][axis] != suction_target[side][axis])
+                {
+                    previous_target[side][axis] = suction_target[side][axis];
+                    changed = 1U;
+                }
+            }
+        }
+        if (changed != 0U)
+            ++cup_command_epoch;
+    }
 }
 
 void Cup_ResetAction(void)
@@ -485,24 +510,69 @@ void Cup_SetTarget(float ux, float dx, float uy, float dy)
     suction_target[dcup][1U] = dy;
 }
 
+/* 到位判定统一入口：
+ * 指令代次变化（新指令下发）或上一次判定为“到位”时重新计时；
+ * 累计 2s 仍未到位则直接返回 true（超时兜底），让流程继续往下走。 */
+bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached)
+{
+    uint32_t now = HAL_GetTick();
+
+    if ((timer->started == 0U) || (timer->epoch != cup_command_epoch))
+    {
+        timer->started = 1U;
+        timer->epoch = cup_command_epoch;
+        timer->start_tick = now;
+    }
+
+    if (reached)
+    {
+        timer->started = 0U;
+        return true;
+    }
+
+    if ((uint32_t)(now - timer->start_tick) >= CUP_REACH_TIMEOUT_MS)
+    {
+        timer->started = 0U;
+        return true;
+    }
+
+    return false;
+}
+
 static bool Cup_Reached(float ux, float dx, float uy, float dy)
 {
-    return 
+    static cup_reach_timer_t timer;
+
+    bool reached =
            fabsf(suction_feedback_angle[ucup][0U] - ux) <= 5.0f &&
            fabsf(suction_feedback_angle[dcup][0U] - dx) <= 5.0f &&
            fabsf(suction_feedback_angle[ucup][1U] - uy) <= 5.0f &&
 		   fabsf(suction_feedback_angle[dcup][1U] - dy) <= 5.0f;
+
+    return Cup_ReachTimed(&timer, reached);
 }
 
 static bool Cup_AxisReached(unsigned side, unsigned axis, float target)
 {
-    return fabsf(suction_feedback_angle[side][axis] - target) <= 5.0f;
+    static cup_reach_timer_t timers[2][3];
+    bool reached;
+
+    if ((side >= 2U) || (axis >= 3U))
+        return false;
+
+    reached = fabsf(suction_feedback_angle[side][axis] - target) <= 5.0f;
+
+    return Cup_ReachTimed(&timers[side][axis], reached);
 }
 
 static bool Cup_M3508InRange(float minimum, float maximum)
 {
-    return suction_feedback_angle[dcup][2U] >= minimum &&
-           suction_feedback_angle[dcup][2U] <= maximum;
+    static cup_reach_timer_t timer;
+
+    bool reached = suction_feedback_angle[dcup][2U] >= minimum &&
+                   suction_feedback_angle[dcup][2U] <= maximum;
+
+    return Cup_ReachTimed(&timer, reached);
 }
 
 static void Cup_ServiceAction(void)
