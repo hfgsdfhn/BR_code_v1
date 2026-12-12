@@ -10,13 +10,14 @@
 #include <math.h>
 #include <string.h>
 
-/* PA8/PA12 切到 (0,1) 互补态后只保持的时间 */
+/* PA8/PA12 鍒囧埌 (0,1) 浜掕ˉ鎬佸悗鍙繚鎸佺殑鏃堕棿 */
 #define ARM_PAIR_PULSE_MS 50U
 
-/* 遥控位姿“肩关节先行”两段式执行（arm_pose_pd11 归零、arm_pose_pd14）：
- * 按下后先只动肩关节，保持 ARM_STAGED_SHOULDER_LEAD_MS 之后，再把同一批关节一起打到目标位姿。 */
+/* 閬ユ帶浣嶅Э鈥滆偐鍏宠妭鍏堣鈥濅袱娈靛紡鎵ц锛坅rm_pose_pd11 褰掗浂銆乤rm_pose_pd14锛夛細
+ * 鎸変笅鍚庡厛鍙姩鑲╁叧鑺傦紝淇濇寔 ARM_STAGED_SHOULDER_LEAD_MS 涔嬪悗锛屽啀鎶婂悓涓€鎵瑰叧鑺備竴璧锋墦鍒扮洰鏍囦綅濮裤€?*/
 #define ARM_STAGED_SHOULDER_LEAD_MS 400U
-volatile uint32_t xarm_pd13_2_wrist_lead_ms = 400U;
+#define ARM_PD13_TRANSITION_SEGMENTS 20U
+#define ARM_PD13_TRANSITION_SEGMENT_MS 10U
 
 osMutexId_t br_mutex;
 volatile float arm_target[2][ARM_JOINT_COUNT];
@@ -25,6 +26,7 @@ volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT];
 volatile uint8_t arm_remote_select;
 volatile uint8_t arm_low_low_mode_enable;
 volatile uint8_t arm_enable = 0U;
+volatile uint8_t arm_pd13_transition_active;
 volatile uint8_t arm_debug_ik_success[2];
 volatile uint8_t arm_debug_target_source[2];
 volatile uint8_t arm_debug_online[2];
@@ -37,17 +39,16 @@ static bool pd13_pd5_delay_started;
 static uint32_t pd13_pd5_low_deadline;
 static bool xarm_pd13_elbow_pending;
 static uint32_t xarm_pd13_elbow_deadline;
-static bool xarm_pd13_2_wrist_pending;
-static uint32_t xarm_pd13_2_wrist_deadline;
+static uint32_t arm_pd13_transition_segment;
+static uint32_t arm_pd13_transition_last_tick;
 static bool xarm_pd13_4_shoulder_pending;
 static uint32_t xarm_pd13_4_shoulder_deadline;
 
-/* PA6 高 + PA5 低 模式下的光电检测结果：只检测、不驱动动作。 */
+/* PA6 楂?+ PA5 浣?妯″紡涓嬬殑鍏夌數妫€娴嬬粨鏋滐細鍙娴嬨€佷笉椹卞姩鍔ㄤ綔銆?*/
 volatile uint8_t arm_photo_triggered;
 volatile uint32_t arm_photo_edge_count;
 
-/* PA8/PA12 对应的两对互补输出：(0,1) 状态只保持 ARM_PAIR_PULSE_MS，随后立即回到 (0,0)。
- * 超时在 Arm_Task 主循环里无条件执行，遥控掉线时也不会把输出卡在高电平。 */
+/* PA8/PA12 瀵瑰簲鐨勪袱瀵逛簰琛ヨ緭鍑猴細(0,1) 鐘舵€佸彧淇濇寔 ARM_PAIR_PULSE_MS锛岄殢鍚庣珛鍗冲洖鍒?(0,0)銆? * 瓒呮椂鍦?Arm_Task 涓诲惊鐜噷鏃犳潯浠舵墽琛岋紝閬ユ帶鎺夌嚎鏃朵篃涓嶄細鎶婅緭鍑哄崱鍦ㄩ珮鐢靛钩銆?*/
 static uint32_t pa8_pulse_deadline;
 static uint8_t pa8_pulse_active;
 static uint32_t pa12_pulse_deadline;
@@ -83,17 +84,6 @@ void Arm_ApplyDualElbowPose(const volatile float left_pose[ARM_JOINT_COUNT],
     osMutexAcquire(br_mutex, osWaitForever);
     arm_target[ARM_LARM_INDEX][ARM_JOINT_ELBOW] = left_pose[ARM_JOINT_ELBOW];
     arm_target[ARM_RARM_INDEX][ARM_JOINT_ELBOW] = right_pose[ARM_JOINT_ELBOW];
-    osMutexRelease(br_mutex);
-}
-
-static void Arm_ApplyDualWristPose(const volatile float left_pose[ARM_JOINT_COUNT],
-                                   const volatile float right_pose[ARM_JOINT_COUNT])
-{
-    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    arm_target[ARM_LARM_INDEX][ARM_JOINT_WRIST] = left_pose[ARM_JOINT_WRIST];
-    arm_target[ARM_RARM_INDEX][ARM_JOINT_WRIST] = right_pose[ARM_JOINT_WRIST];
     osMutexRelease(br_mutex);
 }
 
@@ -145,19 +135,55 @@ volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 63.4f, 83.6f, 9.56f
 volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 55.0f, 47.5f, -53.8f, 0.0f}};
 volatile float xarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-                                                    {-88.0f, 55.0f, 47.5f, -53.8f, 0.0f}};
+                                                    {-88.0f, 55.0f, 47.5f, -55.5f, 0.0f}};
 volatile float xarm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-                                                    {-88.0f, 60.0f, 36.0f, -40.7f, 0.0f}};
+                                                    {-88.0f, 57.0f, 40.65f, -46.65f, 0.0f}};
 volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {-88.0f, 55.0f, 47.5f, -53.8f, 0.0f}};
 volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 0.0f, 32.73f, 5.17f, 0.0f}};
 volatile float xarm_pose_pd13_5[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-                                                    {0.0f, 0.0f, 32.73f, 5.17f, 0.0f}};
+                                                    {0.0f, 73.75f, 78.52f, 28.20f, 0.0f}};
 volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
+static void Arm_BeginXarmPd13Transition(void)
+{
+    arm_pd13_transition_segment = 0U;
+    arm_pd13_transition_last_tick = HAL_GetTick();
+    arm_pd13_transition_active = 1U;
+}
+
+static void Arm_UpdateXarmPd13Transition(void)
+{
+    /* Keep bypass enabled through the motor service that consumes the final sample. */
+    if (arm_pd13_transition_segment == ARM_PD13_TRANSITION_SEGMENTS)
+    {
+        arm_pd13_transition_active = 0U;
+        return;
+    }
+
+    uint32_t now = HAL_GetTick();
+    if (now - arm_pd13_transition_last_tick < ARM_PD13_TRANSITION_SEGMENT_MS)
+        return;
+
+    ++arm_pd13_transition_segment;
+    arm_pd13_transition_last_tick = now;
+    float progress = (float)arm_pd13_transition_segment / (float)ARM_PD13_TRANSITION_SEGMENTS;
+    float right_pose[ARM_JOINT_COUNT];
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+    {
+        float start = xarm_pose_pd13_1[ARM_RARM_INDEX][joint];
+        float end = xarm_pose_pd13_2[ARM_RARM_INDEX][joint];
+        right_pose[joint] = start + (end - start) * progress;
+    }
+    /* A4 = 207 + q2 - q3 - q4. */
+    right_pose[ARM_JOINT_WRIST] =
+        right_pose[ARM_JOINT_SHOULDER] - right_pose[ARM_JOINT_ELBOW] - 63.0f;
+    Arm_ApplyDualPose(xarm_pose_pd13_2[ARM_LARM_INDEX], right_pose);
+}
+
 float br_joint_velocity[2][ARM_JOINT_COUNT];
 bool br_grip[2];
 volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT];
@@ -238,8 +264,7 @@ bool Upper_SetJointDegrees(uint8_t arm, arm_joint_t joint, float degrees)
     return arm_set_command(arm, joint, ARM_MODE_POSITION, degrees, 0.0f);
 }
 
-/* 只改某一个关节的目标角，保持该关节当前的控制模式：
- * 右臂根部默认走 MIT（带重力前馈），这里不能像 Upper_SetJointDegrees 那样切成 POSITION。 */
+/* 鍙敼鏌愪竴涓叧鑺傜殑鐩爣瑙掞紝淇濇寔璇ュ叧鑺傚綋鍓嶇殑鎺у埗妯″紡锛? * 鍙宠噦鏍归儴榛樿璧?MIT锛堝甫閲嶅姏鍓嶉锛夛紝杩欓噷涓嶈兘鍍?Upper_SetJointDegrees 閭ｆ牱鍒囨垚 POSITION銆?*/
 bool Arm_ApplyJointTargetDegrees(uint8_t arm, arm_joint_t joint, float degrees)
 {
     if (arm >= 2U || joint >= ARM_JOINT_COUNT || !isfinite(degrees) || br_mutex == NULL)
@@ -250,7 +275,7 @@ bool Arm_ApplyJointTargetDegrees(uint8_t arm, arm_joint_t joint, float degrees)
     return true;
 }
 
-/* 自动模式进入 IK：以当前末端坐标作为目标，开启逆解并使能 a4 垂直于地面模式 */
+/* 鑷姩妯″紡杩涘叆 IK锛氫互褰撳墠鏈鍧愭爣浣滀负鐩爣锛屽紑鍚€嗚В骞朵娇鑳?a4 鍨傜洿浜庡湴闈㈡ā寮?*/
 void Arm_AutoEnterIK(uint8_t arm)
 {
     if (arm >= 2U)
@@ -262,7 +287,7 @@ void Arm_AutoEnterIK(uint8_t arm)
         arm_ik_target_direction[arm][axis] = 1;
 }
 
-/* 自动模式退出 IK：关逆解并清掉点动，避免残留指令 */
+/* 鑷姩妯″紡閫€鍑?IK锛氬叧閫嗚В骞舵竻鎺夌偣鍔紝閬垮厤娈嬬暀鎸囦护 */
 void Arm_AutoExitIK(uint8_t arm)
 {
     if (arm >= 2U)
@@ -272,7 +297,7 @@ void Arm_AutoExitIK(uint8_t arm)
     arm_ik_vertical_enabled[arm] = 0U;
 }
 
-/* 自动模式末端点动：positive_axes/negative_axes 位 0/1/2 = X/Y/Z */
+/* 鑷姩妯″紡鏈鐐瑰姩锛歱ositive_axes/negative_axes 浣?0/1/2 = X/Y/Z */
 void Arm_AutoSetIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes)
 {
     if (arm >= 2U)
@@ -280,7 +305,7 @@ void Arm_AutoSetIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes)
     Upper_SetArmIKJog(arm, positive_axes, negative_axes);
 }
 
-/* 自动模式强制 a4 垂直于地面（工具轴 pitch 锁 -90°），每周期调用可防止被别的流程清掉 */
+/* 鑷姩妯″紡寮哄埗 a4 鍨傜洿浜庡湴闈紙宸ュ叿杞?pitch 閿?-90掳锛夛紝姣忓懆鏈熻皟鐢ㄥ彲闃叉琚埆鐨勬祦绋嬫竻鎺?*/
 void Arm_AutoSetIKVertical(uint8_t arm, bool enable)
 {
     if (arm >= 2U)
@@ -363,11 +388,11 @@ void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation)
     osMutexRelease(br_mutex);
 }
 
-static uint8_t staged_pose_mask;                 /* bit0=左臂 bit1=右臂，0=没有待执行的位姿 */
+static uint8_t staged_pose_mask;                 /* bit0=宸﹁噦 bit1=鍙宠噦锛?=娌℃湁寰呮墽琛岀殑浣嶅Э */
 static uint32_t staged_pose_deadline;
-static const volatile float *staged_pose_row[2]; /* 每臂第二段要下发的位姿行 */
+static const volatile float *staged_pose_row[2]; /* 姣忚噦绗簩娈佃涓嬪彂鐨勪綅濮胯 */
 
-/* 开始两段式执行：arm_mask 指定本次动作的臂，pose 是第二段要下发的位姿表；第一段只下肩关节目标。 */
+/* 寮€濮嬩袱娈靛紡鎵ц锛歛rm_mask 鎸囧畾鏈鍔ㄤ綔鐨勮噦锛宲ose 鏄浜屾瑕佷笅鍙戠殑浣嶅Э琛紱绗竴娈靛彧涓嬭偐鍏宠妭鐩爣銆?*/
 static void Arm_StartStagedPose(uint8_t arm_mask, const volatile float pose[2][ARM_JOINT_COUNT])
 {
     if (arm_mask == 0U || pose == NULL || br_mutex == NULL)
@@ -387,13 +412,13 @@ static void Arm_StartStagedPose(uint8_t arm_mask, const volatile float pose[2][A
     staged_pose_deadline = HAL_GetTick() + ARM_STAGED_SHOULDER_LEAD_MS;
 }
 
-/* 取消还没到期的那一段：期间按了别的键或切换了遥控模式时调用，避免 400ms 后把新动作盖掉。 */
+/* 鍙栨秷杩樻病鍒版湡鐨勯偅涓€娈碉細鏈熼棿鎸変簡鍒殑閿垨鍒囨崲浜嗛仴鎺фā寮忔椂璋冪敤锛岄伩鍏?400ms 鍚庢妸鏂板姩浣滅洊鎺夈€?*/
 static void Arm_CancelStagedPose(void)
 {
     staged_pose_mask = 0U;
 }
 
-/* 肩关节先动满 ARM_STAGED_SHOULDER_LEAD_MS 后，再把同一批关节一起打到目标位姿。 */
+/* 鑲╁叧鑺傚厛鍔ㄦ弧 ARM_STAGED_SHOULDER_LEAD_MS 鍚庯紝鍐嶆妸鍚屼竴鎵瑰叧鑺備竴璧锋墦鍒扮洰鏍囦綅濮裤€?*/
 static void Arm_ServiceStagedPose(void)
 {
     uint8_t arm_mask;
@@ -484,8 +509,27 @@ static bool Arm_DualPoseReached(const volatile float pose[2][ARM_JOINT_COUNT])
     return true;
 }
 
+void Arm_StartXarmPd13Transition(void)
+{
+    Arm_ApplyDualElbowPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
+    xarm_pd13_elbow_pending = true;
+    xarm_pd13_elbow_deadline = HAL_GetTick() + 200U;
+    xarm_pd13_4_shoulder_pending = false;
+    pd13_pd5_delay_started = false;
+    arm_pd13_transition_active = 0U;
+    dual_pose_sequence = 1U;
+    dual_pose_sequence_stage = 0U;
+}
+
+uint8_t Arm_IsXarmPd13TransitionActive(void)
+{
+    return (dual_pose_sequence != 0U || arm_pd13_transition_active != 0U) ? 1U : 0U;
+}
+
 static void Arm_UpdateDualPoseSequence(void)
 {
+    if (dual_pose_sequence != 1U || dual_pose_sequence_stage != 3U)
+        arm_pd13_transition_active = 0U;
     if (dual_pose_sequence != 1U)
         return;
 
@@ -501,19 +545,15 @@ static void Arm_UpdateDualPoseSequence(void)
         Arm_ApplyDualPose(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
         dual_pose_sequence_stage = 2U;
     }
-    else if (dual_pose_sequence_stage == 2U && !xarm_pd13_2_wrist_pending &&
+    else if (dual_pose_sequence_stage == 2U &&
              Arm_DualPoseReached(xarm_pose_pd13_1))
     {
-        Arm_ApplyDualWristPose(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]);
-        xarm_pd13_2_wrist_pending = true;
-        xarm_pd13_2_wrist_deadline = HAL_GetTick() + xarm_pd13_2_wrist_lead_ms;
-    }
-    else if (dual_pose_sequence_stage == 2U && xarm_pd13_2_wrist_pending &&
-             (int32_t)(HAL_GetTick() - xarm_pd13_2_wrist_deadline) >= 0)
-    {
-        Arm_ApplyDualPose(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]);
-        xarm_pd13_2_wrist_pending = false;
+        Arm_BeginXarmPd13Transition();
         dual_pose_sequence_stage = 3U;
+    }
+    else if (dual_pose_sequence_stage == 3U && arm_pd13_transition_active != 0U)
+    {
+        Arm_UpdateXarmPd13Transition();
     }
     else if (dual_pose_sequence_stage == 3U && Arm_DualPoseReached(xarm_pose_pd13_2))
     {
@@ -553,7 +593,6 @@ static void Arm_UpdateDualPoseSequence(void)
         dual_pose_sequence = 0U;
         dual_pose_sequence_stage = 0U;
         pd13_pd5_delay_started = false;
-        xarm_pd13_2_wrist_pending = false;
         xarm_pd13_4_shoulder_pending = false;
     }
 }
@@ -617,8 +656,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
     pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);
 
-    /* PA6 高 + PA5 低：光电只做检测（采样 + 消抖），不驱动任何位姿/序列；
-     * 该模式的位姿按键走下方 else if 分支（PD13 启动 xarm 五步序列）。 */
+    /* PA6 楂?+ PA5 浣庯細鍏夌數鍙仛妫€娴嬶紙閲囨牱 + 娑堟姈锛夛紝涓嶉┍鍔ㄤ换浣曚綅濮?搴忓垪锛?     * 璇ユā寮忕殑浣嶅Э鎸夐敭璧颁笅鏂?else if 鍒嗘敮锛圥D13 鍚姩 xarm 浜旀搴忓垪锛夈€?*/
     if (!pa6_low_mode && pa5_low_mode)
     {
         uint8_t sample = (uint8_t)WUSESHI_JIGUANG;
@@ -662,7 +700,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
     }
 
-    /* PA6 高 + PA5 低：序列执行中按 PD13 以外的键会打断 xarm 五步序列。 */
+    /* PA6 楂?+ PA5 浣庯細搴忓垪鎵ц涓寜 PD13 浠ュ鐨勯敭浼氭墦鏂?xarm 浜旀搴忓垪銆?*/
     if (!pa6_low_mode && pa5_low_mode && dual_pose_sequence == 1U &&
         (pressed_keys & (uint16_t)~((1U << 0) | (1U << 2) | (1U << 6) | (1U << 7) | (1U << 8))) != 0U)
     {
@@ -800,7 +838,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (!pa6_low_mode && !pa5_low_mode)
     {
         uint8_t arm = Arm_SelectedRemoteArm();
-        /* 这一段里按了 PD11 以外的键，就取消还没到期的 PD11 两段式归零。 */
+        /* 杩欎竴娈甸噷鎸変簡 PD11 浠ュ鐨勯敭锛屽氨鍙栨秷杩樻病鍒版湡鐨?PD11 涓ゆ寮忓綊闆躲€?*/
         if ((pressed_keys & (uint16_t)~(1U << 1)) != 0U)
             Arm_CancelStagedPose();
         if ((pressed_keys & (1U << 3)) != 0U)
@@ -830,7 +868,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         if ((pressed_keys & (1U << 4)) != 0U)
         {
-            /* 先只动肩关节 400ms，再由 Arm_ServiceStagedPose 把全部关节一起打到 arm_pose_pd14。 */
+            /* 鍏堝彧鍔ㄨ偐鍏宠妭 400ms锛屽啀鐢?Arm_ServiceStagedPose 鎶婂叏閮ㄥ叧鑺備竴璧锋墦鍒?arm_pose_pd14銆?*/
             Arm_StartStagedPose((uint8_t)(1U << arm), arm_pose_pd14);
             pd13_11_by_arm[arm] = 0U;
             pd13_wait_gpio_low[arm] = 0U;
@@ -863,7 +901,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         if ((pressed_keys & (1U << 1)) != 0U)
         {
-            /* 先只动肩关节 400ms，再由 Arm_ServiceStagedPose 把全部关节一起打到 0 位。 */
+            /* 鍏堝彧鍔ㄨ偐鍏宠妭 400ms锛屽啀鐢?Arm_ServiceStagedPose 鎶婂叏閮ㄥ叧鑺備竴璧锋墦鍒?0 浣嶃€?*/
             Arm_StartStagedPose((uint8_t)(1U << arm), arm_pose_pd11);
             if (arm == ARM_LARM_INDEX)
                 gpio_pd5 = 0U;
@@ -875,7 +913,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     }
     else if (!pa6_low_mode && pa5_low_mode)
     {
-        /* PA5 低：光电只做触发检测，不再自动控制机械臂，动作全部由遥控按键决定。 */
+        /* PA5 浣庯細鍏夌數鍙仛瑙﹀彂妫€娴嬶紝涓嶅啀鑷姩鎺у埗鏈烘鑷傦紝鍔ㄤ綔鍏ㄩ儴鐢遍仴鎺ф寜閿喅瀹氥€?*/
         if ((pressed_keys & (uint16_t)~(1U << 1)) != 0U)
             Arm_CancelStagedPose();
         if ((pressed_keys & (1U << 3)) != 0U)
@@ -885,7 +923,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             xarm_pd13_elbow_deadline = HAL_GetTick() + 200U;
             dual_pose_sequence = 1U;
             dual_pose_sequence_stage = 0U;
-            xarm_pd13_2_wrist_pending = false;
             pd13_pd5_delay_started = false;
             pd13_10_index = 0U;
             pd14_10_index = 0U;
@@ -905,7 +942,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         if ((pressed_keys & (1U << 1)) != 0U)
         {
-            /* 先只动肩关节 400ms，再由 Arm_ServiceStagedPose 把全部关节一起打到 0 位。 */
+            /* 鍏堝彧鍔ㄨ偐鍏宠妭 400ms锛屽啀鐢?Arm_ServiceStagedPose 鎶婂叏閮ㄥ叧鑺備竴璧锋墦鍒?0 浣嶃€?*/
             Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
             gpio_pd5 = 0U;
             pd13_10_index = 0U;
@@ -1051,14 +1088,14 @@ void Arm_LinkTxService(uint32_t now_ms)
     }
     if (huart10.gState != HAL_UART_STATE_READY)
     {
-        return; /* 上一帧还在发送，跳过本次，避免覆盖缓冲 */
+        return; /* 涓婁竴甯ц繕鍦ㄥ彂閫侊紝璺宠繃鏈锛岄伩鍏嶈鐩栫紦鍐?*/
     }
     arm_link_last_ms = now_ms;
 
     arm_link_frame[index++] = 0xAAu;
     arm_link_frame[index++] = 0x55u;
-    arm_link_frame[index++] = 0x01u; /* 版本 */
-    arm_link_frame[index++] = 0x01u; /* 类型：关节角度 */
+    arm_link_frame[index++] = 0x01u; /* 鐗堟湰 */
+    arm_link_frame[index++] = 0x01u; /* 绫诲瀷锛氬叧鑺傝搴?*/
     arm_link_frame[index++] = (uint8_t)(arm_link_seq & 0xFFu);
     arm_link_frame[index++] = (uint8_t)((arm_link_seq >> 8) & 0xFFu);
     arm_link_frame[index++] = (uint8_t)ARM_LINK_PAYLOAD_LEN;
@@ -1081,4 +1118,3 @@ void Arm_LinkTxService(uint32_t now_ms)
     arm_link_seq++;
     (void)HAL_UART_Transmit_IT(&huart10, arm_link_frame, (uint16_t)index);
 }
-

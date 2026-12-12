@@ -43,7 +43,7 @@ extern volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd13_1[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd13_2[2][ARM_JOINT_COUNT];
-extern volatile uint32_t xarm_pd13_2_wrist_lead_ms;
+
 extern volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT];
 extern volatile float xarm_pose_pd13_5[2][ARM_JOINT_COUNT];
@@ -54,6 +54,8 @@ extern volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT];
 extern volatile uint8_t arm_joint_zero_calibration[2][5];
 
 void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
+void Arm_StartXarmPd13Transition(void);
+uint8_t Arm_IsXarmPd13TransitionActive(void);
 void Arm_ApplyDualElbowPose(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
 void Arm_ApplySinglePose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
