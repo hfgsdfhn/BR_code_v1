@@ -32,6 +32,10 @@ static bool pd13_pd5_high_seen;
 static bool pd13_pd5_delay_started;
 static uint32_t pd13_pd5_low_deadline;
 
+/* PA6 高 + PA5 低 模式下的光电检测结果：只检测、不驱动动作。 */
+volatile uint8_t arm_photo_triggered;
+volatile uint32_t arm_photo_edge_count;
+
 /* PA8/PA12 对应的两对互补输出：(0,1) 状态只保持 ARM_PAIR_PULSE_MS，随后立即回到 (0,0)。
  * 超时在 Arm_Task 主循环里无条件执行，遥控掉线时也不会把输出卡在高电平。 */
 static uint32_t pa8_pulse_deadline;
@@ -85,7 +89,7 @@ volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 140.0f, 104.0f, -25.0f, 0.0f},
                                                     {0.0f, 140.0f, 104.0f, -25.0f, 0.0f}};
-volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 144.0f, 103.0f, -23.0f, 0.0f},
+volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 144.0f, 104.0f, -23.0f, 0.0f},
                                                       {0.0f, 144.0f, 104.0f, -23.0f, 0.0f}};
 volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
@@ -95,19 +99,19 @@ volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 68.0f, 43.0f, 
                                                     {0.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
 volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 95.0f, 55.0f, 0.0f},
                                                     {0.0f, 70.0f, 95.0f, 55.0f, 0.0f}};
-volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{-85.0f, 30.0f, 38.57f, 19.09f, 0.0f},
+volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+                                                    {-88.0f, 55.0f, 47.5f, -53.8f, 0.0f}};
+volatile float xarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+                                                    {-88.0f, 57.0f, 40.65f, -43.7f, 0.0f}};
+volatile float xarm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+                                                    {-88.0f, 55.0f, 47.5f, -53.8f, 0.0f}};
+volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+                                                    {-88.0f, 0.0f, 32.73f, 5.17f, 0.0f}};
+volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+                                                    {0.0f, 0.0f, 32.73f, 5.17f, 0.0f}};
+volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float xarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{-85.0f, 68.0f, 26.57f, 10.09f, 10.0f},
-                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float xarm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{-85.0f, 40.0f, 26.57f, 8.09f, 10.0f},
-                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 28.57f, 24.09f, 0.0f},
-                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 98.57f, 34.09f, 0.0f},
-                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT] = {{20.0f, 0.0f, 28.57f, 74.09f, 90.0f},
-                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.69f, 24.09f, 0.0f}, 
+volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 float br_joint_velocity[2][ARM_JOINT_COUNT];
 bool br_grip[2];
@@ -460,12 +464,13 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (status == NULL)
         return;
 
-    /* Reset edge baselines while the remote is offline. */
     if (PC3 != 0U)
     {
         previous_keys_valid = false;
         previous_mode_valid = false;
         previous_pose_mode_valid = false;
+        dual_pose_sequence = 0U;
+        dual_pose_sequence_stage = 0U;
         Upper_SetArmIKJog(0U, 0U, 0U);
         return;
     }
@@ -490,8 +495,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
     pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);
 
-    /* PA6 高 + PA5 低：只保留光电检测（采样 + 消抖），
-     * 原先由 guangdian_action 触发的自动位姿/序列已删除，动作只由遥控按键决定。 */
+    /* PA6 高 + PA5 低：光电只做检测（采样 + 消抖），不驱动任何位姿/序列；
+     * 该模式的位姿按键走下方 else if 分支（PD13 启动 xarm 五步序列）。 */
     if (!pa6_low_mode && pa5_low_mode)
     {
         uint8_t sample = (uint8_t)WUSESHI_JIGUANG;
@@ -518,17 +523,34 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             if (sample != guangdian_candidate) { guangdian_candidate = sample; guangdian_count = 1U; }
             else if (guangdian_count < 3U) guangdian_count++;
             if (guangdian_count >= 3U && guangdian_stable == 0U && guangdian_candidate != 0U)
-            { guangdian_stable = guangdian_candidate; guangdian_action = 2U; }
-            else if (guangdian_count >= 3U && guangdian_stable != guangdian_candidate)
+            {
                 guangdian_stable = guangdian_candidate;
+                guangdian_action = 2U;
+                arm_photo_triggered = 1U;
+                arm_photo_edge_count++;
+            }
+            else if (guangdian_count >= 3U && guangdian_stable != guangdian_candidate)
+            {
+                guangdian_stable = guangdian_candidate;
+                if (guangdian_stable == 0U)
+                    arm_photo_triggered = 0U;
+            }
             else if (guangdian_count >= 3U && guangdian_action == 0U && guangdian_stable == 0U)
                 guangdian_action = 1U;
         }
     }
 
+    /* PA6 高 + PA5 低：序列执行中按 PD13 以外的键会打断 xarm 五步序列。 */
+    if (!pa6_low_mode && pa5_low_mode && dual_pose_sequence == 1U &&
+        (pressed_keys & (uint16_t)~((1U << 0) | (1U << 2) | (1U << 6) | (1U << 7) | (1U << 8))) != 0U)
+    {
+        dual_pose_sequence = 0U;
+        dual_pose_sequence_stage = 0U;
+    }
+
     if (previous_mode_valid &&
         (previous_pa6_low_mode != pa6_low_mode ||
-         (pa6_low_mode && previous_pa5_low_mode != pa5_low_mode)))
+         previous_pa5_low_mode != pa5_low_mode))
     {
         arm_remote_select = 0U;
         dual_pose_sequence = 0U;
@@ -652,7 +674,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     {
         arm_enable ^= 1U;
     }
-    if (!pa6_low_mode)
+    if (!pa6_low_mode && !pa5_low_mode)
     {
         uint8_t arm = Arm_SelectedRemoteArm();
         if ((pressed_keys & (1U << 3)) != 0U)
@@ -727,6 +749,44 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             pd14_11_by_arm[arm] = 0U;
             pd13_wait_gpio_low[arm] = 0U;
             pd15_11_by_arm[arm] = 0U;
+        }
+    }
+    else if (!pa6_low_mode && pa5_low_mode)
+    {
+        /* PA5 低：光电只做触发检测，不再自动控制机械臂，动作全部由遥控按键决定。 */
+        if ((pressed_keys & (1U << 3)) != 0U)
+        {
+            Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
+            dual_pose_sequence = 1U;
+            dual_pose_sequence_stage = 1U;
+            pd13_pd5_high_seen = false;
+            pd13_pd5_delay_started = false;
+            pd13_10_index = 0U;
+            pd14_10_index = 0U;
+            pd15_10_index = 0U;
+        }
+        if ((pressed_keys & (1U << 4)) != 0U)
+        {
+            /* PD14 remains decoded but has no action in this mode. */
+        }
+        if ((pressed_keys & (1U << 5)) != 0U && (pressed_keys & (uint16_t)~(1U << 5)) == 0U)
+        {
+            guangdian_mode_active = true; guangdian_interrupted = false;
+            guangdian_candidate = (uint8_t)WUSESHI_JIGUANG;
+            guangdian_stable = guangdian_candidate; guangdian_count = 0U; guangdian_action = 0U;
+            pd13_10_index = 0U; pd14_10_index = 0U;
+            dual_pose_sequence = 0U; dual_pose_sequence_stage = 0U;
+        }
+        if ((pressed_keys & (1U << 1)) != 0U)
+        {
+            Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
+            gpio_pd5 = 0U;
+            Status_SetManualRightOutput(0U);
+            pd13_10_index = 0U;
+            pd14_10_index = 0U;
+            pd15_10_index = 0U;
+            dual_pose_sequence = 0U;
+            dual_pose_sequence_stage = 0U;
         }
     }
     if (!pa6_low_mode)

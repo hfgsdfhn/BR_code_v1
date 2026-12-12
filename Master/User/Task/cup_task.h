@@ -37,6 +37,21 @@ extern volatile uint8_t j4310_ucup_control_parameter;
 extern volatile uint8_t rs05_ucup_control_parameter;
 extern volatile float suction_target[2][3];
 
+/* 到位判定的 2s 超时兜底：
+ * 每下发一次新的控制指令（cup_command_epoch 自增）就开始计时，
+ * 2s 内仍未收到到位反馈就直接按“到位”处理，避免反馈丢失/电机不动时流程卡死。 */
+#define CUP_REACH_TIMEOUT_MS 2000U
+
+typedef struct
+{
+    uint32_t epoch;
+    uint32_t start_tick;
+    uint8_t started;
+} cup_reach_timer_t;
+
+extern volatile uint32_t cup_command_epoch;
+bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached);
+
 extern volatile float suction_feedback_angle[2][3];
 extern volatile float stp23l_up_distance_cm;
 extern volatile float stp23l_down_distance_cm;
