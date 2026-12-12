@@ -10,6 +10,9 @@
 #include <math.h>
 #include <string.h>
 
+/* PA8/PA12 切到 (0,1) 互补态后只保持的时间 */
+#define ARM_PAIR_PULSE_MS 50U
+
 osMutexId_t br_mutex;
 volatile float arm_target[2][ARM_JOINT_COUNT];
 volatile float br_mit_tau[2][ARM_JOINT_COUNT];
@@ -28,6 +31,29 @@ static uint8_t dual_pose_sequence_stage;
 static bool pd13_pd5_high_seen;
 static bool pd13_pd5_delay_started;
 static uint32_t pd13_pd5_low_deadline;
+
+/* PA8/PA12 对应的两对互补输出：(0,1) 状态只保持 ARM_PAIR_PULSE_MS，随后立即回到 (0,0)。
+ * 超时在 Arm_Task 主循环里无条件执行，遥控掉线时也不会把输出卡在高电平。 */
+static uint32_t pa8_pulse_deadline;
+static uint8_t pa8_pulse_active;
+static uint32_t pa12_pulse_deadline;
+static uint8_t pa12_pulse_active;
+
+static void Arm_ServiceOutputPairs(void)
+{
+    if (pa8_pulse_active != 0U && (int32_t)(HAL_GetTick() - pa8_pulse_deadline) >= 0)
+    {
+        gpio_pd0 = 0U;
+        gpio_pd11 = 0U;
+        pa8_pulse_active = 0U;
+    }
+    if (pa12_pulse_active != 0U && (int32_t)(HAL_GetTick() - pa12_pulse_deadline) >= 0)
+    {
+        gpio_pc11 = 0U;
+        gpio_pc10 = 0U;
+        pa12_pulse_active = 0U;
+    }
+}
 
 static void Arm_ResetSoftwareZeros(void);
 static void Arm_StartPowerOnZeroing(void);
@@ -55,19 +81,19 @@ static float Arm_RotationCommand(uint8_t arm, float base_degrees)
     return base_degrees;
 }
 
-volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.69f, 24.09f, 0.0f}, 
+volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f}, 
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 130.0f, 98.57f, 2.43f, 0.0f},
-                                                    {0.0f, 130.0f, 98.0f, -20.0f, 0.0f}};
-volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 155.0f, 110.57f, 14.09f, 0.0f},
-                                                      {0.0f, 140.0f, 100.0f, -20.0f, 0.0f}};
-volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.09f, 0.0f},
+volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 140.0f, 104.0f, -25.0f, 0.0f},
+                                                    {0.0f, 140.0f, 104.0f, -25.0f, 0.0f}};
+volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 144.0f, 103.0f, -23.0f, 0.0f},
+                                                      {0.0f, 144.0f, 104.0f, -23.0f, 0.0f}};
+volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
-volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 28.57f, 54.09f, 0.0f},
+volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
-volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 61.57f, 82.09f, 0.0f},
+volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 68.0f, 43.0f, 0.0f},
                                                     {0.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
-volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 88.57f, 94.09f, 0.0f},
+volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 70.0f, 95.0f, 55.0f, 0.0f},
                                                     {0.0f, 70.0f, 95.0f, 55.0f, 0.0f}};
 volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{-85.0f, 30.0f, 38.57f, 19.09f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
@@ -161,6 +187,56 @@ bool Upper_SetJointModeTarget(uint8_t arm, arm_joint_t joint, arm_mode_t mode, f
 bool Upper_SetJointDegrees(uint8_t arm, arm_joint_t joint, float degrees)
 {
     return arm_set_command(arm, joint, ARM_MODE_POSITION, degrees, 0.0f);
+}
+
+/* 只改某一个关节的目标角，保持该关节当前的控制模式：
+ * 右臂根部默认走 MIT（带重力前馈），这里不能像 Upper_SetJointDegrees 那样切成 POSITION。 */
+bool Arm_ApplyJointTargetDegrees(uint8_t arm, arm_joint_t joint, float degrees)
+{
+    if (arm >= 2U || joint >= ARM_JOINT_COUNT || !isfinite(degrees) || br_mutex == NULL)
+        return false;
+    osMutexAcquire(br_mutex, osWaitForever);
+    arm_target[arm][joint] = Upper_ClampJointTarget(arm, joint, degrees);
+    osMutexRelease(br_mutex);
+    return true;
+}
+
+/* 自动模式进入 IK：以当前末端坐标作为目标，开启逆解并使能 a4 垂直于地面模式 */
+void Arm_AutoEnterIK(uint8_t arm)
+{
+    if (arm >= 2U)
+        return;
+    Arm_SeedIKTargetFromFeedback(arm);
+    Upper_SetArmIKEnabled(arm, true);
+    arm_ik_vertical_enabled[arm] = 1U;
+    for (uint8_t axis = 0U; axis < 3U; ++axis)
+        arm_ik_target_direction[arm][axis] = 1;
+}
+
+/* 自动模式退出 IK：关逆解并清掉点动，避免残留指令 */
+void Arm_AutoExitIK(uint8_t arm)
+{
+    if (arm >= 2U)
+        return;
+    Upper_SetArmIKEnabled(arm, false);
+    Upper_SetArmIKJog(arm, 0U, 0U);
+    arm_ik_vertical_enabled[arm] = 0U;
+}
+
+/* 自动模式末端点动：positive_axes/negative_axes 位 0/1/2 = X/Y/Z */
+void Arm_AutoSetIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes)
+{
+    if (arm >= 2U)
+        return;
+    Upper_SetArmIKJog(arm, positive_axes, negative_axes);
+}
+
+/* 自动模式强制 a4 垂直于地面（工具轴 pitch 锁 -90°），每周期调用可防止被别的流程清掉 */
+void Arm_AutoSetIKVertical(uint8_t arm, bool enable)
+{
+    if (arm >= 2U)
+        return;
+    arm_ik_vertical_enabled[arm] = enable ? 1U : 0U;
 }
 
 void Upper_QueueArmPositions(bool enable)
@@ -376,12 +452,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     static bool previous_pa6_low_mode;
     static bool previous_pa5_low_mode;
     static bool previous_mode_valid;
-    static bool xarm_pd15_rotation_pending;
-    static uint32_t xarm_pd15_rotation_deadline;
-    static bool pa12_pc10_pulse_active;
-    static uint32_t pa12_pc10_pulse_deadline;
-    static bool pa8_pd11_pulse_active;
-    static uint32_t pa8_pd11_pulse_deadline;
     static uint8_t guangdian_candidate, guangdian_stable, guangdian_count, guangdian_action;
     static bool guangdian_mode_active, guangdian_interrupted;
     uint16_t current_keys, pressed_keys;
@@ -389,24 +459,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     bool pa5_low_mode;
     if (status == NULL)
         return;
-
-    /* PA12/K8 pulse: PC11 low + PC10 high is held for 100 ms only,
-     * then both outputs return low. */
-    if (pa12_pc10_pulse_active && (int32_t)(HAL_GetTick() - pa12_pc10_pulse_deadline) >= 0)
-    {
-        gpio_pc11 = 0U;
-        gpio_pc10 = 0U;
-        pa12_pc10_pulse_active = false;
-    }
-
-    /* PA8/K6 pulse: PD0 low + PD11 high is held for 100 ms only,
-     * then both outputs return low. */
-    if (pa8_pd11_pulse_active && (int32_t)(HAL_GetTick() - pa8_pd11_pulse_deadline) >= 0)
-    {
-        gpio_pd0 = 0U;
-        gpio_pd11 = 0U;
-        pa8_pd11_pulse_active = false;
-    }
 
     /* Reset edge baselines while the remote is offline. */
     if (PC3 != 0U)
@@ -417,7 +469,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         Upper_SetArmIKJog(0U, 0U, 0U);
         return;
     }
-
 
     current_pa4 = (uint8_t)((status->remote.switch_state >> 2U) & 1U);
     if (previous_pa4_valid && current_pa4 != previous_pa4)
@@ -439,6 +490,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
     pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);
 
+    /* PA6 高 + PA5 低：只保留光电检测（采样 + 消抖），
+     * 原先由 guangdian_action 触发的自动位姿/序列已删除，动作只由遥控按键决定。 */
     if (!pa6_low_mode && pa5_low_mode)
     {
         uint8_t sample = (uint8_t)WUSESHI_JIGUANG;
@@ -472,7 +525,10 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
                 guangdian_action = 1U;
         }
     }
-    if (previous_mode_valid && (previous_pa6_low_mode != pa6_low_mode || previous_pa5_low_mode != pa5_low_mode))
+
+    if (previous_mode_valid &&
+        (previous_pa6_low_mode != pa6_low_mode ||
+         (pa6_low_mode && previous_pa5_low_mode != pa5_low_mode)))
     {
         arm_remote_select = 0U;
         dual_pose_sequence = 0U;
@@ -483,7 +539,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         pd14_10_index = 0U;
         pd15_10_index = 0U;
         pa11_rotation_index = 0U;
-        xarm_pd15_rotation_pending = false;
         dual_pose_sequence = 0U;
         dual_pose_sequence_stage = 0U;
     }
@@ -499,14 +554,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     }
     previous_mode_valid = true;
 
-    if (xarm_pd15_rotation_pending && (int32_t)(HAL_GetTick() - xarm_pd15_rotation_deadline) >= 0)
-    {
-        Arm_ApplyDualPoseRotation(90.0f, 0.0f);
-        xarm_pd15_rotation_pending = false;
-    }
-
-    if (!pa6_low_mode && !pa5_low_mode &&
-        (!previous_pose_mode_valid || previous_pa6_low_mode != pa6_low_mode || previous_pa5_low_mode != pa5_low_mode))
+    if (!pa6_low_mode &&
+        (!previous_pose_mode_valid || previous_pa6_low_mode != pa6_low_mode))
     {
         memset(pd13_11_by_arm, 0, sizeof(pd13_11_by_arm));
         memset(pd13_wait_gpio_low, 0, sizeof(pd13_wait_gpio_low));
@@ -588,15 +637,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         {
         }
 
-
         previous_keys = current_keys;
         return;
-    }
-
-    if (!pa6_low_mode && pa5_low_mode && dual_pose_sequence == 1U && (pressed_keys & (uint16_t)~((1U << 0) | (1U << 2) | (1U << 6) | (1U << 7) | (1U << 8))) != 0U)
-    {
-        dual_pose_sequence = 0U;
-        dual_pose_sequence_stage = 0U;
     }
 
     if (!pa6_low_mode && (pressed_keys & (1U << 0)) != 0U)
@@ -604,14 +646,13 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         arm_remote_select ^= 1U;
         pd14_11_index = 0U;
         pd15_11_index = 0U;
-        if (!pa5_low_mode)
-            pa11_rotation_index = 0U;
+        pa11_rotation_index = 0U;
     }
     if (!pa6_low_mode && (pressed_keys & (1U << 2)) != 0U)
     {
         arm_enable ^= 1U;
     }
-    if (!pa6_low_mode && !pa5_low_mode)
+    if (!pa6_low_mode)
     {
         uint8_t arm = Arm_SelectedRemoteArm();
         if ((pressed_keys & (1U << 3)) != 0U)
@@ -688,50 +729,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             pd15_11_by_arm[arm] = 0U;
         }
     }
-    else if (!pa6_low_mode && pa5_low_mode)
-    {
-        if (!guangdian_interrupted && (guangdian_action == 1U || guangdian_action == 2U))
-        {
-            if (guangdian_action == 1U) { Arm_ApplyDualPosePreserveRotation(xarm_pose_pd15[ARM_LARM_INDEX], xarm_pose_pd15[ARM_RARM_INDEX]); xarm_pd15_rotation_deadline = HAL_GetTick() + 200U; xarm_pd15_rotation_pending = true; }
-            else { Arm_ApplyDualPose(xarm_pose_pd15_1[ARM_LARM_INDEX], xarm_pose_pd15_1[ARM_RARM_INDEX]); xarm_pd15_rotation_pending = false; }
-            guangdian_action = (guangdian_action == 1U) ? 3U : 4U;
-        }
-        if ((pressed_keys & (1U << 3)) != 0U)
-        {
-            Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
-            dual_pose_sequence = 1U;
-            dual_pose_sequence_stage = 1U;
-            pd13_pd5_high_seen = false;
-            pd13_pd5_delay_started = false;
-            pd13_10_index = 0U;
-            pd14_10_index = 0U;
-            pd15_10_index = 0U;
-        }
-        if ((pressed_keys & (1U << 4)) != 0U)
-        {
-            /* PD14 remains decoded but has no action in this mode. */
-        }
-        if ((pressed_keys & (1U << 5)) != 0U && (pressed_keys & (uint16_t)~(1U << 5)) == 0U)
-        {
-            guangdian_mode_active = true; guangdian_interrupted = false;
-            guangdian_candidate = (uint8_t)WUSESHI_JIGUANG;
-            guangdian_stable = guangdian_candidate; guangdian_count = 0U; guangdian_action = 0U;
-            xarm_pd15_rotation_pending = false;
-            pd13_10_index = 0U; pd14_10_index = 0U;
-            dual_pose_sequence = 0U; dual_pose_sequence_stage = 0U;
-        }
-        if ((pressed_keys & (1U << 1)) != 0U)
-        {
-            Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
-            gpio_pd5 = 0U;
-            Status_SetManualRightOutput(0U);
-            pd13_10_index = 0U;
-            pd14_10_index = 0U;
-            pd15_10_index = 0U;
-            dual_pose_sequence = 0U;
-            dual_pose_sequence_stage = 0U;
-        }
-    }
     if (!pa6_low_mode)
     {
         if ((pressed_keys & (1U << 6)) != 0U)
@@ -739,17 +736,20 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             if (gpio_pd0 == gpio_pd11)
             {
                 gpio_pd0 = 1U; gpio_pd11 = 0U;
-                pa8_pd11_pulse_active = false;
-            }
-            else if (pa5_low_mode)
-            {
-                gpio_pd0 = 0U; gpio_pd11 = 1U;
-                pa8_pd11_pulse_deadline = HAL_GetTick() + 100U;
-                pa8_pd11_pulse_active = true;
+                pa8_pulse_active = 0U;
             }
             else
             {
                 gpio_pd0 ^= 1U; gpio_pd11 ^= 1U;
+                if (gpio_pd11 != 0U)
+                {
+                    pa8_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
+                    pa8_pulse_active = 1U;
+                }
+                else
+                {
+                    pa8_pulse_active = 0U;
+                }
             }
         }
         if ((pressed_keys & (1U << 7)) != 0U)
@@ -764,17 +764,20 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             if (gpio_pc11 == gpio_pc10)
             {
                 gpio_pc11 = 1U; gpio_pc10 = 0U;
-                pa12_pc10_pulse_active = false;
-            }
-            else if (pa5_low_mode)
-            {
-                gpio_pc11 = 0U; gpio_pc10 = 1U;
-                pa12_pc10_pulse_deadline = HAL_GetTick() + 100U;
-                pa12_pc10_pulse_active = true;
+                pa12_pulse_active = 0U;
             }
             else
             {
                 gpio_pc11 ^= 1U; gpio_pc10 ^= 1U;
+                if (gpio_pc10 != 0U)
+                {
+                    pa12_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
+                    pa12_pulse_active = 1U;
+                }
+                else
+                {
+                    pa12_pulse_active = 0U;
+                }
             }
         }
     }
@@ -796,6 +799,7 @@ void Arm_Task(void *argument)
         }
         if (latest_status_valid)
             Arm_ProcessRemote(&latest_status);
+        Arm_ServiceOutputPairs();
         Arm_UpdateDualPoseSequence();
         Upper_Service(HAL_GetTick());
         Arm_StartPowerOnZeroing();

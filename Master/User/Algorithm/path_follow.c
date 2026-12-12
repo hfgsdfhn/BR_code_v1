@@ -6,7 +6,9 @@
 #include "stddef.h"
 
 path_follow_t br_path[br_path_count];
-path_name_e path_name = 0;
+/* 上电默认无自动路径：自动模式下未下发路径时底盘由摇杆控制，
+   只有 path_name 被赋值为具体路径后才由 auto_path() 接管。 */
+path_name_e path_name = PATH_STATE_NO;
 pid_t path_yaw = {
     .kp = 5,
     .output_limit = 6,

@@ -11,6 +11,8 @@ typedef struct
 {
     /* Payload torque is applied only when grip == true. */
     float payload_mass_kg;
+    /* Gravity-compensation link masses, tuned per arm (left/right). */
+    float link_mass_kg[BR_GRAVITY_LINK_COUNT];
 } br_gravity_model_t;
 
 extern br_gravity_model_t br_gravity_models[2];
@@ -22,12 +24,6 @@ extern volatile float br_rarm_link_8_m;
 
 /* Baselink offset from Joint2, cm. Reserved for future coordinate transforms. */
 extern volatile float br_baselink_offset_cm[3];
-
-extern volatile float br_mass_003_kg;
-extern volatile float br_mass_004_kg;
-extern volatile float br_mass_005_kg;
-extern volatile float br_mass_006_kg;
-
 
 bool BR_GravityEvaluate(const br_gravity_model_t *model,
                         const float q[BR_ARM_DOF],

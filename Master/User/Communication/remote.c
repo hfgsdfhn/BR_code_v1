@@ -10,6 +10,68 @@ remote_t remote = {0};
 static uint8_t rx_buffer[64] = {0};
 static uint16_t rx_index = 0;
 
+/* ---- PD3~PD7 消抖后的按键值：0 = 未按下，1 = 按下 ---- */
+volatile uint8_t key_pd3 = 0U;
+volatile uint8_t key_pd4 = 0U;
+volatile uint8_t key_pd5 = 0U;
+volatile uint8_t key_pd6 = 0U;
+volatile uint8_t key_pd7 = 0U;
+
+typedef struct
+{
+    uint8_t count;
+    uint8_t state;
+} remote_key_db_t;
+
+static remote_key_db_t key_db[5] = {{0U, 0U}, {0U, 0U}, {0U, 0U}, {0U, 0U}, {0U, 0U}};
+
+static void Remote_DebounceKey(remote_key_db_t *db, uint8_t raw, volatile uint8_t *out)
+{
+    if (raw != 0U)
+    {
+        if (db->count < REMOTE_KEY_DEBOUNCE_FRAMES)
+        {
+            db->count++;
+            if (db->count >= REMOTE_KEY_DEBOUNCE_FRAMES)
+            {
+                db->state = 1U;
+            }
+        }
+    }
+    else
+    {
+        if (db->count > 0U)
+        {
+            db->count--;
+            if (db->count == 0U)
+            {
+                db->state = 0U;
+            }
+        }
+    }
+
+    *out = db->state;
+}
+
+static void Remote_UpdateDebouncedKeys(uint8_t keys_byte)
+{
+    Remote_DebounceKey(&key_db[0], (uint8_t)((keys_byte >> 0) & 0x01U), &key_pd3);
+    Remote_DebounceKey(&key_db[1], (uint8_t)((keys_byte >> 1) & 0x01U), &key_pd4);
+    Remote_DebounceKey(&key_db[2], (uint8_t)((keys_byte >> 2) & 0x01U), &key_pd5);
+    Remote_DebounceKey(&key_db[3], (uint8_t)((keys_byte >> 3) & 0x01U), &key_pd6);
+    Remote_DebounceKey(&key_db[4], (uint8_t)((keys_byte >> 4) & 0x01U), &key_pd7);
+}
+
+static void Remote_ResetDebouncedKeys(void)
+{
+    memset(key_db, 0, sizeof(key_db));
+    key_pd3 = 0U;
+    key_pd4 = 0U;
+    key_pd5 = 0U;
+    key_pd6 = 0U;
+    key_pd7 = 0U;
+}
+
 static uint8_t Remote_CalcCrc8(const uint8_t *data, uint16_t len)
 {
     uint8_t crc = 0x00U;
@@ -56,6 +118,7 @@ static uint8_t Remote_ParseFrame(const uint8_t *frame, uint32_t current_tick)
     remote.key[0] = frame[9];
     remote.key[1] = frame[10];
     remote.key[2] = frame[11];
+    Remote_UpdateDebouncedKeys(remote.key[2]);
 
     remote.last_update_tick = current_tick;
     remote.online = 1U;
@@ -107,6 +170,7 @@ void Remote_Init(void)
     __disable_irq();
     memset(&remote, 0, sizeof(remote));
     rx_index = 0U;
+    Remote_ResetDebouncedKeys();
     __set_PRIMASK(primask);
 }
 
@@ -151,6 +215,7 @@ void Remote_UartError(void)
     __disable_irq();
     rx_index = 0U;
     remote.online = 0U;
+    Remote_ResetDebouncedKeys();
     __set_PRIMASK(primask);
 }
 
@@ -171,6 +236,7 @@ uint8_t Remote_GetState(remote_t *state)
         ((uint32_t)(current_tick - remote.last_update_tick) >= REMOTE_TIMEOUT_MS))
     {
         remote.online = 0U;
+        Remote_ResetDebouncedKeys();
     }
     *state = remote;
     __set_PRIMASK(primask);

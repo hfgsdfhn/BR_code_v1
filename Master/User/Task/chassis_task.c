@@ -40,7 +40,20 @@ void Chassis_Task_(void *argument)
         {
             if (PC3 != 0U)
             {
+                /* 自动路径正在输出平移速度时由 auto_path() 接管，摇杆不参与；
+                   自动路径没有输出平移速度（无路径、路径已完成或未吸附到路径）时，
+                   保留摇杆速度，由摇杆控制底盘。 */
+                float joystick_vx = status.target_speed.vx;
+                float joystick_vy = status.target_speed.vy;
+
                 auto_path(&status);
+
+                if ((fabsf(status.target_speed.vx) < 0.01f) &&
+                    (fabsf(status.target_speed.vy) < 0.01f))
+                {
+                    status.target_speed.vx = joystick_vx;
+                    status.target_speed.vy = joystick_vy;
+                }
             }
             //腿轮子任务
             leg_task(&status.target_speed, &status.leg_wheel_speed);

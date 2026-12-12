@@ -30,6 +30,15 @@
 #define KEY_PD6    ((remote.key[2] >> 3) & 0x01U)
 #define KEY_PD7    ((remote.key[2] >> 4) & 0x01U)
 
+/* ---- PD3~PD7 消抖后的按键值：0 = 未按下，1 = 按下 ---- */
+/* 遥控器每 20ms 发一帧，连续 REMOTE_KEY_DEBOUNCE_FRAMES 个有效帧才确认按下/松开 */
+#define REMOTE_KEY_DEBOUNCE_FRAMES 2U
+extern volatile uint8_t key_pd3;
+extern volatile uint8_t key_pd4;
+extern volatile uint8_t key_pd5;
+extern volatile uint8_t key_pd6;
+extern volatile uint8_t key_pd7;
+
 #define PA1        (remote.switch_state >>3 & 0x01U)
 #define PA0        (remote.switch_state >>4 & 0x01U)
 #define PC3        (remote.switch_state >>5 & 0x01U)
