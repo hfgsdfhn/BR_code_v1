@@ -143,11 +143,9 @@ void auto_path(send_to_chassis_t *status)
             break;
         case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
-            chassis_status.target_yaw = 1.57f;
-            if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].nearest_index == br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].path_size - 1U)
+            chassis_status.target_yaw = 1.5708f;
+            if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].finished)
             {
-                br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].finished = 1;
-                path_name = PATH_STATE_NO;
                 chassis_status.path_flag = RUN_ROLL;
             }
             break;
