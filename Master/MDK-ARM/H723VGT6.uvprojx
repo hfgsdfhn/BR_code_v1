@@ -341,7 +341,7 @@
               <MiscControls>-fno-finite-math-only</MiscControls>
               <Define>USE_PWR_LDO_SUPPLY,USE_HAL_DRIVER,STM32H723xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/DJ_M2006;../User/Driver/Motor/DJ_M3508;../User/Driver/Motor/DM_J4310;../User/Driver/Motor/RS_00;../User/Driver/Motor/RS_01;../User/Driver/Motor/RS_05;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Robot;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/DJ_M2006;../User/Driver/Motor/DJ_M3508;../User/Driver/Motor/DM_J4310;../User/Driver/Motor/RS_00;../User/Driver/Motor/RS_01;../User/Driver/Motor/RS_05;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Robot;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet;..\User\debug</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1278,6 +1278,36 @@
               <FileName>final_task.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\User\Task\final_task.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>debug</GroupName>
+          <Files>
+            <File>
+              <FileName>SEGGER_RTT.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\debug\SEGGER_RTT.c</FilePath>
+            </File>
+            <File>
+              <FileName>SEGGER_RTT.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\debug\SEGGER_RTT.h</FilePath>
+            </File>
+            <File>
+              <FileName>SEGGER_RTT_ASM_ARMv7M.S</FileName>
+              <FileType>2</FileType>
+              <FilePath>..\User\debug\SEGGER_RTT_ASM_ARMv7M.S</FilePath>
+            </File>
+            <File>
+              <FileName>SEGGER_RTT_Conf.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\debug\SEGGER_RTT_Conf.h</FilePath>
+            </File>
+            <File>
+              <FileName>SEGGER_RTT_printf.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\debug\SEGGER_RTT_printf.c</FilePath>
             </File>
           </Files>
         </Group>
