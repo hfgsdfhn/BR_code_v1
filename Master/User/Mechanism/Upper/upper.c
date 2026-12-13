@@ -7,7 +7,6 @@
 #include <string.h>
 
 extern volatile float arm_target[2][ARM_JOINT_COUNT];
-extern volatile uint8_t arm_pd13_transition_active;
 extern volatile uint8_t arm_debug_online[2];
 extern volatile uint8_t arm_debug_ik_target_valid[2];
 extern volatile float arm_pose_pd11[2][ARM_JOINT_COUNT];
@@ -757,14 +756,13 @@ void Upper_Service(uint32_t now) {
     if (arm_overtemp_latched[a])
       Upper_ApplyRecoveryState(a, true);
     /* Apply IK joint targets directly, except during overtemperature recovery. */
-    bool bypass_trajectory = (arm_ik_enable[a] != 0U && !arm_overtemp_latched[a]) || (arm_pd13_transition_active != 0U);
-    bool bypass_pd13 = a == ARM_RARM_INDEX && arm_pd13_transition_active != 0U && !arm_overtemp_latched[a];
+    bool bypass_trajectory = arm_ik_enable[a] != 0U && !arm_overtemp_latched[a];
     if (a != ARM_LARM_INDEX)
       rs01_rarm.trajectory_bypass = bypass_trajectory;
-    rs00[0].trajectory_bypass = bypass_trajectory || bypass_pd13;
-    rs00[1].trajectory_bypass = bypass_trajectory || bypass_pd13;
+    rs00[0].trajectory_bypass = bypass_trajectory;
+    rs00[1].trajectory_bypass = bypass_trajectory;
     rs05->trajectory_bypass = bypass_trajectory;
-    j4310->trajectory_bypass = bypass_trajectory || bypass_pd13;
+    j4310->trajectory_bypass = bypass_trajectory;
     upper_state.board[a].online = arm_debug_online[a] != 0U;
     br_gravity_models[a].payload_mass_kg = 0.174f;
     upper_state.board[a].gravity_ready =

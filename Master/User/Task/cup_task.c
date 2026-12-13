@@ -16,6 +16,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 volatile float pd13_stp_normal_speed_rad_s = 25.0f;
 volatile float pd13_stp_decel_speed_rad_s = 20.0f;
@@ -41,15 +42,23 @@ static uint8_t pd13_press_step, pd14_press_step, pd15_press_step, pa8_press_step
 static uint32_t pd10_release_tick;
 static cup_reach_timer_t pa11_pa12_reach_timer;
 static uint32_t pa11_pa12_delay_tick;
+static bool pa11_second_press_ready;
+static bool pa12_second_press_ready;
 
 enum
 {
+    CUP_WAIT_INITIAL_125,
     CUP_WAIT_780,
-    CUP_WAIT_350,
-    CUP_WAIT_DCUP_300,
+    CUP_WAIT_DCUP_200,
+    CUP_WAIT_50,
+    CUP_WAIT_DCUP_360,
     CUP_WAIT_BEFORE_RELEASE,
     CUP_WAIT_AFTER_RELEASE,
-    CUP_WAIT_SECOND_PRESS
+    CUP_WAIT_PA12_FINAL,
+    CUP_WAIT_SECOND_PRESS,
+    CUP_WAIT_SECOND_PA11_PD7,
+    CUP_WAIT_SECOND_PD7,
+    CUP_WAIT_SECOND_PB7
 };
 static bool pd13_prepare_done;
 static bool pd13_prepare_pending; 
@@ -499,9 +508,12 @@ void SuctionCup_Service(void)
 
 void Cup_ResetAction(void)
 {
+    ++cup_command_epoch;
     cup_act = CUP_ACT_NONE;
     cup_act_step = 0U;
     pa11_pa12_reach_timer.started = 0U;
+    pa11_second_press_ready = false;
+    pa12_second_press_ready = false;
     pa8_dcup_delay_pending = false;
     pd13_dcup_delay_pending = false;
     pd13_prepare_pending = false;
@@ -557,15 +569,27 @@ bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached)
 
 static bool Cup_PoseAtTarget(float ux, float dx, float uy, float dy)
 {
-    return fabsf(suction_feedback_angle[ucup][0U] - ux) <= 5.0f &&
-           fabsf(suction_feedback_angle[dcup][0U] - dx) <= 5.0f &&
-           fabsf(suction_feedback_angle[ucup][1U] - uy) <= 5.0f &&
-           fabsf(suction_feedback_angle[dcup][1U] - dy) <= 5.0f;
+    return 
+        //    fabsf(suction_feedback_angle[ucup][0U] - ux) <= CUP_REACH_TOLERANCE_DEG &&
+           fabsf(suction_feedback_angle[dcup][0U] - dx) <= CUP_REACH_TOLERANCE_DEG &&
+           fabsf(suction_feedback_angle[ucup][1U] - uy) <= CUP_REACH_TOLERANCE_DEG &&
+           fabsf(suction_feedback_angle[dcup][1U] - dy) <= CUP_REACH_TOLERANCE_DEG;
 }
 
 static bool Cup_Reached(float ux, float dx, float uy, float dy)
 {
     static cup_reach_timer_t timer;
+    static float last_target[4];
+    static bool target_valid;
+
+    if (!target_valid || last_target[0] != ux || last_target[1] != dx ||
+        last_target[2] != uy || last_target[3] != dy)
+    {
+        last_target[0] = ux; last_target[1] = dx;
+        last_target[2] = uy; last_target[3] = dy;
+        target_valid = true;
+        timer.started = 0U;
+    }
 
     return Cup_ReachTimed(&timer, Cup_PoseAtTarget(ux, dx, uy, dy));
 }
@@ -573,12 +597,21 @@ static bool Cup_Reached(float ux, float dx, float uy, float dy)
 static bool Cup_AxisReached(unsigned side, unsigned axis, float target)
 {
     static cup_reach_timer_t timers[2][3];
+    static float last_target[2][3];
+    static bool target_valid[2][3];
     bool reached;
 
     if ((side >= 2U) || (axis >= 3U))
         return false;
 
-    reached = fabsf(suction_feedback_angle[side][axis] - target) <= 5.0f;
+    if (!target_valid[side][axis] || last_target[side][axis] != target)
+    {
+        last_target[side][axis] = target;
+        target_valid[side][axis] = true;
+        timers[side][axis].started = 0U;
+    }
+
+    reached = fabsf(suction_feedback_angle[side][axis] - target) <= CUP_REACH_TOLERANCE_DEG;
 
     return Cup_ReachTimed(&timers[side][axis], reached);
 }
@@ -586,6 +619,17 @@ static bool Cup_AxisReached(unsigned side, unsigned axis, float target)
 static bool Cup_M3508InRange(float minimum, float maximum)
 {
     static cup_reach_timer_t timer;
+    static float last_minimum;
+    static float last_maximum;
+    static bool target_valid;
+
+    if (!target_valid || last_minimum != minimum || last_maximum != maximum)
+    {
+        last_minimum = minimum;
+        last_maximum = maximum;
+        target_valid = true;
+        timer.started = 0U;
+    }
 
     bool reached = suction_feedback_angle[dcup][2U] >= minimum &&
                    suction_feedback_angle[dcup][2U] <= maximum;
@@ -603,23 +647,37 @@ static void Cup_ServicePa11Pa12(void)
 
     switch (cup_act_step)
     {
+    case CUP_WAIT_INITIAL_125:
+        if (Cup_ReachTimed(&pa11_pa12_reach_timer, Cup_PoseAtTarget(610.0f, 125.0f, 95.0f, 100.0f)))
+        {
+            Cup_SetTarget(610.0f, 780.0f, 95.0f, 100.0f);
+            cup_act_step = CUP_WAIT_780;
+        }
+        break;
     case CUP_WAIT_780:
-        if (Cup_ReachTimed(&pa11_pa12_reach_timer, Cup_PoseAtTarget(5.0f, 780.0f, 95.0f, 100.0f)))
+        if (Cup_ReachTimed(&pa11_pa12_reach_timer, Cup_PoseAtTarget(610.0f, 780.0f, 95.0f, 100.0f)))
         {
-            Cup_SetTarget(5.0f, 350.0f, 95.0f, 100.0f);
-            cup_act_step = CUP_WAIT_350;
+            suction_target[dcup][2U] = 200.0f;
+            cup_act_step = CUP_WAIT_DCUP_200;
         }
         break;
-    case CUP_WAIT_350:
-        if (Cup_ReachTimed(&pa11_pa12_reach_timer, Cup_PoseAtTarget(5.0f, 350.0f, 95.0f, 100.0f)))
+    case CUP_WAIT_DCUP_200:
+        if (Cup_ReachTimed(&pa11_pa12_reach_timer, fabsf(suction_feedback_angle[dcup][2U] - 200.0f) <= CUP_REACH_TOLERANCE_DEG))
         {
-            suction_target[dcup][2U] = 300.0f;
+            Cup_SetTarget(610.0f, 50.0f, 95.0f, 100.0f);
             gpio_pd7 = 1U;
-            cup_act_step = CUP_WAIT_DCUP_300;
+            cup_act_step = CUP_WAIT_50;
         }
         break;
-    case CUP_WAIT_DCUP_300:
-        if (Cup_ReachTimed(&pa11_pa12_reach_timer, fabsf(suction_feedback_angle[dcup][2U] - 300.0f) <= 5.0f))
+    case CUP_WAIT_50:
+        if (Cup_ReachTimed(&pa11_pa12_reach_timer, Cup_PoseAtTarget(610.0f, 50.0f, 95.0f, 100.0f)))
+        {
+            suction_target[dcup][2U] = 360.0f;
+            cup_act_step = CUP_WAIT_DCUP_360;
+        }
+        break;
+    case CUP_WAIT_DCUP_360:
+        if (Cup_ReachTimed(&pa11_pa12_reach_timer, fabsf(suction_feedback_angle[dcup][2U] - 360.0f) <= CUP_REACH_TOLERANCE_DEG))
         {
             pa11_pa12_delay_tick = HAL_GetTick();
             cup_act_step = CUP_WAIT_BEFORE_RELEASE;
@@ -639,9 +697,52 @@ static void Cup_ServicePa11Pa12(void)
         if ((HAL_GetTick() - pa11_pa12_delay_tick) >= 500U)
         {
             gpio_pd4 = 0U;
-            Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
             suction_target[dcup][2U] = 5.0f;
+            Cup_SetTarget(cup_act == CUP_ACT_PA11 ? 335.0f : 10.0f,
+                          125.0f, cup_act == CUP_ACT_PA11 ? 5.0f : 95.0f,
+                          cup_act == CUP_ACT_PA11 ? 10.0f : 100.0f);
+            if (cup_act == CUP_ACT_PA12)
+            {
+                cup_act_step = CUP_WAIT_PA12_FINAL;
+            }
+            else
+            {
+                pa11_second_press_ready = true;
+                cup_act_step = CUP_WAIT_SECOND_PRESS;
+            }
+        }
+        break;
+    case CUP_WAIT_PA12_FINAL:
+        if (Cup_ReachTimed(&pa11_pa12_reach_timer, Cup_PoseAtTarget(10.0f, 125.0f, 95.0f, 100.0f)))
+        {
+            gpio_pd3 = 0U;
+            pa12_second_press_ready = true;
             cup_act_step = CUP_WAIT_SECOND_PRESS;
+        }
+        break;
+    case CUP_WAIT_SECOND_PD7:
+        if ((HAL_GetTick() - pa11_pa12_delay_tick) >= 500U)
+        {
+            gpio_pd7 = 0U;
+            gpio_pb7 = 1U;
+            pa11_pa12_delay_tick = HAL_GetTick();
+            cup_act_step = CUP_WAIT_SECOND_PB7;
+        }
+        break;
+    case CUP_WAIT_SECOND_PA11_PD7:
+        if ((HAL_GetTick() - pa11_pa12_delay_tick) >= 700U)
+        {
+            gpio_pd7 = 0U;
+            gpio_pb7 = 1U;
+            pa11_pa12_delay_tick = HAL_GetTick();
+            cup_act_step = CUP_WAIT_SECOND_PB7;
+        }
+        break;
+    case CUP_WAIT_SECOND_PB7:
+        if ((HAL_GetTick() - pa11_pa12_delay_tick) >= 100U)
+        {
+            gpio_pb7 = 0U;
+            Cup_ResetAction();
         }
         break;
     default:
@@ -659,7 +760,7 @@ static void Cup_ServiceAction(void)
         if (cup_act_step == 0U && Cup_AxisReached(ucup, 2U, 0.0f))
         {
             gpio_pd3 = 0U;
-            Cup_SetTarget(5.0f, 545.0f, 95.0f, 100.0f);
+            Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
             cup_act_step = 1U;
         }
         return;
@@ -684,7 +785,7 @@ static void Cup_ServiceAction(void)
             (!pa8_home_pose_pending || Cup_Reached(5.0f, 125.0f, 95.0f, 100.0f)))
         {
             pa8_home_pose_pending = false;
-            Cup_SetTarget(335.0f, 780.0f, 95.0f, 100.0f);
+            Cup_SetTarget(435.0f, 780.0f, 95.0f, 100.0f);
             cup_act_step = 1U;
         }
         else if (cup_act_step == 2U && Cup_M3508InRange(820.0f, 840.0f))
@@ -751,8 +852,6 @@ static void Cup_ServiceAction(void)
             }
         }
         else if (cup_act_step == 1U && stp23l_state == 3U)
-
-        
         {
             cup_act_step = 3U;
         }
@@ -799,16 +898,25 @@ static void Cup_HandlePa11Pa12Press(cup_action_t action)
 {
     if (cup_act == CUP_ACT_PA11 || cup_act == CUP_ACT_PA12)
     {
-        if (cup_act_step != CUP_WAIT_SECOND_PRESS)
+        if ((action == CUP_ACT_PA11 && !pa11_second_press_ready) ||
+            (action == CUP_ACT_PA12 && !pa12_second_press_ready))
             return;
 
         if (cup_act == action)
         {
-            Cup_ResetAction();
             if (action == CUP_ACT_PA11)
-                Cup_SetTarget(335.0f, 125.0f, 95.0f, 100.0f);
+            {
+                gpio_pd3 = 0U;
+                pa11_pa12_delay_tick = HAL_GetTick();
+                cup_act_step = CUP_WAIT_SECOND_PA11_PD7;
+            }
             else
-                set_target_position(305.0f, 0.0f, 9.6f);
+            {
+                gpio_pd7 = 0U;
+                gpio_pb7 = 1U;
+                pa11_pa12_delay_tick = HAL_GetTick();
+                cup_act_step = CUP_WAIT_SECOND_PB7;
+            }
             return;
         }
     }
@@ -823,14 +931,16 @@ static void Cup_HandlePa11Pa12Press(cup_action_t action)
         k0_press_step = 0U;
     }
     cup_act = action;
-    cup_act_step = CUP_WAIT_780;
+    cup_act_step = CUP_WAIT_INITIAL_125;
+    pa11_second_press_ready = false;
+    pa12_second_press_ready = false;
     gpio_pd7 = 0U;
     gpio_pb6 = 1U;
     gpio_pb7 = 0U;
     gpio_pd4 = 0U;
-    suction_target[ucup][2U] = -88.0f;
+    suction_target[ucup][2U] = -98.0f;
     gpio_pd3 = 1U;
-    Cup_SetTarget(5.0f, 780.0f, 95.0f, 100.0f);
+    Cup_SetTarget(610.0f, 125.0f, 95.0f, 100.0f);
 }
 
 static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
@@ -961,7 +1071,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         pa8_press_step = 0U;
         gpio_pd3 = second_press ? 0U : 1U;
         suction_target[ucup][2U] = 0.0f;
-        suction_target[dcup][2U] = second_press ? 0.0f : 300.0f;
+        suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
         if (!second_press)
             Cup_SetTarget(335.0f, 830.0f, 95.0f, 100.0f);
         k0_press_step = 0U;
@@ -978,7 +1088,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         pa8_press_step = 0U;
         gpio_pd3 = second_press ? 0U : 1U;
         suction_target[ucup][2U] = 0.0f;
-        suction_target[dcup][2U] = second_press ? 0.0f : 300.0f;
+        suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
         if (!second_press)
             Cup_SetTarget(335.0f, 830.0f, 95.0f, 100.0f);
         k0_press_step = 0U;

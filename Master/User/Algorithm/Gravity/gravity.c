@@ -31,7 +31,7 @@ volatile float br_com_8_m = 0.07f;
 
 br_gravity_model_t br_gravity_models[2] =
 {
-    {0.0f, {0.2f, 0.2f, 0.2f, 1.1f}},
+    {0.0f, {-0.2f, 0.4f, 0.4f, 1.2f}},
     {0.0f, {0.85f, 0.1f, 0.1f, 1.1f}}
 };
 
@@ -315,13 +315,13 @@ bool BR_GravityEvaluate(const br_gravity_model_t *model,
     br_vec2_t joint[4], com[4], tool;
     const float *link_mass_kg;
     if (model == NULL || q == NULL || tau == NULL ||
-        !isfinite(model->payload_mass_kg) || model->payload_mass_kg < 0.0f)
+        !isfinite(model->payload_mass_kg))
         return false;
     link_mass_kg = model->link_mass_kg;
     for (unsigned i = 0U; i < BR_ARM_DOF; ++i)
         if (!isfinite(q[i])) return false;
     for (unsigned i = 0U; i < BR_GRAVITY_LINK_COUNT; ++i)
-        if (!isfinite(link_mass_kg[i]) || link_mass_kg[i] < 0.0f) return false;
+        if (!isfinite(link_mass_kg[i])) return false;
     memset(tau, 0, sizeof(float) * BR_ARM_DOF);
     br_pose(model, q, joint, com, &tool);
 
