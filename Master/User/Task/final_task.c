@@ -27,13 +27,10 @@ send_to_final_t g_final_state;
 volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;
-volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 22.29f, 36.43f, -24.0f, 0.0f},
-                                                    {0.0f, 22.29f, 36.43f, -24.0f, 0.0f}};
-volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{90.0f, 22.29f, 36.43f, -24.0f, 0.0f},
-                                                      {0.0f, 22.29f, 36.43f, -24.0f, 0.0f}};
-volatile float Jarm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{90.0f, 133.39f, 25.59f, 47.76f, 0.0f},
+
+volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 133.39f, 25.59f, 47.76f, 0.0f},
                                                       {0.0f, 127.81f, 45.57f, 25.49f, 0.0f}};
-volatile float Jarm_pose_pd13_3[2][ARM_JOINT_COUNT] = {{90.0f, 138.62f, 29.24f, 48.42f, 0.0f},
+volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 138.62f, 29.24f, 48.42f, 0.0f},
                                                       {0.0f, 133.09f, 47.44f, 28.49f, 0.0f}};
 volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{18.0f, 70.0f, 68.0f, 43.0f, 0.0f},
                                                     {18.0f, 70.0f, 68.0f, 43.0f, 0.0f}};
@@ -999,7 +996,8 @@ static void Final_AutoStep(void)
             Arm_AutoExitIK(ARM_RARM_INDEX);
             final_auto_ik_active = 0U;
             pd4_pose_pending = 0U;
-            pd13_new_stage = 1U;
+            /* The first PD13 press only moves both arms to Jarm_pose_pd13. */
+            pd13_new_stage = 5U;
             pd13_new_pd4_stage[0] = 0U;
             pd13_new_pd4_stage[1] = 0U;
             Arm_ApplyDualPose(Jarm_pose_pd13[ARM_LARM_INDEX], Jarm_pose_pd13[ARM_RARM_INDEX]);
@@ -1117,31 +1115,6 @@ static void Final_AutoStep(void)
     }
     */
 
-    if (pd13_new_stage == 1U &&
-        (uint32_t)(HAL_GetTick() - pd13_elbow_lead_tick) >= 100U)
-    {
-        Arm_ApplyDualPose(Jarm_pose_pd13[ARM_LARM_INDEX], Jarm_pose_pd13[ARM_RARM_INDEX]);
-        pd13_new_stage = 2U;
-    }
-    else if (pd13_new_stage == 2U &&
-             Final_ArmPoseReached(Jarm_pose_pd13[ARM_LARM_INDEX], Jarm_pose_pd13[ARM_RARM_INDEX]))
-    {
-        Arm_ApplyDualPose(Jarm_pose_pd13_1[ARM_LARM_INDEX], Jarm_pose_pd13_1[ARM_RARM_INDEX]);
-        pd13_new_stage = 3U;
-    }
-    else if (pd13_new_stage == 3U &&
-             Final_ArmPoseReached(Jarm_pose_pd13_1[ARM_LARM_INDEX], Jarm_pose_pd13_1[ARM_RARM_INDEX]))
-    {
-        Arm_ApplyDualPose(Jarm_pose_pd13_2[ARM_LARM_INDEX], Jarm_pose_pd13_2[ARM_RARM_INDEX]);
-        pd13_new_stage = 4U;
-        final_auto_ik_active = 0U;
-    }
-    else if (pd13_new_stage == 4U &&
-             Final_ArmPoseReached(Jarm_pose_pd13_2[ARM_LARM_INDEX], Jarm_pose_pd13_2[ARM_RARM_INDEX]))
-    {
-        pd13_new_stage = 5U;
-    }
-
     for (uint8_t pose_arm = 0U; pose_arm < 2U; ++pose_arm)
     {
         if ((pd4_pose_pending & (uint8_t)(1U << pose_arm)) == 0U)
@@ -1192,7 +1165,7 @@ static void Final_AutoStep(void)
             else if (pd13_new_pd4_stage[jog_arm] == 0U)
             {
                 Final_SetArmVacuumPump(jog_arm);
-                Arm_ApplySinglePose(jog_arm, Jarm_pose_pd13_3[jog_arm]);
+                Arm_ApplySinglePose(jog_arm, Jarm_pose_pd13_1[jog_arm]);
                 pd13_new_pd4_stage[jog_arm] = 1U;
             }
             else
