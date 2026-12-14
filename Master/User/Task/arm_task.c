@@ -404,7 +404,11 @@ static void Arm_ServiceStagedPose(void)
             continue;
         arm_debug_target_source[arm] = 1U;
         for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        {
+            if (joint == ARM_JOINT_ROTATION)
+                continue;
             arm_target[arm][joint] = staged_pose_row[arm][joint];
+        }
     }
     osMutexRelease(br_mutex);
 }

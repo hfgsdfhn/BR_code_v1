@@ -824,7 +824,7 @@ static void Final_ProcessPD15(void)
             }
             break;
         case PD15_FLOW_ARM1:
-            if (laser_rising)
+            if (laser_stable_state)
             {
                 laser_rising = false;
                 path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
