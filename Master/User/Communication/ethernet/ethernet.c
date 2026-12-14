@@ -5,7 +5,9 @@
 #include "socket.h"
 #include "main.h"
 #include "cmsis_os2.h"
+#include "../../Mechanism/Upper/upper.h"
 #include <stdint.h>
+#include <string.h>
 
 /* W5500 硬件配置 */
 #define W5500_CS_LOW()       HAL_GPIO_WritePin(GPIOA, GPIO_PIN_15, GPIO_PIN_RESET)
@@ -26,10 +28,71 @@
 #define W5500_UDP_POLL_MS    2U
 /* socket 重建失败时歇 100ms 再试，避免 close/socket 在坏网线上打满 CPU。 */
 #define W5500_UDP_RETRY_MS   100U
+#define W5500_UDP_TX_PERIOD_MS 20U
+#define W5500_REMOTE_IP       192U, 168U, 7U, 10U
+#define W5500_REMOTE_PORT     5000U
+#define W5500_JOINT_FRAME_SIZE 39U
 
 static uint8_t s_udp_receive_buffer[2048];
+static uint32_t s_udp_tx_sequence;
 
 void W5500_UdpTask(void *argument);
+
+static void W5500_WriteU32BE(uint8_t *dst, uint32_t value)
+{
+    dst[0] = (uint8_t)(value >> 24U);
+    dst[1] = (uint8_t)(value >> 16U);
+    dst[2] = (uint8_t)(value >> 8U);
+    dst[3] = (uint8_t)value;
+}
+
+static void W5500_WriteFloat32BE(uint8_t *dst, float value)
+{
+    uint32_t raw;
+    (void)memcpy(&raw, &value, sizeof(raw));
+    W5500_WriteU32BE(dst, raw);
+}
+
+static void W5500_BuildStatusFrame(uint8_t type, uint32_t sequence,
+                                   uint8_t *frame, uint16_t *frame_length)
+{
+    uint16_t payload_length = (type == BR_TYPE_JOINT_FEEDBACK) ? BR_JOINT_FEEDBACK_PAYLOAD : 0U;
+
+    frame[0] = BR_HDR_MAGIC0;
+    frame[1] = BR_HDR_MAGIC1;
+    frame[2] = BR_HDR_VERSION;
+    frame[3] = type;
+    W5500_WriteU32BE(&frame[4], sequence);
+    frame[8] = (uint8_t)(payload_length >> 8U);
+    frame[9] = (uint8_t)payload_length;
+
+    if (type == BR_TYPE_JOINT_FEEDBACK)
+    {
+        frame[10] = ARM_RARM_INDEX;
+        for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; joint++)
+        {
+            W5500_WriteFloat32BE(&frame[11U + joint * 4U],
+                                 arm_feedback_angle[ARM_RARM_INDEX][joint]);
+        }
+    }
+
+    W5500_WriteU32BE(&frame[10U + payload_length],
+                     BR_Crc32(frame, 10U + payload_length));
+    *frame_length = (uint16_t)(BR_FRAME_OVERHEAD + payload_length);
+}
+
+static void W5500_SendStatusFrames(void)
+{
+    static uint8_t destination_ip[4] = {W5500_REMOTE_IP};
+    uint8_t frame[W5500_JOINT_FRAME_SIZE];
+    uint16_t frame_length;
+
+    W5500_BuildStatusFrame(BR_TYPE_LINK_TEST, ++s_udp_tx_sequence, frame, &frame_length);
+    (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
+
+    W5500_BuildStatusFrame(BR_TYPE_JOINT_FEEDBACK, ++s_udp_tx_sequence, frame, &frame_length);
+    (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
+}
 
 /* SPI 片选控制 */
 static void SPI_CS_Select(void)
@@ -223,6 +286,7 @@ void W5500_UdpTask(void *argument)
     uint8_t remote_ip[4];
     uint16_t remote_port;
     uint32_t now_ms;
+    uint32_t last_tx_ms = 0U;
 
     BR_PoseState_Init(osKernelGetTickCount());
 
@@ -256,6 +320,14 @@ void W5500_UdpTask(void *argument)
 
         /* 超时与频率统计不能挂在收包上：BR 停发时就靠这里把 valid 拉回 0。 */
         BR_PoseState_Poll(osKernelGetTickCount());
+        now_ms = osKernelGetTickCount();
+        /* 发送限速为 20ms，避免占用接收轮询和高频中断调度。 */
+        if ((W5500_UdpSocketEnsure() != 0U) &&
+            ((uint32_t)(now_ms - last_tx_ms) >= W5500_UDP_TX_PERIOD_MS))
+        {
+            W5500_SendStatusFrames();
+            last_tx_ms = now_ms;
+        }
         osDelay(W5500_UDP_POLL_MS);
     }
 }
