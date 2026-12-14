@@ -43,8 +43,8 @@ static const osThreadAttr_t arm_task_attributes = {
 
 static const osThreadAttr_t chassis_task_attributes = {
     .name = "Chassis_Task",
-    .stack_size = 256U * 4U,
-    .priority = (osPriority_t)osPriorityBelowNormal,
+    .stack_size = 512U * 4U,
+    .priority = (osPriority_t)osPriorityAboveNormal,
 };
 
 static const osThreadAttr_t udp_task_attributes = {

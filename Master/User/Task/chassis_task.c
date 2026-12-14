@@ -62,7 +62,7 @@ void Chassis_Task_(void *argument)
             if(status.chassis_emmergency_stop == 0)
             {
                 World_Change(&status);
-                if (PA0 && dt35_data.left_distance/1000.0f <= 0.5f)    status.target_speed.vy += -PID_Calc(&dt35_pid, 0.2f, dt35_data.left_distance/1000.0f,0.002f);
+                if (PA0 && dt35_data.left_distance/1000.0f <= 0.5f)    status.target_speed.vy = -PID_Calc(&dt35_pid, 0.2f, dt35_data.left_distance/1000.0f,0.002f);
                 Chassis_SendSpeed(&hfdcan1, &status.target_speed);
             }
             else 
@@ -70,6 +70,7 @@ void Chassis_Task_(void *argument)
                 chassis_speed_t stop = { .vx = 0.0f, .vy = 0.0f, .vw = 0.0f };
                 Chassis_SendSpeed(&hfdcan1, &stop);
             }
+            chassis_data_ = status;
             if (osMessageQueuePut(ChassisToStatus_QueueHandle, &chassis_status, 0U, 1U) == osOK)
             {
 
