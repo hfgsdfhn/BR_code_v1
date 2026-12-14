@@ -341,6 +341,7 @@ bool M2006_OnFrame(m2006_t *motor,
 
         motor->last_encoder = motor->encoder;
         motor->total_encoder = 0;
+        motor->zero_encoder = motor->total_encoder;
         motor->zero_stable_frames = 1U;
         motor->received = true;
         difference = 0;

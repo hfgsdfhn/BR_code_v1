@@ -41,6 +41,7 @@ extern volatile float suction_target[2][3];
  * 每下发一次新的控制指令（cup_command_epoch 自增）就开始计时，
  * 1.5s 内仍未收到到位反馈就直接按“到位”处理，避免反馈丢失/电机不动时流程卡死。 */
 #define CUP_REACH_TIMEOUT_MS 1500U
+#define CUP_REACH_TOLERANCE_DEG 5.0f
 
 typedef struct
 {

@@ -6,6 +6,7 @@
 #include "br_protocol.h"
 #include "cup_task.h"
 #include "WS2812B.h"
+#include "dataset_capture.h"
 #include <math.h>
 #include <stdbool.h>
 #include <string.h>
@@ -143,6 +144,7 @@ static void Status_ReadAll(void)
     Remote_GetState(&common.remote);
     common.current_yaw = g_imu.euler.yaw / CHASSIS_RAD_TO_DEG;
     motor_to_world_speed(&DJI_Board_FeedBack, &common);
+    DatasetCapture_Poll(common.remote.switch_state, (uint8_t)((common.remote.key[0] >> 4U) & 1U), common.current_speed.vx, common.current_speed.vy, common.current_speed.vw);
     if ((g_imu.update_count != 0U) && !planned_yaw_initialized)
     {
         common.target_yaw = common.current_yaw;

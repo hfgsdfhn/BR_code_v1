@@ -22,8 +22,8 @@ __ALIGNED(32) volatile float arm_feedback_angle[2][ARM_JOINT_COUNT];
 volatile float arm_end_position_world[2][3];
 volatile float arm_end_target_world[2][3];
 
-/* hfdcan2 的 0x200 组帧由 SuctionCup_Task 统一发送（ID1/2/3 共用一帧），
-   larm 的 M2006 电流在 Arm_Task 里按自己的 dt 计算后交给它转发。 */
+/* hfdcan2 鐨?0x200 缁勫抚鐢?SuctionCup_Task 缁熶竴鍙戦€侊紙ID1/2/3 鍏辩敤涓€甯э級锛?
+   larm 鐨?M2006 鐢垫祦鍦?Arm_Task 閲屾寜鑷繁鐨?dt 璁＄畻鍚庝氦缁欏畠杞彂銆?*/
 volatile int16_t upper_larm_command_current;
 volatile uint32_t upper_larm_command_tick;
 #define ARM_IK_JOG_SPEED_CM_S 30.0f
@@ -485,7 +485,7 @@ void Upper_BindMotors(upper_t *upper)
     m2006_ucup[0].accel_limit_rad_s2 = BR_M2006_CUP0_TRAJECTORY_MAX_ACCEL_RAD_S2;
     m2006_dcup[1].speed_limit_rad_s = BR_M2006_CUP1_TRAJECTORY_MAX_SPEED_RAD_S;
     m2006_dcup[1].accel_limit_rad_s2 = BR_M2006_CUP1_TRAJECTORY_MAX_ACCEL_RAD_S2;
-    /* STP23L 抓取段的斜坡加速度（速度模式），与上面的轨迹加速度互不影响。 */
+    /* STP23L 鎶撳彇娈电殑鏂滃潯鍔犻€熷害锛堥€熷害妯″紡锛夛紝涓庝笂闈㈢殑杞ㄨ抗鍔犻€熷害浜掍笉褰卞搷銆?*/
     m2006_dcup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
     m2006_ucup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
     Upper_ConfigureM2006Gains();
@@ -829,7 +829,7 @@ void Upper_Service(uint32_t now) {
       Upper_ZeroCalibrationComplete(a, zero_joint);
     }
   }
-  /* larm 的 M2006 由机械臂任务自己推进轨迹/PID，不再借用吸盘任务的周期。 */
+  /* larm 鐨?M2006 鐢辨満姊拌噦浠诲姟鑷繁鎺ㄨ繘杞ㄨ抗/PID锛屼笉鍐嶅€熺敤鍚哥洏浠诲姟鐨勫懆鏈熴€?*/
   upper_larm_command_current = M2006_Calc(&m2006_larm, dt);
   upper_larm_command_tick = now;
 }
