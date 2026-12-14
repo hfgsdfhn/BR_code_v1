@@ -1074,11 +1074,6 @@
               <FilePath>..\User\Communication\ethernet\br_protocol.h</FilePath>
             </File>
             <File>
-              <FileName>dataset_capture.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\User\Communication\dataset_capture.c</FilePath>
-            </File>
-            <File>
               <FileName>xp_djboard.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\Communication\xp_djboard.c</FilePath>
