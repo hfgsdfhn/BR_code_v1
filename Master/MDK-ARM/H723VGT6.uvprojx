@@ -954,6 +954,16 @@
           <GroupName>Communication</GroupName>
           <Files>
             <File>
+              <FileName>dataset_capture.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\Communication\dataset_capture.c</FilePath>
+            </File>
+            <File>
+              <FileName>dataset_capture.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\Communication\dataset_capture.h</FilePath>
+            </File>
+            <File>
               <FileName>remote.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\Communication\remote.c</FilePath>
