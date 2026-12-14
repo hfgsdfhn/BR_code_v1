@@ -29,6 +29,13 @@ class App:
    except:break
  def parse(s):
   while 1:
+   # Dataset frame: DST1, tick, 17 float values, CRC16
+   if len(s.b)>=78 and s.b[:4]==b'1TSD':
+    fr=bytes(s.b[:78]);del s.b[:78]
+    try:
+     vals=struct.unpack('<17f',fr[8:76]);s.q.put([struct.unpack('<I',fr[4:8])[0]]+list(vals[:6])+list(vals[7:]))
+    except struct.error: pass
+    continue
    nl=s.b.find(b'\n')
    if nl>=0 and not s.b.startswith(b'\xaa\x55'):
     try:

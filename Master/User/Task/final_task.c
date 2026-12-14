@@ -551,10 +551,10 @@ static void Final_ProcessPD11(void)
             }
             break;
         case PD11_FLOW_PREPARE1:
-            if (Final_CupM2006Reached(205.0f, 545.0f, 95.0f, 100.0f))
+            if (Final_CupM2006Reached(105.0f, 545.0f, 95.0f, 100.0f))
             {
-                    stp23l_state = 0U;
-                    pd11_flow = PD11_FLOW_CATCH1;
+                stp23l_state = 0U;
+                pd11_flow = PD11_FLOW_CATCH1;
             }
             break;
         case PD11_FLOW_CATCH1:
@@ -688,7 +688,7 @@ static void Final_ProcessPD12(void)
             }
             break;
         case PD12_FLOW_PREPARE1:
-            if (Final_CupM2006Reached(205.0f, 545.0f, 95.0f, 100.0f))
+            if (Final_CupM2006Reached(105.0f, 545.0f, 95.0f, 100.0f))
             {
                 stp23l_state = 0U;
                 pd12_flow = PD12_FLOW_CATCH1;
