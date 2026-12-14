@@ -754,30 +754,32 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             arm_enable ^= 1U;
             Arm_EnableRemoteIK();
         }
+        /* IK jog keys in manual mode are level-controlled.
+         * PD3/PD6 drive X-, X+, and PD5/PD7 drive Y-, Y+.
+         * The former PD15 (Z jog) function is kept on PD4. */
         uint8_t positive_axes = 0U, negative_axes = 0U;
-        for (uint8_t axis = 0U; axis < 3U; ++axis)
+        if ((current_keys & (1U << 6)) != 0U)
+            positive_axes |= (uint8_t)(1U << 0);
+        if ((current_keys & (1U << 3)) != 0U)
+            negative_axes |= (uint8_t)(1U << 0);
+        if ((current_keys & (1U << 7)) != 0U)
+            positive_axes |= (uint8_t)(1U << 1);
+        if ((current_keys & (1U << 5)) != 0U)
+            negative_axes |= (uint8_t)(1U << 1);
+
+        /* PD4 replaces the former PD15 Z-axis direction-toggle key. */
+        if ((pressed_keys & (1U << 4)) != 0U)
         {
-            uint16_t mask = (uint16_t)(1U << (3U + axis));
-            if (pressed_keys & mask)
-            {
-                arm_ik_target_direction[arm][axis] = (int8_t)-arm_ik_target_direction[arm][axis];
-                if (axis == 0U)
-                {
-                    pd14_11_index = 0U;
-                    pd15_11_index = 0U;
-                }
-                else if (axis == 1U)
-                    pd15_11_index = 0U;
-                else
-                    pd14_11_index = 0U;
-            }
-            if (current_keys & mask)
-            {
-                if (arm_ik_target_direction[arm][axis] > 0)
-                    positive_axes |= (uint8_t)(1U << axis);
-                else
-                    negative_axes |= (uint8_t)(1U << axis);
-            }
+            arm_ik_target_direction[arm][2] =
+                (int8_t)-arm_ik_target_direction[arm][2];
+            pd14_11_index = 0U;
+        }
+        if ((current_keys & (1U << 4)) != 0U)
+        {
+            if (arm_ik_target_direction[arm][2] > 0)
+                positive_axes |= (uint8_t)(1U << 2);
+            else
+                negative_axes |= (uint8_t)(1U << 2);
         }
         Upper_SetArmIKJog(arm, positive_axes, negative_axes);
         if (pressed_keys & (1U << 6))
