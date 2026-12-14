@@ -1,4 +1,13 @@
 # 数据集上位机
-运行 `python dataset_host.py`，通过 DAPLink UART10 接收姿态帧，自动保存 CSV 并绘制底盘、左臂、右臂曲线。文本帧格式为 `POSE,timestamp,radar_x,radar_y,radar_z,yaw,vx,vy,left_root,left_shoulder,left_elbow,left_wrist,left_rotate,right_root,right_shoulder,right_elbow,right_wrist,right_rotate`。二进制帧为 `AA 55 01 02 seq(2) len(1) payload crc(2)`，payload 为 18 个 little-endian int16，单位 0.01。
+
+运行 `python dataset_host.py`，通过 DAPLink 的 USART10 接收姿态帧。
+
+数据保存在 `数据/姿态数据集.xlsx`，工作簿包含三个表格：
+
+- 底盘：时间、雷达 X/Y/Z、底盘 yaw 角、底盘 VX/VY
+- 左机械臂：时间、根部、肩部、肘部、腕部、旋转电机反馈角
+- 右机械臂：时间、根部、肩部、肘部、腕部、旋转电机反馈角
+
+每次接收到新帧都会更新工作簿。各表格按时间倒序排列，最新记录位于最上方。串口默认波特率为 921600。
 
 依赖：`python -m pip install pyserial`
