@@ -838,11 +838,19 @@ static void Final_ProcessPD15(void)
         case PD15_FLOW_ARM_PREPARE:
             if (g_final_state.is_path_finish == SHANG_L2)
             {
+                path_name = TO_FIVE_COLOR_STONE_PLACE;
+                pd15_flow = PD15_FLOW_ARM_PREPARE2;
+            }
+            break;
+        case PD15_FLOW_ARM_PREPARE2:
+            if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
+            {
                 pd15_stage = PD15_SECOND_PRESS;
                 pd15_flow = PD15_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
             }
             break;
+        
         default:
             break;
         }
@@ -856,7 +864,6 @@ static void Final_ProcessPD15(void)
             {
                 gpio_pc11 = 1U;
                 gpio_pc10 = 0U;
-                path_name = TO_FIVE_COLOR_STONE_PLACE;
                 pd15_stage = PD15_FIRST_PRESS;
                 pd15_flow = PD15_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
