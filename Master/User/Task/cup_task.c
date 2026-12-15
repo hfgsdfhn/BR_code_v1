@@ -777,7 +777,7 @@ static void Cup_ServiceAction(void)
         if (pa8_dcup_delay_pending &&
             (HAL_GetTick() - pa8_dcup_delay_tick) >= CUP_DCUP_SECOND_PRESS_DELAY_MS)
         {
-            suction_target[dcup][2U] = 830.0f;
+            suction_target[dcup][2U] = 600.0f;
             pa8_dcup_delay_pending = false;
         }
 
@@ -801,7 +801,7 @@ static void Cup_ServiceAction(void)
     {
         if (cup_act_step == 0U && Cup_AxisReached(ucup, 2U, 0.0f))
         {
-            Cup_SetTarget(335.0f, 830.0f, cup_act == CUP_ACT_PD14 ? 185.0f : 5.0f, cup_act == CUP_ACT_PD14 ? 190.0f : 10.0f);
+            Cup_SetTarget(335.0f, 600.0f, cup_act == CUP_ACT_PD14 ? 185.0f : 5.0f, cup_act == CUP_ACT_PD14 ? 190.0f : 10.0f);
             cup_act_step = 1U;
         }
         else if (cup_act_step == 2U && Cup_M3508InRange(0.0f, 10.0f))
@@ -830,7 +830,7 @@ static void Cup_ServiceAction(void)
         if (pd13_dcup_delay_pending &&
             (HAL_GetTick() - pd13_dcup_delay_tick) >= CUP_DCUP_SECOND_PRESS_DELAY_MS)
         {
-            suction_target[dcup][2U] = 830.0f;
+            suction_target[dcup][2U] = 600.0f;
             pd13_dcup_delay_pending = false;
         }
 
@@ -1073,7 +1073,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         suction_target[ucup][2U] = 0.0f;
         suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
         if (!second_press)
-            Cup_SetTarget(335.0f, 830.0f, 95.0f, 100.0f);
+            Cup_SetTarget(335.0f, 600.0f, 95.0f, 100.0f);
         k0_press_step = 0U;
         cup_act = CUP_ACT_PD14;
         cup_act_step = second_press ? 2U : 0U;
@@ -1090,7 +1090,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         suction_target[ucup][2U] = 0.0f;
         suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
         if (!second_press)
-            Cup_SetTarget(335.0f, 830.0f, 95.0f, 100.0f);
+            Cup_SetTarget(335.0f, 600.0f, 95.0f, 100.0f);
         k0_press_step = 0U;
         cup_act = CUP_ACT_PD15;
         cup_act_step = second_press ? 2U : 0U;

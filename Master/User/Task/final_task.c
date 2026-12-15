@@ -571,7 +571,7 @@ static void Final_ProcessPD11(void)
             if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 pd11_stage = PD11_SECOND_PRESS;
-                suction_target[dcup][2U] = 830.0f;
+                suction_target[dcup][2U] = 600.0f;
                 pd11_flow = PD11_FLOW_MOTOR1;
             }
             break;
@@ -584,7 +584,7 @@ static void Final_ProcessPD11(void)
         switch (pd11_flow)
         {
         case PD11_FLOW_MOTOR1:
-            if (Final_CupM3508Reached(830.0f))
+            if (Final_CupM3508Reached(600.0f))
             {
                 Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
                 pd11_flow = PD11_FLOW_WAIT_SECOND_CUP;
@@ -621,6 +621,13 @@ static void Final_ProcessPD11(void)
             break;
         case PD11_FLOW_CATCH4:
             if (Final_CupJ4310Reached(0.0f))
+            {
+                pd11_wait_deadline = HAL_GetTick() + 500U;
+                pd11_flow = PD11_FLOW_CATCH5;
+            }
+            break;
+        case PD11_FLOW_CATCH5:
+            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 gpio_pd3 = 0U;
                 pd11_wait_deadline = HAL_GetTick() + 500U;
@@ -709,7 +716,7 @@ static void Final_ProcessPD12(void)
             if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
             {
                 pd12_stage = PD12_SECOND_PRESS;
-                suction_target[dcup][2U] = 830.0f;
+                suction_target[dcup][2U] = 600.0f;
                 pd12_flow = PD12_FLOW_MOTOR1;
             }
             break;
@@ -722,7 +729,7 @@ static void Final_ProcessPD12(void)
         switch (pd12_flow)
         {
         case PD12_FLOW_MOTOR1:
-            if (Final_CupM3508Reached(830.0f))
+            if (Final_CupM3508Reached(600.0f))
             {
                 Cup_SetTarget(5.0f, 850.0f, 95.0f, 190.0f);
                 pd12_flow = PD12_FLOW_WAIT_SECOND_CUP;
@@ -809,6 +816,8 @@ static void Final_ProcessPD12(void)
 
 static void Final_ProcessPD15(void)
 {
+    static bool place_path_done;
+
     switch (pd15_stage)
     {
     case PD15_FIRST_PRESS:
@@ -818,6 +827,7 @@ static void Final_ProcessPD15(void)
             if (pd15_pressed)
             {
                 laser_rising = false;
+                place_path_done = false;
                 pd15_flow = PD15_FLOW_ARM1;
             }
             break;
@@ -826,32 +836,33 @@ static void Final_ProcessPD15(void)
             {
                 laser_rising = false;
                 path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
-                pd15_flow = PD15_FLOW_PATH2;
+                Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
+                pd15_flow = PD15_FLOW_ARM2;
             }
             break;
-        case PD15_FLOW_PATH2:
-            if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_L2_PREP_POINT)
+        case PD15_FLOW_ARM2:
+            if (Final_ArmPoseReached(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]))
             {
+                Arm_ApplyDualPose(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
+                pd15_flow = PD15_FLOW_PATH;
+            }
+            break;
+        case PD15_FLOW_PATH:
+            if (Final_ArmPoseReached(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]) && g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_L2_PREP_POINT)
+            {
+                Arm_ApplyDualPose(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]);
                 path_name = SHANG_L2;
                 pd15_flow = PD15_FLOW_ARM_PREPARE;
             }
             break;
         case PD15_FLOW_ARM_PREPARE:
-            if (g_final_state.is_path_finish == SHANG_L2)
+            if (Final_ArmPoseReached(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]) && g_final_state.is_path_finish == SHANG_L2)
             {
-                path_name = TO_FIVE_COLOR_STONE_PLACE;
-                pd15_flow = PD15_FLOW_ARM_PREPARE2;
-            }
-            break;
-        case PD15_FLOW_ARM_PREPARE2:
-            if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
-            {
+                Arm_ApplyDualPose(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]);
                 pd15_stage = PD15_SECOND_PRESS;
-                pd15_flow = PD15_FLOW_IDLE;
-                active_key = AUTO_KEY_NONE;
+                pd15_flow = PD15_FLOW_PREPARE;
             }
             break;
-        
         default:
             break;
         }
@@ -860,17 +871,23 @@ static void Final_ProcessPD15(void)
     case PD15_SECOND_PRESS:
         switch (pd15_flow)
         {
-        case PD15_FLOW_IDLE:
+        case PD15_FLOW_PREPARE:
             if (pd15_pressed)
             {
-                gpio_pc11 = 1U;
+                gpio_pc11 = 0U;
+                gpio_pc10 = 1U;
+                pd15_wait_deadline = HAL_GetTick() + 50U;
+                pd15_flow = PD15_FLOW_DONE;
+            }
+            break;
+        case PD15_FLOW_DONE:
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+            {
                 gpio_pc10 = 0U;
                 pd15_stage = PD15_FIRST_PRESS;
                 pd15_flow = PD15_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
             }
-            break;
-        case PD15_FLOW_ARM_PREPARE:
             break;
         default:
             break;
