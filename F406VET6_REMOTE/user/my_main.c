@@ -70,10 +70,32 @@ int16_t map_joy_adc(uint16_t val) {
 // 判断肩键的 4 种状态 (加入了更宽的防抖死区)
 uint8_t get_shoulder_state(uint16_t adc_val) {
     // ⚠️ 请务必根据你的实际电压分压调整以下阈值！
-    if (adc_val < 200) return 0;        // 状态0：按下
-    else if (adc_val < 1600) return 1;  // 状态1：左拨
-    else if (adc_val < 2900) return 2;  // 状态2：不按 (中位)
-    else return 3;                      // 状态3：右拨
+    if (adc_val < 10) return 0;
+    else if (adc_val < 2000) return 1;
+    else if (adc_val < 3700) return 2;
+    else return 3;
+}
+
+static uint8_t debounce_shoulder_state(uint8_t raw_state, uint8_t channel) {
+    static uint8_t stable_state[2] = {0, 0};
+    static uint8_t candidate_state[2] = {0, 0};
+    static uint8_t consecutive_count[2] = {0, 0};
+    const uint8_t DEBOUNCE_THRESHOLD = 5;
+
+    if (raw_state == stable_state[channel]) {
+        candidate_state[channel] = raw_state;
+        consecutive_count[channel] = 0;
+    } else if (raw_state == candidate_state[channel]) {
+        if (++consecutive_count[channel] >= DEBOUNCE_THRESHOLD) {
+            stable_state[channel] = raw_state;
+            consecutive_count[channel] = 0;
+        }
+    } else {
+        candidate_state[channel] = raw_state;
+        consecutive_count[channel] = 1;
+    }
+
+    return stable_state[channel];
 }
 
 void scan_joystick(void) {
@@ -86,8 +108,8 @@ void scan_joystick(void) {
     remote.joy_y = -map_joy_adc(adc_dma_buf[1]); // PC5
     
     // PA7 和 PC1 读取 4 种状态
-    remote.shoulder_left = get_shoulder_state(adc_dma_buf[2]);
-    remote.shoulder_right = get_shoulder_state(adc_dma_buf[3]);
+    remote.shoulder_left = debounce_shoulder_state(get_shoulder_state(adc_dma_buf[2]), 0);
+    remote.shoulder_right = debounce_shoulder_state(get_shoulder_state(adc_dma_buf[3]), 1);
 
     // 状态改变时触发蜂鸣器
     if (shoulder_state_initialized &&
