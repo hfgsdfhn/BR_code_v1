@@ -1,6 +1,4 @@
 #include "cup_task.h"
-
-
 #include "../Mechanism/Chassis/chassis.h"
 #include "../Mechanism/Upper/cup_config.h"
 #include "STP-23L.h"
@@ -698,7 +696,7 @@ static void Cup_ServicePa11Pa12(void)
         {
             gpio_pd4 = 0U;
             suction_target[dcup][2U] = 5.0f;
-            Cup_SetTarget(cup_act == CUP_ACT_PA11 ? 335.0f : 10.0f,
+            Cup_SetTarget(cup_act == CUP_ACT_PA11 ? 330.0f : 10.0f,
                           125.0f, cup_act == CUP_ACT_PA11 ? 5.0f : 95.0f,
                           cup_act == CUP_ACT_PA11 ? 10.0f : 100.0f);
             if (cup_act == CUP_ACT_PA12)
@@ -801,7 +799,7 @@ static void Cup_ServiceAction(void)
     {
         if (cup_act_step == 0U && Cup_AxisReached(ucup, 2U, 0.0f))
         {
-            Cup_SetTarget(335.0f, 600.0f, cup_act == CUP_ACT_PD14 ? 185.0f : 5.0f, cup_act == CUP_ACT_PD14 ? 190.0f : 10.0f);
+            Cup_SetTarget(330.0f, 830.0f, cup_act == CUP_ACT_PD14 ? 185.0f : 5.0f, cup_act == CUP_ACT_PD14 ? 190.0f : 10.0f);
             cup_act_step = 1U;
         }
         else if (cup_act_step == 2U && Cup_M3508InRange(0.0f, 10.0f))
@@ -1073,7 +1071,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         suction_target[ucup][2U] = 0.0f;
         suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
         if (!second_press)
-            Cup_SetTarget(335.0f, 600.0f, 95.0f, 100.0f);
+            Cup_SetTarget(330.0f, 830.0f, 95.0f, 100.0f);
         k0_press_step = 0U;
         cup_act = CUP_ACT_PD14;
         cup_act_step = second_press ? 2U : 0U;
@@ -1090,7 +1088,7 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         suction_target[ucup][2U] = 0.0f;
         suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
         if (!second_press)
-            Cup_SetTarget(335.0f, 600.0f, 95.0f, 100.0f);
+            Cup_SetTarget(330.0f, 830.0f, 95.0f, 100.0f);
         k0_press_step = 0U;
         cup_act = CUP_ACT_PD15;
         cup_act_step = second_press ? 2U : 0U;

@@ -607,12 +607,12 @@ static void Final_ProcessPD11(void)
         case PD11_FLOW_CATCH2:
             if (Final_CupM3508Reached(300.0f))
             {
-                Cup_SetTarget(220.0f, 770.0f, 5.0f, 10.0f);
+                Cup_SetTarget(330.0f, 830.0f, 5.0f, 10.0f);
                 pd11_flow = PD11_FLOW_CATCH3;
             }
             break;
         case PD11_FLOW_CATCH3:
-            if (Final_CupM2006Reached(250.0f, 800.0f, 5.0f, 10.0f))
+            if (Final_CupM2006Reached(330.0f, 830.0f, 5.0f, 10.0f))
             {
                 suction_target[ucup][2U] = 0.0f;
                 suction_target[dcup][2U] = 0.0f;
