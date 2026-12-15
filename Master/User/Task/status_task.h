@@ -1,4 +1,4 @@
-#ifndef STATUS_TASK_H
+﻿#ifndef STATUS_TASK_H
 #define STATUS_TASK_H
 
 #include "remote.h"

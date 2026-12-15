@@ -300,7 +300,7 @@ void Cup_ServiceLFirstCatchStp23l(void)
 
     if (stp23l_state == 0U)
     {
-        Cup_SetTarget(5.0f, 545.0f, 95.0f, 100.0f);
+        Cup_SetTarget(105.0f, 545.0f, 95.0f, 100.0f);
         stp23l_state = 1U;
     }
     else if (stp23l_state == 1U && Cup_Reached(5.0f, 545.0f, 95.0f, 100.0f))

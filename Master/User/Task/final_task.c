@@ -555,7 +555,7 @@ static void Final_ProcessPD11(void)
             }
             break;
         case PD11_FLOW_CATCH1:
-            // Cup_ServiceLFirstCatchStp23l();
+            Cup_ServiceLFirstCatchStp23l();
             pd11_flow = PD11_FLOW_WAIT_SECOND;
             break;
         case PD11_FLOW_WAIT_SECOND:
@@ -607,27 +607,28 @@ static void Final_ProcessPD11(void)
         case PD11_FLOW_CATCH2:
             if (Final_CupM3508Reached(300.0f))
             {
-                suction_target[ucup][2U] = 0.0f;
+                Cup_SetTarget(185.0f, 730.0f, 5.0f, 10.0f);
                 pd11_flow = PD11_FLOW_CATCH3;
             }
             break;
         case PD11_FLOW_CATCH3:
-            if (Final_CupJ4310Reached(0.0f))
+            if (Final_CupM2006Reached(185.0f, 730.0f, 5.0f, 10.0f))
             {
-                Cup_SetTarget(185.0f, 730.0f, 5.0f, 10.0f);
+                suction_target[ucup][2U] = 0.0f;
+                suction_target[dcup][2U] = 0.0f;
                 pd11_flow = PD11_FLOW_CATCH4;
             }
             break;
         case PD11_FLOW_CATCH4:
-            if (Final_CupM2006Reached(185.0f, 730.0f, 5.0f, 10.0f))
+            if (Final_CupJ4310Reached(0.0f))
             {
-                suction_target[dcup][2U] = 0.0f;
                 gpio_pd3 = 0U;
+                pd11_wait_deadline = HAL_GetTick() + 500U;
                 pd11_flow = PD11_FLOW_MOTOR2;
             }
             break;
         case PD11_FLOW_MOTOR2:
-            if (Final_CupM3508Reached(0.0f))
+            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
                 pd11_wait_deadline = HAL_GetTick() + 100U;
@@ -692,7 +693,7 @@ static void Final_ProcessPD12(void)
             }
             break;
         case PD12_FLOW_CATCH1:
-                // Cup_ServiceLFirstCatchStp23l();
+                Cup_ServiceLFirstCatchStp23l();
             pd12_flow = PD12_FLOW_WAIT_SECOND;
             break;
         case PD12_FLOW_WAIT_SECOND:
