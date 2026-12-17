@@ -29,7 +29,6 @@ volatile uint8_t gpio_pd11 = 0U;
 volatile uint8_t gpio_pc10 = 0U;
 volatile uint8_t gpio_pc11 = 0U;
 
-//Input
 volatile uint8_t gpio_pa8 = 0U;
 volatile uint8_t gpio_pc9 = 0U;
 volatile uint8_t gpio_pc8 = 0U;

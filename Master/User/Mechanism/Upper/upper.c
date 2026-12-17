@@ -21,19 +21,13 @@ static uint8_t zero_calibration_previous[2][ARM_JOINT_COUNT];
 __ALIGNED(32) volatile float arm_feedback_angle[2][ARM_JOINT_COUNT];
 volatile float arm_end_position_world[2][3];
 volatile float arm_end_target_world[2][3];
-
-/* hfdcan2 鐨?0x200 缁勫抚鐢?SuctionCup_Task 缁熶竴鍙戦€侊紙ID1/2/3 鍏辩敤涓€甯э級锛?
-   larm 鐨?M2006 鐢垫祦鍦?Arm_Task 閲屾寜鑷繁鐨?dt 璁＄畻鍚庝氦缁欏畠杞彂銆?*/
 volatile int16_t upper_larm_command_current;
 volatile uint32_t upper_larm_command_tick;
-#define ARM_IK_JOG_SPEED_CM_S 30.0f
 volatile uint8_t arm_ik_enable[2] = {0U, 0U};
 volatile uint8_t arm_ik_vertical_enabled[2];
 volatile float arm_ik_rotation_base_deg[2];
 volatile uint8_t arm_ik_second_rs00_prefer_small[2];
 static bool arm_ik_applied_prefer_small[2];
-#define ARM_IK_VERTICAL_PITCH_RAD (-90.0f * ARM_DEG_TO_RAD)
-#define ARM_IK_PITCH_SPEED_RAD_S (30.0f * ARM_DEG_TO_RAD)
 static float arm_ik_tool_pitch_rad[2];
 static bool arm_ik_tool_pitch_valid[2];
 static volatile uint16_t arm_ik_jog;
@@ -100,6 +94,9 @@ volatile float br_m2006_cup1_speed_kp = BR_M2006_CUP1_SPEED_KP;
 volatile float br_m2006_cup1_speed_ki = BR_M2006_CUP1_SPEED_KI;
 volatile float br_m2006_cup1_speed_kd = BR_M2006_CUP1_SPEED_KD;
 
+static uint32_t last_service_tick;
+static volatile bool arm_overtemp_latched[2];
+
 static void Upper_ApplyTrajectoryTimes(void)
 {
     m2006_larm.trajectory_time_s = br_root_m2006_trajectory_time_s;
@@ -148,7 +145,6 @@ void Upper_SetArmIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes
 {
     if (arm < 2U)
     {
-        /* One atomic publication includes both arms, so changing arms clears the old jog. */
         unsigned axes = (positive_axes & 7U) | ((negative_axes & 7U) << 3U);
         arm_ik_jog = (uint16_t)(axes << (8U * arm));
     }
@@ -244,7 +240,6 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
     if (solved && vertical)
         target_deg[ARM_JOINT_ROTATION] = arm_ik_rotation_base_deg[arm] - q[ARM_JOINT_ROOT] * ARM_RAD_TO_DEG;
 
-    /* A coordinate set during the solve takes priority over this result. */
     primask = __get_PRIMASK();
     __disable_irq();
     float current[3];
@@ -275,8 +270,6 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
     __set_PRIMASK(primask);
     return committed && solved;
 }
-static uint32_t last_service_tick;
-static volatile bool arm_overtemp_latched[2];
 
 
 bool apply_arm(uint8_t arm, uint8_t joint_index, float target_degrees)
@@ -449,7 +442,6 @@ static void Upper_ConfigureM2006Gains(void)
     Upper_ConfigurePidGains(&m2006_dcup[1].speed_pid, br_m2006_cup1_speed_kp, br_m2006_cup1_speed_ki, br_m2006_cup1_speed_kd);
     Upper_ConfigurePidGains(&m2006_larm.position_pid, br_root_m2006_position_kp, br_root_m2006_position_ki, br_root_m2006_position_kd);
     Upper_ConfigurePidGains(&m2006_larm.speed_pid, br_root_m2006_speed_kp, br_root_m2006_speed_ki, br_root_m2006_speed_kd);
-    /* Cup travel limits: upper ID2 0..335 deg, lower ID2 0..840 deg. */
     m2006_ucup[0].max_output_angle_deg = BR_M2006_UPPER_CUP_ID2_MAX_DEG;
     m2006_dcup[0].max_output_angle_deg = BR_M2006_LOWER_CUP_ID2_MAX_DEG;
 }
@@ -483,7 +475,6 @@ void Upper_BindMotors(upper_t *upper)
     m2006_ucup[0].accel_limit_rad_s2 = BR_M2006_CUP0_TRAJECTORY_MAX_ACCEL_RAD_S2;
     m2006_dcup[1].speed_limit_rad_s = BR_M2006_CUP1_TRAJECTORY_MAX_SPEED_RAD_S;
     m2006_dcup[1].accel_limit_rad_s2 = BR_M2006_CUP1_TRAJECTORY_MAX_ACCEL_RAD_S2;
-    /* STP23L 鎶撳彇娈电殑鏂滃潯鍔犻€熷害锛堥€熷害妯″紡锛夛紝涓庝笂闈㈢殑杞ㄨ抗鍔犻€熷害浜掍笉褰卞搷銆?*/
     m2006_dcup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
     m2006_ucup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
     Upper_ConfigureM2006Gains();
@@ -617,7 +608,6 @@ static void apply_arm_motor(void *motor, unsigned arm, arm_joint_t joint, float 
         if (arm == ARM_LARM_INDEX)
         {
             m2006_t *root_motor = (m2006_t *)motor;
-            m2006_t *root = (m2006_t *)motor;
             (void)mode;
             (void)tau;
             M2006_SetTargetDeferred(root_motor, M2006_MODE_POSITION, target);
@@ -700,8 +690,7 @@ void Upper_Service(uint32_t now) {
     rs00_t *rs00 = a == 0U ? rs00_larm : rs00_rarm;
     rs05_t *rs05 = a == 0U ? &rs05_larm : &rs05_rarm;
     j4310_t *j4310 = a == 0U ? &j4310_larm : &j4310_rarm;
-    /* Each motor is serviced independently. Feedback loss on one joint must not
-       gate enable or command generation for the other joints. */
+                                                                 
     arm_debug_online[a] = (rs00[0].feedback_valid && rs00[1].feedback_valid &&
                            rs05->feedback_valid && j4310->feedback.received &&
                            (a == ARM_LARM_INDEX ? m2006_larm.feedback_online : rs01_rarm.feedback_valid)) ? 1U : 0U;
@@ -753,7 +742,6 @@ void Upper_Service(uint32_t now) {
     arm_debug_target_source[a] = ik_target_source;
     if (arm_overtemp_latched[a])
       Upper_ApplyRecoveryState(a, true);
-    /* Apply IK joint targets directly, except during overtemperature recovery. */
     bool bypass_trajectory = arm_ik_enable[a] != 0U && !arm_overtemp_latched[a];
     if (a != ARM_LARM_INDEX)
       rs01_rarm.trajectory_bypass = bypass_trajectory;
@@ -779,8 +767,7 @@ void Upper_Service(uint32_t now) {
       memset(tau, 0, sizeof(tau));
     if (a == ARM_LARM_INDEX)
     {
-      /* Manual torque is pure user input: when enabled it replaces the
-         gravity-compensation torque instead of being seeded from it. */
+                                                                        
       if (larm_manual_tau_enable != 0U)
       {
         tau[ARM_JOINT_SHOULDER] = larm_shoulder_tau_nm;
@@ -791,7 +778,6 @@ void Upper_Service(uint32_t now) {
     }
     else
     {
-      /* Same rule for the right arm: manual torque never reads gravity. */
       if (rarm_manual_tau_enable != 0U)
       {
         tau[ARM_JOINT_SHOULDER] = rarm_shoulder_tau_nm;
@@ -827,7 +813,6 @@ void Upper_Service(uint32_t now) {
       Upper_ZeroCalibrationComplete(a, zero_joint);
     }
   }
-  /* larm 鐨?M2006 鐢辨満姊拌噦浠诲姟鑷繁鎺ㄨ繘杞ㄨ抗/PID锛屼笉鍐嶅€熺敤鍚哥洏浠诲姟鐨勫懆鏈熴€?*/
   upper_larm_command_current = M2006_Calc(&m2006_larm, dt);
   upper_larm_command_tick = now;
 }
