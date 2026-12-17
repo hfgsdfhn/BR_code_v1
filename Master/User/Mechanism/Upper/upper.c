@@ -367,8 +367,6 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
             RS05_CompleteMechanicalZeroCalibration(arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm);
         else if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
             RS01_CompleteMechanicalZeroCalibration(&rs01_rarm);
-        arm_feedback_angle[arm][joint] = 0.0f;
-        arm_target[arm][joint] = 0.0f;
         arm_joint_zero_calibration[arm][joint] = 0U;
         zero_calibration_previous[arm][joint] = 0U;
     }

@@ -81,7 +81,6 @@ typedef struct
     volatile uint8_t feedback_state;
     float continuous_position;
     volatile bool mechanical_zero_request;
-    bool zero_disable_sent;
     bool zero_command_sent;
     volatile uint32_t zero_retry_tick;
     bool continuous_valid;

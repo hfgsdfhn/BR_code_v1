@@ -534,12 +534,7 @@ void RS00_Service(rs00_t *m)
         if ((uint32_t)(now - m->last_control_tick) >= 5U)
         {
             m->last_control_tick = now;
-            if (!m->zero_disable_sent)
-            {
-                (void)RS00_BuildSpecial(m, RS00_FALSE);
-                m->zero_disable_sent = true;
-            }
-            else if (!m->zero_command_sent)
+            if (!m->zero_command_sent)
             {
                 (void)RS00_SendSetZero(m);
                 m->zero_command_sent = true;
@@ -549,15 +544,9 @@ void RS00_Service(rs00_t *m)
         }
         if (m->feedback_valid && fabsf(m->single_position) <= RS00_ZERO_POSITION_TOLERANCE_RAD)
         {
-            m->continuous_position = 0.0f;
-            m->position = 0.0f;
-            m->hold_position = 0.0f;
-            m->reference_position = 0.0f;
-            m->target = 0.0f;
             m->trajectory_pending = false;
             m->trajectory_active = false;
             m->set_zero_position_request = 0U;
-            m->zero_disable_sent = false;
             m->zero_command_sent = false;
         }
         return;

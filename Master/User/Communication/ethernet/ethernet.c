@@ -53,8 +53,9 @@ static void W5500_WriteFloat32BE(uint8_t *dst, float value)
     W5500_WriteU32BE(dst, raw);
 }
 
-static void W5500_BuildStatusFrame(uint8_t type, uint32_t sequence,
-                                   uint8_t *frame, uint16_t *frame_length)
+static void W5500_BuildStatusFrame(uint8_t type, uint8_t arm_index,
+                                   uint32_t sequence, uint8_t *frame,
+                                   uint16_t *frame_length)
 {
     uint16_t payload_length = (type == BR_TYPE_JOINT_FEEDBACK) ? BR_JOINT_FEEDBACK_PAYLOAD : 0U;
 
@@ -68,11 +69,11 @@ static void W5500_BuildStatusFrame(uint8_t type, uint32_t sequence,
 
     if (type == BR_TYPE_JOINT_FEEDBACK)
     {
-        frame[10] = ARM_RARM_INDEX;
+        frame[10] = arm_index;
         for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; joint++)
         {
             W5500_WriteFloat32BE(&frame[11U + joint * 4U],
-                                 arm_feedback_angle[ARM_RARM_INDEX][joint]);
+                                 arm_feedback_angle[arm_index][joint]);
         }
     }
 
@@ -87,10 +88,16 @@ static void W5500_SendStatusFrames(void)
     uint8_t frame[W5500_JOINT_FRAME_SIZE];
     uint16_t frame_length;
 
-    W5500_BuildStatusFrame(BR_TYPE_LINK_TEST, ++s_udp_tx_sequence, frame, &frame_length);
+    W5500_BuildStatusFrame(BR_TYPE_LINK_TEST, 0U, ++s_udp_tx_sequence,
+                           frame, &frame_length);
     (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
 
-    W5500_BuildStatusFrame(BR_TYPE_JOINT_FEEDBACK, ++s_udp_tx_sequence, frame, &frame_length);
+    W5500_BuildStatusFrame(BR_TYPE_JOINT_FEEDBACK, ARM_LARM_INDEX,
+                           ++s_udp_tx_sequence, frame, &frame_length);
+    (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
+
+    W5500_BuildStatusFrame(BR_TYPE_JOINT_FEEDBACK, ARM_RARM_INDEX,
+                           ++s_udp_tx_sequence, frame, &frame_length);
     (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
 }
 

@@ -468,11 +468,6 @@ bool J4310_OnFrame(j4310_t *motor,
     raw_position_rad = motor->direction * J4310_UintToFloat(position, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
     motor->feedback.position_rad = raw_position_rad;
     motor->position_tracking_valid = true;
-    if (motor->set_zero_position_request != 0U &&
-        fabsf(raw_position_rad) <= J4310_ZERO_POSITION_TOLERANCE_RAD)
-    {
-        motor->feedback.position_rad = 0.0f;
-    }
     motor->last_raw_position_rad = raw_position_rad;
     motor->feedback.speed_rad_s = J4310_UintToFloat(speed, -J4310_SPEED_MAX, J4310_SPEED_MAX, 12U);
     motor->feedback.torque_nm = J4310_UintToFloat(torque, -J4310_TORQUE_MAX, J4310_TORQUE_MAX, 12U);
@@ -637,12 +632,6 @@ bool J4310_BuildControlFrame(j4310_t *motor,
 
     if (motor->set_zero_position_request != 0U)
     {
-        if (!motor->zero_disable_sent)
-        {
-            J4310_BuildDisable(motor, frame);
-            motor->zero_disable_sent = true;
-            return true;
-        }
         if (!motor->zero_command_sent)
         {
             J4310_BuildSpecial(motor, J4310_SET_ZERO, frame);
@@ -652,14 +641,9 @@ bool J4310_BuildControlFrame(j4310_t *motor,
         if (motor->feedback.received &&
             fabsf(motor->last_raw_position_rad) <= J4310_ZERO_POSITION_TOLERANCE_RAD)
         {
-            motor->feedback.position_rad = 0.0f;
-            motor->target_position_rad = 0.0f;
-            motor->reference_position_rad = 0.0f;
-            motor->trajectory_start_rad = 0.0f;
             motor->trajectory_pending = false;
             motor->trajectory_active = false;
             motor->set_zero_position_request = 0U;
-            motor->zero_disable_sent = false;
             motor->zero_command_sent = false;
         }
         return true;

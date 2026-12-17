@@ -1,11 +1,8 @@
 *** Using Compiler 'V6.24', folder: 'D:\keil5\ARM\ARMCLANG\Bin'
 Build target 'H723VGT6'
 compiling ethernet.c...
-../User/Mechanism/Chassis/chassis.c(8): warning: In file included from...../User/Algorithm\path.h(620): error: version control conflict marker in file
-  620 | <<<<<<< HEAD
-      | ^
-1 error generated.
-compiling chassis.c...
-"H723VGT6\H723VGT6.axf" - 1 Error(s), 0 Warning(s).
-Target not created.
-Build Time Elapsed:  00:00:03
+linking...
+Program Size: Code=204608 RO-data=17116 RW-data=6112 ZI-data=95856  
+FromELF: creating hex file...
+"H723VGT6\H723VGT6.axf" - 0 Error(s), 0 Warning(s).
+Build Time Elapsed:  00:00:08
