@@ -542,19 +542,19 @@ static void Arm_UpdateDualPoseSequence(void)
     if (dual_pose_sequence_stage == 0U && xarm_pd13_elbow_pending &&
         (int32_t)(HAL_GetTick() - xarm_pd13_elbow_deadline) >= 0)
     {
-        Arm_ApplyDualPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
+        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
         xarm_pd13_elbow_pending = false;
         dual_pose_sequence_stage = 1U;
     }
     else if (dual_pose_sequence_stage == 1U && Arm_DualPoseReached(xarm_pose_pd13))
     {
-        Arm_ApplyDualPose(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
+        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
         dual_pose_sequence_stage = 2U;
     }
     else if (dual_pose_sequence_stage == 2U &&
              Arm_DualPoseReached(xarm_pose_pd13_1))
     {
-        Arm_ApplyDualPose(xarm_pose_pd13_2[ARM_LARM_INDEX],
+        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_2[ARM_LARM_INDEX],
                           xarm_pose_pd13_2[ARM_RARM_INDEX]);
         dual_pose_sequence_stage = 3U;
     }
@@ -573,7 +573,7 @@ static void Arm_UpdateDualPoseSequence(void)
     }
     else if (dual_pose_sequence_stage == 5U)
     {
-        Arm_ApplyDualPose(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
+        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
         dual_pose_sequence_stage = 6U;
     }
     else if (dual_pose_sequence_stage == 6U && Arm_DualPoseReached(xarm_pose_pd13_4))
@@ -836,18 +836,18 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
                 pd13_11_by_arm[arm] = 0U;
                 if (arm == ARM_LARM_INDEX)
                     gpio_pd5 = 1U;
-                Arm_ApplyRemotePose(arm_pose_pd13, false);
+                Arm_ApplyRemotePose(arm_pose_pd13, true);
                 pd15_11_by_arm[arm] = 0U;
             }
             else if (pd13_11_by_arm[arm] == 0U)
             {
                 if (arm == ARM_LARM_INDEX)
                     gpio_pd5 = 1U;
-                Arm_ApplyRemotePose(arm_pose_pd13, false);
+                Arm_ApplyRemotePose(arm_pose_pd13, true);
             }
             else if (pd13_11_by_arm[arm] == 1U)
             {
-                Arm_ApplyRemotePose(arm_pose_pd13_1, false);
+                Arm_ApplyRemotePose(arm_pose_pd13_1, true);
                 pd13_wait_gpio_low[arm] = 1U;
             }
             pd13_11_by_arm[arm] = (pd13_11_by_arm[arm] == 0U) ? 1U : 0U;
@@ -865,7 +865,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             bool gpio_low = (arm == ARM_LARM_INDEX) ? (gpio_pd5 == 0U) : (gpio_pc11 != 0U);
             if (gpio_low)
             {
-                Arm_ApplyRemotePose(arm_pose_pd13_2, false);
+                Arm_ApplyRemotePose(arm_pose_pd13_2, true);
                 pd13_wait_gpio_low[arm] = 0U;
                 pd13_11_by_arm[arm] = 0U;
             }

@@ -19,8 +19,8 @@
 #define ARM_RARM_INDEX 1U
 #define larm ARM_LARM_INDEX
 #define rarm ARM_RARM_INDEX
-#define dcup 0U
-#define ucup 1U
+#define ucup 0U
+#define dcup 1U
 #define ARM1_BOARD_INDEX ARM_LARM_INDEX
 #define ARM2_BOARD_INDEX ARM_RARM_INDEX
 #define ARM_DEG_TO_RAD 0.017453292519943295f
