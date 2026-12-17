@@ -1,119 +1,119 @@
 #ifndef FINAL_TASK_H
-#define FINAL_TASK_H
+#define FINAL_TASK_H /* 与 FINAL_TASK_H 对应的控制或状态参数 */
 
 #include "cmsis_os2.h"
 #include "status_task.h"
 #include "../Mechanism/Upper/arm_config.h"
 #include "../Mechanism/Upper/cup_config.h"
 
-/* ---- 自动流程状态机类型定义 ---- */
-typedef enum { PD11_FIRST_PRESS = 0U, PD11_SECOND_PRESS } pd11_stage_e;
-typedef enum { PD12_FIRST_PRESS = 0U, PD12_SECOND_PRESS } pd12_stage_e;
-typedef enum { PD13_FIRST_PRESS = 0U, PD13_SECOND_PRESS } pd13_stage_e;
-typedef enum { PD15_FIRST_PRESS = 0U, PD15_SECOND_PRESS } pd15_stage_e;
+
+typedef enum { PD11_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_stage_e;
+typedef enum { PD12_FIRST_PRESS = 0U /* 第一次 PD12 按键 */, PD12_SECOND_PRESS /* 第二次 PD12 按键 */ } pd12_stage_e;
+typedef enum { PD13_FIRST_PRESS = 0U /* 第一次 PD13 按键 */, PD13_SECOND_PRESS /* 第二次 PD13 按键 */ } pd13_stage_e;
+typedef enum { PD15_FIRST_PRESS = 0U /* 第一次 PD15 按键 */, PD15_SECOND_PRESS /* 第二次 PD15 按键 */ } pd15_stage_e;
 
 typedef enum
 { 
-    PD13_FLOW_IDLE = 0U, 
-    PD13_FLOW_PREPARE, 
-    PD13_FLOW_PATH, 
-    PD13_FLOW_PLACE 
+    PD13_FLOW_IDLE = 0U, /* 流程空闲或无动作状态 */
+    PD13_FLOW_PREPARE, /* 流程准备阶段 */
+    PD13_FLOW_PATH, /* 路径执行阶段 */
+    PD13_FLOW_PLACE /* 放置动作阶段 */
 } pd13_flow_e;
 typedef enum 
 { 
-    PD14_FLOW_IDLE = 0U, 
-    PD14_FLOW_PREPARE, 
-    PD14_FLOW_PATH, 
-    PD14_FLOW_PLACE,
-    PD14_FLOW_PLACE2,
-    PD14_FLOW_RETURN_ZERO_AND_PATH
+    PD14_FLOW_IDLE = 0U, /* 流程空闲或无动作状态 */
+    PD14_FLOW_PREPARE, /* 流程准备阶段 */
+    PD14_FLOW_PATH, /* 路径执行阶段 */
+    PD14_FLOW_PLACE, /* 放置动作阶段 */
+    PD14_FLOW_PLACE2, /* 放置动作阶段 */
+    PD14_FLOW_RETURN_ZERO_AND_PATH /* 路径执行阶段 */
 } pd14_flow_e;
 
 typedef enum
 {
-    PD11_FLOW_IDLE = 0U,
-    PD11_FLOW_PATH1,
-    PD11_FLOW_PREPARE1,
-    PD11_FLOW_CATCH1,
-    PD11_FLOW_MOTOR1,
-    PD11_FLOW_WAIT_SECOND,
-    PD11_FLOW_WAIT_SECOND2,
-    PD11_FLOW_WAIT_SECOND_CUP,
-    PD11_FLOW_PATH2,
-    PD11_FLOW_CATCH2,
-    PD11_FLOW_CATCH3,
-    PD11_FLOW_CATCH4,
-    PD11_FLOW_CATCH5,
-    PD11_FLOW_MOTOR2,
-    PD11_FLOW_HOLD2,
-    PD11_FLOW_RETURN_PREPARE,
-    PD11_FLOW_RETURN
+    PD11_FLOW_IDLE = 0U, /* 流程空闲或无动作状态 */
+    PD11_FLOW_PATH1, /* 路径执行阶段 */
+    PD11_FLOW_PREPARE1, /* 流程准备阶段 */
+    PD11_FLOW_CATCH1, /* 抓取动作阶段 */
+    PD11_FLOW_MOTOR1, /* 电机动作阶段 */
+    PD11_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
+    PD11_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */
+    PD11_FLOW_WAIT_SECOND_CUP, /* 等待条件满足阶段 */
+    PD11_FLOW_PATH2, /* 路径执行阶段 */
+    PD11_FLOW_CATCH2, /* 抓取动作阶段 */
+    PD11_FLOW_CATCH3, /* 抓取动作阶段 */
+    PD11_FLOW_CATCH4, /* 抓取动作阶段 */
+    PD11_FLOW_CATCH5, /* 抓取动作阶段 */
+    PD11_FLOW_MOTOR2, /* 电机动作阶段 */
+    PD11_FLOW_HOLD2, /* 枚举对应的流程状态 */
+    PD11_FLOW_RETURN_PREPARE, /* 流程准备阶段 */
+    PD11_FLOW_RETURN /* 返回初始位置阶段 */
 } pd11_flow_e;
 
 typedef enum
 {
-    PD12_FLOW_IDLE = 0U,
-    PD12_FLOW_PATH1,
-    PD12_FLOW_PREPARE1,
-    PD12_FLOW_CATCH1,
-    PD12_FLOW_MOTOR1,
-    PD12_FLOW_WAIT_SECOND,
-    PD12_FLOW_WAIT_SECOND2,
-    PD12_FLOW_WAIT_SECOND_CUP,
-    PD12_FLOW_PATH2,
-    PD12_FLOW_CATCH2,
-    PD12_FLOW_CATCH3,
-    PD12_FLOW_CATCH4,
-    PD12_FLOW_MOTOR2,
-    PD12_FLOW_HOLD2,
-    PD12_FLOW_RETURN_PREPARE,
-    PD12_FLOW_RETURN,
-    PD12_FLOW_RETURN2
+    PD12_FLOW_IDLE = 0U, /* 流程空闲或无动作状态 */
+    PD12_FLOW_PATH1, /* 路径执行阶段 */
+    PD12_FLOW_PREPARE1, /* 流程准备阶段 */
+    PD12_FLOW_CATCH1, /* 抓取动作阶段 */
+    PD12_FLOW_MOTOR1, /* 电机动作阶段 */
+    PD12_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
+    PD12_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */
+    PD12_FLOW_WAIT_SECOND_CUP, /* 等待条件满足阶段 */
+    PD12_FLOW_PATH2, /* 路径执行阶段 */
+    PD12_FLOW_CATCH2, /* 抓取动作阶段 */
+    PD12_FLOW_CATCH3, /* 抓取动作阶段 */
+    PD12_FLOW_CATCH4, /* 抓取动作阶段 */
+    PD12_FLOW_MOTOR2, /* 电机动作阶段 */
+    PD12_FLOW_HOLD2, /* 枚举对应的流程状态 */
+    PD12_FLOW_RETURN_PREPARE, /* 流程准备阶段 */
+    PD12_FLOW_RETURN, /* 返回初始位置阶段 */
+    PD12_FLOW_RETURN2 /* 返回初始位置阶段 */
 } pd12_flow_e;
 
 typedef enum
 {
-    PD15_FLOW_IDLE = 0U,
-    PD15_FLOW_ARM1,
-    PD15_FLOW_ARM2,
-    PD15_FLOW_LASER_DELAY,
-    PD15_FLOW_PATH,
-    PD15_FLOW_ARM_PREPARE,
-    PD15_FLOW_ARM_PREPARE2,
-    PD15_FLOW_PREPARE,
-    PD15_FLOW_DONE
+    PD15_FLOW_IDLE = 0U, /* 流程空闲或无动作状态 */
+    PD15_FLOW_ARM1, /* 机械臂动作阶段 */
+    PD15_FLOW_ARM2, /* 机械臂动作阶段 */
+    PD15_FLOW_LASER_DELAY, /* 激光检测等待阶段 */
+    PD15_FLOW_PATH, /* 路径执行阶段 */
+    PD15_FLOW_ARM_PREPARE, /* 流程准备阶段 */
+    PD15_FLOW_ARM_PREPARE2, /* 流程准备阶段 */
+    PD15_FLOW_PREPARE, /* 流程准备阶段 */
+    PD15_FLOW_DONE /* 流程完成状态 */
 } pd15_flow_e;
 
-enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD13 = 13U, AUTO_KEY_PD14 = 14U, AUTO_KEY_PD15 = 15U, AUTO_KEY_PA8 = 18U, AUTO_KEY_PA11 = 19U, AUTO_KEY_PA12 = 20U };
+enum { AUTO_KEY_NONE = 0U /* 无自动按键 */, AUTO_KEY_PD10 = 10U /* PD10 自动按键 */, AUTO_KEY_PD11 = 11U /* PD11 自动按键 */, AUTO_KEY_PD12 = 12U /* PD12 自动按键 */, AUTO_KEY_PD13 = 13U /* PD13 自动按键 */, AUTO_KEY_PD14 = 14U /* PD14 自动按键 */, AUTO_KEY_PD15 = 15U /* PD15 自动按键 */, AUTO_KEY_PA8 = 18U /* PA8 自动按键 */, AUTO_KEY_PA11 = 19U /* PA11 自动按键 */, AUTO_KEY_PA12 = 20U /* PA12 自动按键 */ };
 
-extern osThreadId_t Final_TaskHandle;
-extern osThreadId_t Status_TaskHandle;
-extern osThreadId_t SuctionCup_TaskHandle;
-extern osThreadId_t Arm_TaskHandle;
-extern osThreadId_t Chassis_TaskHandle;
-extern send_to_final_t g_final_state;
-extern volatile uint8_t final_depth_block_detected;
-extern volatile uint8_t final_chassis_approach_active;
-/* 自动模式下 PA8 选中的机械臂：ARM_LARM_INDEX=左臂（默认），ARM_RARM_INDEX=右臂 */
-extern volatile uint8_t final_auto_selected_arm;
+extern osThreadId_t Final_TaskHandle; /* 与 Final_TaskHandle 对应的控制或状态参数 */
+extern osThreadId_t Status_TaskHandle; /* 与 Status_TaskHandle 对应的控制或状态参数 */
+extern osThreadId_t SuctionCup_TaskHandle; /* 夹持或吸盘控制状态 */
+extern osThreadId_t Arm_TaskHandle; /* 机械臂对应关节控制参数 */
+extern osThreadId_t Chassis_TaskHandle; /* 与 Chassis_TaskHandle 对应的控制或状态参数 */
+extern send_to_final_t g_final_state; /* 与 g_final_state 对应的控制或状态参数 */
+extern volatile uint8_t final_depth_block_detected; /* 与 final_depth_block_detected 对应的控制或状态参数 */
+extern volatile uint8_t final_chassis_approach_active; /* 功能使能或流程状态标志 */
+
+extern volatile uint8_t final_auto_selected_arm; /* 机械臂对应关节控制参数 */
 
 void auto_arm(Arm_act_t action);
 void auto_cup(cup_act_t action);
 
 void Final_Task(void *argument);
 
-#define FINAL_ROOT_ROTATE_JOINT    ARM_JOINT_ROTATION
-#define FINAL_PA11_ROOT_FIRST_DEG  180.0f
-#define FINAL_PA11_ROOT_SECOND_DEG 0.0f
-#define FINAL_PA12_ROOT_FIRST_DEG  90.0f
-#define FINAL_PA12_ROOT_SECOND_DEG (-90.0f)
+#define FINAL_ROOT_ROTATE_JOINT    ARM_JOINT_ROTATION /* 机械臂对应关节控制参数 */
+#define FINAL_PA11_ROOT_FIRST_DEG  180.0f /* 机械臂对应关节控制参数 */
+#define FINAL_PA11_ROOT_SECOND_DEG 0.0f /* 机械臂对应关节控制参数 */
+#define FINAL_PA12_ROOT_FIRST_DEG  90.0f /* 机械臂对应关节控制参数 */
+#define FINAL_PA12_ROOT_SECOND_DEG (-90.0f) /* 机械臂对应关节控制参数 */
 
-#define FINAL_PD13_VALVE_PULSE_MS  100U
+#define FINAL_PD13_VALVE_PULSE_MS  100U /* 夹持或吸盘控制状态 */
 
-#define FINAL_PD14_VALVE_PULSE_MS  100U
-#define FINAL_PD14_PLACE_DELAY_MS  400U
-#define FINAL_PD14_SHOULDER_LEAD_MS 400U
+#define FINAL_PD14_VALVE_PULSE_MS  100U /* 夹持或吸盘控制状态 */
+#define FINAL_PD14_PLACE_DELAY_MS  400U /* 动作定时基准或截止时间 */
+#define FINAL_PD14_SHOULDER_LEAD_MS 400U /* 机械臂对应关节控制参数 */
 
-#define FINAL_ARM_POSE_TIMEOUT_MS 1000U
+#define FINAL_ARM_POSE_TIMEOUT_MS 1000U /* 机械臂预设姿态关节角数组 */
 
 #endif

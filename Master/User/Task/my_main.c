@@ -26,15 +26,15 @@ j4310_t j4310_larm, j4310_rarm, j4310_ucup;
 rs05_t rs05_ucup;
 rs01_t rs01_rarm;
 
-volatile Error_Code g_error_code = ERROR_CODE_NONE;
-volatile const char *g_error_handler_file = NULL;
-volatile uint32_t g_error_handler_line = 0U;
-volatile uint32_t g_error_handler_return_address = 0U;
-volatile uint32_t g_error_handler_ipsr = 0U;
-volatile uint32_t g_error_handler_cfsr = 0U;
-volatile uint32_t g_error_handler_hfsr = 0U;
-volatile uint32_t g_error_handler_bfar = 0U;
-volatile uint32_t g_error_handler_mmfar = 0U;
+volatile Error_Code g_error_code = ERROR_CODE_NONE; /* 与 ERROR_CODE_NONE 对应的控制或状态参数 */
+volatile const char *g_error_handler_file = NULL; /* 与 NULL 对应的控制或状态参数 */
+volatile uint32_t g_error_handler_line = 0U; /* 错误处理发生源代码行号 */
+volatile uint32_t g_error_handler_return_address = 0U; /* 错误处理返回地址 */
+volatile uint32_t g_error_handler_ipsr = 0U; /* 错误处理时的中断状态寄存器值 */
+volatile uint32_t g_error_handler_cfsr = 0U; /* 错误处理时的配置故障状态寄存器值 */
+volatile uint32_t g_error_handler_hfsr = 0U; /* 错误处理时的硬故障状态寄存器值 */
+volatile uint32_t g_error_handler_bfar = 0U; /* 错误处理时的总线故障地址 */
+volatile uint32_t g_error_handler_mmfar = 0U; /* 错误处理时的存储管理故障地址 */
 
 void Error_FaultCapture(Error_Code code, uint32_t *stack)
 {

@@ -11,30 +11,30 @@
 #include <stdbool.h>
 #include <string.h>
 
-osMessageQueueId_t Chassis_QueueHandle;
-osMessageQueueId_t Arm_QueueHandle;
-osMessageQueueId_t Climb_QueueHandle;
-osMessageQueueId_t Cup_QueueHandle;
-osMessageQueueId_t Final_QueueHandle;
+osMessageQueueId_t Chassis_QueueHandle; /* 底盘任务消息队列句柄 */
+osMessageQueueId_t Arm_QueueHandle; /* 机械臂任务消息队列句柄 */
+osMessageQueueId_t Climb_QueueHandle; /* 爬升任务消息队列句柄 */
+osMessageQueueId_t Cup_QueueHandle; /* 杯体任务消息队列句柄 */
+osMessageQueueId_t Final_QueueHandle; /* 最终流程任务消息队列句柄 */
 
-volatile uint8_t gpio_pb6 = 0U;
-volatile uint8_t gpio_pb7 = 0U;
-volatile uint8_t gpio_pd7 = 0U;
-volatile uint8_t gpio_pd1 = 0U;
-volatile uint8_t gpio_pd3 = 0U;
-volatile uint8_t gpio_pd4 = 0U;
-volatile uint8_t gpio_pd5 = 0U;
-volatile uint8_t gpio_pd0 = 0U;
-volatile uint8_t gpio_pd11 = 0U;
-volatile uint8_t gpio_pc10 = 0U;
-volatile uint8_t gpio_pc11 = 0U;
+volatile uint8_t gpio_pb6 = 0U; /* PB6 引脚输出状态 */
+volatile uint8_t gpio_pb7 = 0U; /* PB7 引脚输出状态 */
+volatile uint8_t gpio_pd7 = 0U; /* PD7 引脚输出状态 */
+volatile uint8_t gpio_pd1 = 0U; /* PD1 引脚输出状态 */
+volatile uint8_t gpio_pd3 = 0U; /* PD3 引脚输出状态 */
+volatile uint8_t gpio_pd4 = 0U; /* PD4 引脚输出状态 */
+volatile uint8_t gpio_pd5 = 0U; /* PD5 引脚输出状态 */
+volatile uint8_t gpio_pd0 = 0U; /* PD0 引脚输出状态 */
+volatile uint8_t gpio_pd11 = 0U; /* PD11 引脚输出状态 */
+volatile uint8_t gpio_pc10 = 0U; /* PC10 引脚输出状态 */
+volatile uint8_t gpio_pc11 = 0U; /* PC11 引脚输出状态 */
 
-volatile uint8_t gpio_pa8 = 0U;
-volatile uint8_t gpio_pc9 = 0U;
-volatile uint8_t gpio_pc8 = 0U;
+volatile uint8_t gpio_pa8 = 0U; /* PA8 引脚输出状态 */
+volatile uint8_t gpio_pc9 = 0U; /* PC9 引脚输出状态 */
+volatile uint8_t gpio_pc8 = 0U; /* PC8 引脚输出状态 */
 
-static uint32_t status_sequence;
-static bool planned_yaw_initialized;
+static uint32_t status_sequence; /* 通信或动作状态序号，用于检测消息新旧和流程推进 */
+static bool planned_yaw_initialized; /* 底盘规划航向角初始化状态 */
 
 status_common_t common = {
     .chassis_status = {
@@ -47,9 +47,9 @@ chassis_walk_t chassis_walk = {
     .x = 0.35f, .y = 0.35f
 };
 
-uint8_t gpio_pa8_flag;
-uint8_t gpio_pc8_flag;
-uint8_t gpio_pc9_flag;
+uint8_t gpio_pa8_flag; /* PA8 引脚输出状态 */
+uint8_t gpio_pc8_flag; /* PC8 引脚输出状态 */
+uint8_t gpio_pc9_flag; /* PC9 引脚输出状态 */
 
 void Status_InitGpio(void)
 {
@@ -114,10 +114,10 @@ void Queue_Init(void)
 
 void motor_to_world_speed(DJI_Board *real, status_common_t * common)
 {
-    float w0 = real->wheel_speed_mps[0];
-    float w1 = real->wheel_speed_mps[1];
-    float w2 = -real->wheel_speed_mps[2];
-    float w3 = -real->wheel_speed_mps[3];
+    float w0 = real->wheel_speed_mps[0]; /* 按索引存储的 wheel_speed_mps 数据数组 */
+    float w1 = real->wheel_speed_mps[1]; /* 按索引存储的 wheel_speed_mps 数据数组 */
+    float w2 = -real->wheel_speed_mps[2]; /* 按索引存储的 wheel_speed_mps 数据数组 */
+    float w3 = -real->wheel_speed_mps[3]; /* 按索引存储的 wheel_speed_mps 数据数组 */
 
     common->current_speed.vx = (w0 + w1 + w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
