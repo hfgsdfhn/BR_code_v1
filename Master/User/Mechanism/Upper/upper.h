@@ -88,4 +88,7 @@ void Upper_SetArmIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes
 bool apply_arm(uint8_t arm, uint8_t joint_index, float target_degrees);
 bool apply_cup(uint8_t cup, uint8_t index, float target_degrees);
 
+#define ARM_IK_JOG_SPEED_CM_S 30.0f
+#define ARM_IK_VERTICAL_PITCH_RAD (-90.0f * ARM_DEG_TO_RAD)
+#define ARM_IK_PITCH_SPEED_RAD_S (30.0f * ARM_DEG_TO_RAD)
 #endif

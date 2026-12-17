@@ -1,4 +1,4 @@
-﻿
+
 #include "ethernet.h"
 #include "my_main.h"
 #include "upper.h"
@@ -90,8 +90,6 @@ void My_Init(void)
     j4310_ucup.set_zero_position_request = 0U;
 
     M2006_Init(&m2006_larm, &hfdcan2, 1U, -1);
-
-
     RS00_Init(&rs00_larm[0], &hfdcan2, 2U, 1);
     RS00_Init(&rs00_larm[1], &hfdcan2, 3U, 1);
     J4310_Init(&j4310_larm, &hfdcan2, 4U, 4U, -1);

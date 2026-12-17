@@ -1,0 +1,197 @@
+﻿static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
+{
+    static uint16_t previous_keys;
+    static bool previous_keys_valid;
+    static bool previous_pa5;
+    uint16_t keys;
+    uint16_t pressed;
+    bool pa5;
+
+    if (status == NULL)
+        return;
+
+    if (PC3 != 0U)
+    {
+        previous_keys_valid = false;
+        return;
+    }
+
+    bool pa6_low_mode = (status->remote.switch_state & (1U << 0U)) != 0U;
+    bool pa5_high_mode = (status->remote.switch_state & (1U << 1U)) == 0U;
+    if (!pa6_low_mode || !pa5_high_mode)
+    {
+        previous_keys_valid = false;
+        Cup_ResetAction();
+        return;
+    }
+
+    keys = (uint16_t)status->remote.key[0];
+    keys |= (uint16_t)((status->remote.key[1] & 1U) << 8U);
+
+    if (!previous_keys_valid)
+    {
+        previous_keys = keys;
+        previous_keys_valid = true;
+        return;
+    }
+
+    pressed = (uint16_t)(keys & (uint16_t)~previous_keys);
+    pa5 = ((status->remote.switch_state & (1U << 1U)) != 0U);
+    if (pa5 != previous_pa5)
+        Cup_ResetAction();
+    previous_pa5 = pa5;
+
+    if ((pressed & (1U << 2U)) != 0U)
+        suction_enable ^= 1U;
+
+    if ((pressed & (1U << 0U)) != 0U)
+    {
+        bool cup_release_wait = ((cup_act == CUP_ACT_PD14) || (cup_act == CUP_ACT_PD15)) &&
+                                (cup_act_step == 3U);
+        k0_press_step ^= 1U;
+        Cup_ToggleValveGroups();
+        if (cup_release_wait)
+        {
+            pd10_release_tick = HAL_GetTick();
+            cup_act_step = 4U;
+        }
+        else
+        {
+            Cup_ResetAction();
+        }
+    }
+
+    if ((pressed & (1U << 1U)) != 0U)
+    {
+        Cup_ResetAction();
+        cup_act = CUP_ACT_PD11;
+        cup_act_step = 0U;
+        k0_press_step = 0U;
+        pd13_press_step = 0U;
+        pd14_press_step = 0U;
+        pd15_press_step = 0U;
+        pa8_press_step = 0U;
+        gpio_pd7 = 0U;
+        gpio_pb6 = 0U;
+        gpio_pb7 = 0U;
+        gpio_pd4 = 0U;
+        gpio_pd3 = 0U;
+        suction_target[ucup][2U] = 0.0f;
+        suction_target[dcup][2U] = 0.0f;
+        Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
+    }
+
+    if ((pressed & (1U << 3U)) != 0U)
+    {
+        bool pd13_first_press = (pd13_press_step == 0U);
+        bool pd13_prepare_done_saved = pd13_prepare_done;
+
+        Cup_ResetAction();
+        pd13_prepare_done = pd13_prepare_done_saved;
+        pd14_press_step = 0U;
+        pd15_press_step = 0U;
+        k0_press_step = 0U;
+        pa8_press_step = 0U;
+        cup_act = CUP_ACT_PD13;
+        pd13_press_step = pd13_first_press ? 1U : 0U;
+        pa8_press_step = 0U;
+        gpio_pd7 = 1U;
+        gpio_pb6 = 1U;
+        gpio_pb7 = 0U;
+        gpio_pd4 = 0U;
+
+        if (pd13_first_press)
+        {
+            gpio_pd3 = 0U;
+            suction_target[ucup][2U] = 0.0f;
+            suction_target[dcup][2U] = 0.0f;
+            cup_act_step = 0U;
+        }
+        else
+        {
+            gpio_pd3 = 1U;
+            suction_target[ucup][2U] = 78.0f;
+            pd13_dcup_delay_tick = HAL_GetTick();
+            pd13_dcup_delay_pending = true;
+            cup_act_step = 2U;
+        }
+    }
+
+    if ((pressed & (1U << 4U)) != 0U)
+    {
+        bool second_press = (pd14_press_step != 0U);
+        pd14_press_step = second_press ? 0U : 1U;
+        Cup_ResetAction();
+        pd15_press_step = 0U;
+        pa8_press_step = 0U;
+        gpio_pd3 = second_press ? 0U : 1U;
+        suction_target[ucup][2U] = 0.0f;
+        suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
+        if (!second_press)
+            Cup_SetTarget(330.0f, 830.0f, 95.0f, 100.0f);
+        k0_press_step = 0U;
+        cup_act = CUP_ACT_PD14;
+        cup_act_step = second_press ? 2U : 0U;
+    }
+
+    if ((pressed & (1U << 5U)) != 0U)
+    {
+        bool second_press = (pd15_press_step != 0U);
+        pd15_press_step = second_press ? 0U : 1U;
+        Cup_ResetAction();
+        pd14_press_step = 0U;
+        pa8_press_step = 0U;
+        gpio_pd3 = second_press ? 0U : 1U;
+        suction_target[ucup][2U] = 0.0f;
+        suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
+        if (!second_press)
+            Cup_SetTarget(330.0f, 830.0f, 95.0f, 100.0f);
+        k0_press_step = 0U;
+        cup_act = CUP_ACT_PD15;
+        cup_act_step = second_press ? 2U : 0U;
+    }
+
+    if ((pressed & (1U << 6U)) != 0U)
+    {
+        bool first_press = (pa8_press_step == 0U);
+        bool initial_home_pose = !pa8_initial_home_pose_done;
+        pa8_press_step = first_press ? 1U : 0U;
+        Cup_ResetAction();
+        pd14_press_step = 0U;
+        pd15_press_step = 0U;
+        k0_press_step = 0U;
+        pd13_press_step = 0U;
+        cup_act = CUP_ACT_PA8;
+        cup_act_step = first_press ? 0U : 2U;
+        gpio_pd7 = 1U;
+        gpio_pb6 = 1U;
+        gpio_pb7 = 0U;
+        gpio_pd4 = 0U;
+        gpio_pd3 = first_press ? 0U : 1U;
+        suction_target[ucup][2U] = first_press ? 0.0f : 78.0f;
+        if (first_press)
+        {
+            suction_target[dcup][2U] = 0.0f;
+        }
+        else
+        {
+            pa8_dcup_delay_tick = HAL_GetTick();
+            pa8_dcup_delay_pending = true;
+        }
+        pa8_home_pose_pending = first_press;
+        if (initial_home_pose)
+        {
+            pa8_initial_home_pose_done = true;
+            Cup_SetTarget(5.0f, 125.0f, 95.0f, 100.0f);
+        }
+    }
+
+    if ((pressed & (1U << 7U)) != 0U)
+        Cup_HandlePa11Pa12Press(CUP_ACT_PA11);
+    else if ((pressed & (1U << 8U)) != 0U)
+        Cup_HandlePa11Pa12Press(CUP_ACT_PA12);
+
+    previous_keys = keys;
+}
+
+

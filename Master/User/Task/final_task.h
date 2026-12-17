@@ -84,7 +84,7 @@ typedef enum
     PD15_FLOW_DONE
 } pd15_flow_e;
 
-enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD13 = 13U, AUTO_KEY_PD14 = 14U, AUTO_KEY_PD15 = 15U };
+enum { AUTO_KEY_NONE = 0U, AUTO_KEY_PD10 = 10U, AUTO_KEY_PD11 = 11U, AUTO_KEY_PD12 = 12U, AUTO_KEY_PD13 = 13U, AUTO_KEY_PD14 = 14U, AUTO_KEY_PD15 = 15U, AUTO_KEY_PA8 = 18U, AUTO_KEY_PA11 = 19U, AUTO_KEY_PA12 = 20U };
 
 extern osThreadId_t Final_TaskHandle;
 extern osThreadId_t Status_TaskHandle;
@@ -101,5 +101,19 @@ void auto_arm(Arm_act_t action);
 void auto_cup(cup_act_t action);
 
 void Final_Task(void *argument);
+
+#define FINAL_ROOT_ROTATE_JOINT    ARM_JOINT_ROTATION
+#define FINAL_PA11_ROOT_FIRST_DEG  180.0f
+#define FINAL_PA11_ROOT_SECOND_DEG 0.0f
+#define FINAL_PA12_ROOT_FIRST_DEG  90.0f
+#define FINAL_PA12_ROOT_SECOND_DEG (-90.0f)
+
+#define FINAL_PD13_VALVE_PULSE_MS  100U
+
+#define FINAL_PD14_VALVE_PULSE_MS  100U
+#define FINAL_PD14_PLACE_DELAY_MS  400U
+#define FINAL_PD14_SHOULDER_LEAD_MS 400U
+
+#define FINAL_ARM_POSE_TIMEOUT_MS 1000U
 
 #endif

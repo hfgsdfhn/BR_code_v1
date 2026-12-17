@@ -79,4 +79,10 @@ void Arm_Task(void *argument);
 void Arm_OnFrame(const can_frame_t *frame);
 bool Arm_TxQueueInit(void);
 
+#define ARM_PAIR_PULSE_MS 100U
+
+#define ARM_STAGED_SHOULDER_LEAD_MS 200U
+#define ARM_PD13_SHOULDER_LEAD_MS 500U
+#define ARM_POSE_REACH_TIMEOUT_MS 1500U
+
 #endif

@@ -50,8 +50,28 @@ typedef struct
     uint8_t started;
 } cup_reach_timer_t;
 
+typedef enum
+{
+    CUP_WAIT_INITIAL_125,
+    CUP_WAIT_780,
+    CUP_WAIT_DCUP_200,
+    CUP_WAIT_50,
+    CUP_WAIT_DCUP_360,
+    CUP_WAIT_BEFORE_RELEASE,
+    CUP_WAIT_AFTER_RELEASE,
+    CUP_WAIT_PA12_FINAL,
+    CUP_WAIT_SECOND_PRESS,
+    CUP_WAIT_SECOND_PA11_PD7,
+    CUP_WAIT_SECOND_PD7,
+    CUP_WAIT_SECOND_PB7
+} cup_wait_step_t;
+
 extern volatile uint32_t cup_command_epoch;
 bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached);
+bool Cup_Reached(float ux, float dx, float uy, float dy);
+bool Cup_AxisReached(unsigned side, unsigned axis, float target);
+bool Cup_M3508Reached(float minimum, float maximum);
+bool Cup_J4310Reached(float target);
 
 extern volatile float suction_feedback_angle[2][3];
 extern volatile float stp23l_up_distance_cm;
@@ -72,4 +92,5 @@ void SuctionCup_Service(void);
 void Cup_SetTarget(float ux, float dx, float uy, float dy);
 
 void SuctionCup_Task(void *argument);
+#define CUP_DCUP_SECOND_PRESS_DELAY_MS 100U
 #endif
