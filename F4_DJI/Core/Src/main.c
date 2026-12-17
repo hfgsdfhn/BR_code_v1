@@ -95,16 +95,16 @@ int main(void)
   MX_TIM7_Init();
   MX_TIM10_Init();
   /* USER CODE BEGIN 2 */
-  My_Init();
   if ((CAN1_init() != HAL_OK) || (CAN2_init() != HAL_OK))
   {
     Error_Handler();
   }
   if ((HAL_TIM_Base_Start_IT(&htim6) != HAL_OK) ||
-      (HAL_TIM_Base_Start_IT(&htim7) != HAL_OK))
+  (HAL_TIM_Base_Start_IT(&htim7) != HAL_OK))
   {
     Error_Handler();
   }
+  My_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */

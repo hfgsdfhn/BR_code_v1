@@ -116,6 +116,7 @@ void auto_path(send_to_chassis_t *status)
         case GO_TO_SLOPE: // 上斜坡路径
         auto_path_follow(status, GO_TO_SLOPE);
         chassis_status.target_yaw = 1.57f;
+        chassis_status.path_flag  =  STOP_ROLL;
         if(br_path[GO_TO_SLOPE].finished)
         {
             chassis_status.path_flag = RUN_ROLL;
@@ -150,7 +151,7 @@ void auto_path(send_to_chassis_t *status)
                 chassis_status.path_flag = RUN_ROLL;
             }
             break;
-        case BACK_TO_HANDOFF_THEN_BALL_PICKUP: // 回到交接区后移动到拿球点
+        case BACK_TO_HANDOFF_THEN_BALL_PICKUP: //移动到拿球点
             auto_path_follow(status, BACK_TO_HANDOFF_THEN_BALL_PICKUP);
             chassis_status.target_yaw = 0.0f;
             if(br_path[BACK_TO_HANDOFF_THEN_BALL_PICKUP].finished)
@@ -199,7 +200,10 @@ void auto_path(send_to_chassis_t *status)
             break;
         case DUI_KUAI_DADI:             //在交接区对大地块
             if(duikuai(status))
-            chassis_status.path_flag = DIKUAI_OK;
+            {
+                chassis_status.is_path_finish = DIKUAI_OK;
+                path_name = PATH_STATE_NO;
+            }
             break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
@@ -219,8 +223,22 @@ void auto_path(send_to_chassis_t *status)
 
 bool duikuai(send_to_chassis_t *s)
 {
-    if(LEFT_JIGUANG) s->target_speed.vy = T_Speed_Control(s->current_speed.vy,0.5f,0.012f); 
-    if(RIGTH_JIGUANG) s->target_speed.vy =T_Speed_Control(s->current_speed.vy,-0.5f,0.012f); 
-    if(!LEFT_JIGUANG && !RIGTH_JIGUANG) return true;   //对块完成
-    else return false;  //对块没完成
+    static float duikuai_command_vx = 0.0f;
+
+    if (RIGTH_JIGUANG)
+    {
+        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, 0.5f, 0.012f);
+    }
+    else if (LEFT_JIGUANG)
+    {
+        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, -0.5f, 0.012f);
+    }
+    else
+    {
+        duikuai_command_vx = 0.0f;
+        return true;   //对块完成
+    }
+
+    s->target_speed.vx = duikuai_command_vx;
+    return false;  //对块没完成
 }
