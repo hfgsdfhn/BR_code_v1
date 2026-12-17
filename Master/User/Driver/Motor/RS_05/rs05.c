@@ -543,11 +543,6 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor)
 {
     if (motor == NULL)
         return;
-    motor->continuous_position = 0.0f;
-    motor->position = 0.0f;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->target = 0.0f;
     motor->trajectory_pending = false;
     motor->trajectory_active = false;
     motor->mechanical_zero_request = false;

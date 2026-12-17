@@ -24,6 +24,7 @@
 #define FINAL_ARM_POSE_TIMEOUT_MS 1500U
 
 send_to_final_t g_final_state;
+
 volatile uint8_t final_depth_block_detected = 1U;
 volatile uint8_t final_chassis_approach_active = 0U;
 volatile uint8_t final_auto_control_lock = 0U;

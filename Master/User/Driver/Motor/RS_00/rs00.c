@@ -549,11 +549,6 @@ void RS00_Service(rs00_t *m)
         }
         if (m->feedback_valid && fabsf(m->single_position) <= RS00_ZERO_POSITION_TOLERANCE_RAD)
         {
-            m->continuous_position = 0.0f;
-            m->position = 0.0f;
-            m->hold_position = 0.0f;
-            m->reference_position = 0.0f;
-            m->target = 0.0f;
             m->trajectory_pending = false;
             m->trajectory_active = false;
             m->set_zero_position_request = 0U;
