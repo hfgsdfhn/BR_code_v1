@@ -8,14 +8,14 @@
 #include "chassis_task.h"
 #include "status_task.h"
 #include "final_task.h"
-osThreadId_t Final_TaskHandle;
-osThreadId_t Status_TaskHandle;
-osThreadId_t SuctionCup_TaskHandle;
-osThreadId_t Arm_TaskHandle;
-osThreadId_t Chassis_TaskHandle;
-osThreadId_t can_rx_task_handle;
-osThreadId_t uart_task_handle;
-osThreadId_t udp_task_handle;
+osThreadId_t Final_TaskHandle; /* 与 Final_TaskHandle 对应的控制或状态参数 */
+osThreadId_t Status_TaskHandle; /* 与 Status_TaskHandle 对应的控制或状态参数 */
+osThreadId_t SuctionCup_TaskHandle; /* 夹持或吸盘控制状态 */
+osThreadId_t Arm_TaskHandle; /* 机械臂对应关节控制参数 */
+osThreadId_t Chassis_TaskHandle; /* 与 Chassis_TaskHandle 对应的控制或状态参数 */
+osThreadId_t can_rx_task_handle; /* 与 can_rx_task_handle 对应的控制或状态参数 */
+osThreadId_t uart_task_handle; /* 与 uart_task_handle 对应的控制或状态参数 */
+osThreadId_t udp_task_handle; /* 与 udp_task_handle 对应的控制或状态参数 */
 
 static const osThreadAttr_t final_task_attributes = {
     .name = "Final_Task",

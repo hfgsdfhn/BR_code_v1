@@ -9,9 +9,9 @@
 
 send_to_final_t g_final_state;
 
-volatile uint8_t final_depth_block_detected = 1U;
-volatile uint8_t final_chassis_approach_active = 0U;
-volatile uint8_t final_auto_control_lock = 0U;
+volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检测状态 */
+volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
+volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 
 volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 133.39f, 25.59f, 47.76f, 0.0f},
                                                       {0.0f, 127.81f, 45.57f, 25.49f, 0.0f}};
@@ -20,49 +20,49 @@ volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 138.62f, 29.24f, 4
 volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{45.0f, 84.82f, 86.89f, 35.15f, 0.0f},
                                                     {45.0f, 59.16f, 59.0f, 28.97f, 0.0f}};
 
-volatile uint8_t active_key = AUTO_KEY_NONE;
-volatile pd11_stage_e pd11_stage = PD11_FIRST_PRESS;
-volatile pd12_stage_e pd12_stage = PD12_FIRST_PRESS;
-volatile pd13_stage_e pd13_stage = PD13_FIRST_PRESS;
-volatile pd15_stage_e pd15_stage = PD15_FIRST_PRESS;
-volatile pd11_flow_e pd11_flow = PD11_FLOW_IDLE;
-volatile pd12_flow_e pd12_flow = PD12_FLOW_IDLE;
-volatile pd15_flow_e pd15_flow = PD15_FLOW_IDLE;
-volatile pd13_flow_e pd13_flow = PD13_FLOW_IDLE;
-volatile pd14_flow_e pd14_flow = PD14_FLOW_IDLE;
-static uint32_t pd11_wait_deadline;
-static uint32_t pd12_wait_deadline;
-static uint32_t pd15_wait_deadline;
-static uint8_t pd15_valve_pulse_active;
-static uint32_t pd15_valve_pulse_tick;
-static uint8_t pd15_pose3_staged;
-static uint32_t pd15_pose3_stage_tick;
+volatile uint8_t active_key = AUTO_KEY_NONE; /* 当前自动流程按键 */
+volatile pd11_stage_e pd11_stage = PD11_FIRST_PRESS; /* PD11 按键阶段 */
+volatile pd12_stage_e pd12_stage = PD12_FIRST_PRESS; /* PD12 按键阶段 */
+volatile pd13_stage_e pd13_stage = PD13_FIRST_PRESS; /* PD13 按键阶段 */
+volatile pd15_stage_e pd15_stage = PD15_FIRST_PRESS; /* PD15 按键阶段 */
+volatile pd11_flow_e pd11_flow = PD11_FLOW_IDLE; /* PD11 空闲流程 */
+volatile pd12_flow_e pd12_flow = PD12_FLOW_IDLE; /* PD12 空闲流程 */
+volatile pd15_flow_e pd15_flow = PD15_FLOW_IDLE; /* PD15 空闲流程 */
+volatile pd13_flow_e pd13_flow = PD13_FLOW_IDLE; /* PD13 空闲流程 */
+volatile pd14_flow_e pd14_flow = PD14_FLOW_IDLE; /* PD14 空闲流程 */
+static uint32_t pd11_wait_deadline; /* PD11 流程当前等待动作的截止节拍 */
+static uint32_t pd12_wait_deadline; /* PD12 流程当前等待动作的截止节拍 */
+static uint32_t pd15_wait_deadline; /* PD15 流程当前等待动作的截止节拍 */
+static uint8_t pd15_valve_pulse_active; /* PD15 阀门脉冲输出是否正在进行 */
+static uint32_t pd15_valve_pulse_tick; /* PD15 阀门脉冲开始时刻 */
+static uint8_t pd15_pose3_staged; /* pd15_pose3d 阶段 */
+static uint32_t pd15_pose3_stage_tick; /* PD15 第三个机械臂姿态暂存时刻 */
 
-volatile uint8_t final_auto_selected_arm = ARM_LARM_INDEX;
-static uint8_t pa11_root_stage;
-static uint8_t pa12_root_stage;
-static uint8_t pd13_valve_pulse_active;
-static uint32_t pd13_valve_pulse_tick;
-static uint8_t pd13_place_wait_active;
-static uint32_t pd13_place_wait_tick;
-static uint8_t pd14_place_delay_active;
-static uint32_t pd14_place_delay_tick;
-static uint8_t pd14_valve_pulse_active;
-static uint32_t pd14_valve_pulse_tick;
-static uint8_t pd14_shoulder_lead_active;
-static uint32_t pd14_shoulder_lead_tick;
-static bool pd10_pressed;
-static bool pd11_pressed;
-static bool pd12_pressed;
-static bool pd13_pressed;
-static bool pd14_pressed;
-static bool pd15_pressed;
-static bool pa8_pressed;
-static bool pa11_pressed;
-static bool pa12_pressed;
-static bool pd10_slope_active;
-static bool laser_rising;
-static bool laser_stable_state;
+volatile uint8_t final_auto_selected_arm = ARM_LARM_INDEX; /* 自动流程当前选中的机械臂编号 */
+static uint8_t pa11_root_stage; /* PA11 根部关节往返动作阶段 */
+static uint8_t pa12_root_stage; /* PA12 根部关节往返动作阶段 */
+static uint8_t pd13_valve_pulse_active; /* PD13 阀门脉冲输出是否正在进行 */
+static uint32_t pd13_valve_pulse_tick; /* PD13 阀门脉冲开始时刻 */
+static uint8_t pd13_place_wait_active; /* PD13 放置动作等待是否正在进行 */
+static uint32_t pd13_place_wait_tick; /* PD13 放置动作开始等待时刻 */
+static uint8_t pd14_place_delay_active; /* PD14 放置延时是否正在进行 */
+static uint32_t pd14_place_delay_tick; /* PD14 放置延时开始时刻 */
+static uint8_t pd14_valve_pulse_active; /* PD14 阀门脉冲输出是否正在进行 */
+static uint32_t pd14_valve_pulse_tick; /* PD14 阀门脉冲开始时刻 */
+static uint8_t pd14_shoulder_lead_active; /* PD14 肩部提前动作是否正在进行 */
+static uint32_t pd14_shoulder_lead_tick; /* PD14 肩部提前动作开始时刻 */
+static bool pd10_pressed; /* PD10 按键边沿触发状态 */
+static bool pd11_pressed; /* PD11 按键边沿触发状态 */
+static bool pd12_pressed; /* PD12 按键边沿触发状态 */
+static bool pd13_pressed; /* PD13 按键边沿触发状态 */
+static bool pd14_pressed; /* PD14 按键边沿触发状态 */
+static bool pd15_pressed; /* PD15 按键边沿触发状态 */
+static bool pa8_pressed; /* PA8 按键边沿触发状态 */
+static bool pa11_pressed; /* PA11 按键边沿触发状态 */
+static bool pa12_pressed; /* PA12 按键边沿触发状态 */
+static bool pd10_slope_active; /* PD10 斜坡动作是否正在执行 */
+static bool laser_rising; /* 激光信号是否产生上升沿 */
+static bool laser_stable_state; /* 经过滤波确认的激光稳定状态 */
 
 static void Final_ResetOtherKeys(uint8_t key);
 
@@ -187,7 +187,7 @@ static bool Final_SingleArmPoseReached(uint8_t arm, const volatile float pose[AR
 }
 
 static bool Final_DualArmPoseReached(const volatile float left_pose[ARM_JOINT_COUNT],
-                                 const volatile float right_pose[ARM_JOINT_COUNT])
+                                 const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
 {
     static const volatile float *last_left_pose;
     static const volatile float *last_right_pose;
@@ -294,7 +294,8 @@ static void Final_ProcessPD11(void)
             break;
         case PD11_FLOW_CATCH1:
             Cup_ServiceLFirstCatchStp23l();
-            if(fabsf(common.current_yaw - 1.57) <= 0.05f)path_name = DUI_KUAI_DADI;
+            if(fabsf(common.current_yaw - 1.57f) <= 0.05f)
+            path_name = DUI_KUAI_DADI;
             pd11_flow = PD11_FLOW_WAIT_SECOND;
             break;
         case PD11_FLOW_WAIT_SECOND:
@@ -346,12 +347,12 @@ static void Final_ProcessPD11(void)
         case PD11_FLOW_CATCH2:
             if (Cup_M3508Reached(290.0f, 310.0f))
             {
-                Cup_SetTarget(330.0f, 830.0f, 5.0f, 13.0f);
+                Cup_SetTarget(260.0f, 830.0f, 5.0f, 13.0f);
                 pd11_flow = PD11_FLOW_CATCH3;
             }
             break;
         case PD11_FLOW_CATCH3:
-            if (Cup_Reached(330.0f, 830.0f, 5.0f, 13.0f))
+            if (Cup_Reached(260.0f, 830.0f, 5.0f, 13.0f))
             {
                 suction_target[ucup][2U] = 0.0f;
                 suction_target[dcup][2U] = 0.0f;
@@ -439,8 +440,9 @@ static void Final_ProcessPD12(void)
             }
             break;
         case PD12_FLOW_CATCH1:
-                Cup_ServiceLFirstCatchStp23l();
-            if(fabsf(common.current_yaw - 1.57) <= 0.05f)   path_name = DUI_KUAI_DADI;
+            Cup_ServiceLFirstCatchStp23l();
+            if(fabsf(common.current_yaw - 1.57f) <= 0.05f)   
+            path_name = DUI_KUAI_DADI;
             pd12_flow = PD12_FLOW_WAIT_SECOND;
             break;
         case PD12_FLOW_WAIT_SECOND:
@@ -811,7 +813,7 @@ static void Final_ProcessPA12(void)
 
 static void Final_AutoStep(void)
 {
-    static uint8_t previous_keys[3];
+    static uint8_t previous_keys[3]; /* 按索引存储的 previous_keys 数据数组 */
     static bool previous_keys_valid;
     static bool previous_laser;
     static bool previous_pc3;
@@ -819,8 +821,8 @@ static void Final_AutoStep(void)
 
     static bool laser_candidate;
     static uint8_t laser_count;
-    uint8_t current_keys[3];
-    uint8_t pressed_keys[3];
+    uint8_t current_keys[3]; /* 按 CAN 通道和电机索引存储的电流数据 */
+    uint8_t pressed_keys[3]; /* pressed_keys.ToUpper() 按键状态 */
     bool laser;
     bool leaving_auto;
 

@@ -1,4 +1,4 @@
-﻿#include "chassis_task.h"
+#include "chassis_task.h"
 #include "status_task.h"                                                                                                                                                                                                                                                
 #include "guangdian.h"                                                                                                                                                                                                                                              
 #include "chassis.h"                                                                                                                                                                                                                                                
@@ -201,7 +201,7 @@ void auto_path(send_to_chassis_t *status)
         case DUI_KUAI_DADI:             //在交接区对大地块
             if(duikuai(status))
             {
-                chassis_status.is_path_finish = DIKUAI_OK;
+                chassis_status.is_path_finish = DUI_KUAI_OK;
                 path_name = PATH_STATE_NO;
             }
             break;

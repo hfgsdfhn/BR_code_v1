@@ -10,67 +10,66 @@
 #include "status_task.h"
 #include "upper.h"
 #include "../Communication/xp_djboard.h"
-
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 
-volatile float pd13_stp_normal_speed_rad_s = 25.0f;
-volatile float pd13_stp_decel_speed_rad_s = 20.0f;
-volatile float pd13_stp_decel_distance_cm = 10.0f;
-volatile float pd13_stp_upper_stop_distance_cm = 1.0f;
-volatile float pd13_stp_lower_stop_distance_cm = 2.5f;
+volatile float pd13_stp_normal_speed_rad_s = 25.0f; /* 与 f 对应的控制或状态参数 */
+volatile float pd13_stp_decel_speed_rad_s = 20.0f; /* 与 f 对应的控制或状态参数 */
+volatile float pd13_stp_decel_distance_cm = 10.0f; /* 与 f 对应的控制或状态参数 */
+volatile float pd13_stp_upper_stop_distance_cm = 1.0f; /* 与 f 对应的控制或状态参数 */
+volatile float pd13_stp_lower_stop_distance_cm = 2.5f; /* 与 f 对应的控制或状态参数 */
 
-volatile uint8_t suction_enable = 1U;
-volatile uint8_t j4310_ucup_control_parameter = 0U;
-volatile uint8_t rs05_ucup_control_parameter = 0U;
-volatile float suction_target[2][3] = {{5.0f, 5.0f, 0.0f}, {5.0f, 5.0f, 5.0f}};
-volatile uint32_t cup_command_epoch = 0U;
-volatile uint8_t stp23l_state;
-bool stp23l_started[2];
-bool stp23l_done[2];
-static bool stp23l_drive_speed[2];
+volatile uint8_t suction_enable = 1U; /* 吸盘机构总使能状态 */
+volatile uint8_t j4310_ucup_control_parameter = 0U; /* 上层 J4310 吸盘控制参数选择 */
+volatile uint8_t rs05_ucup_control_parameter = 0U; /* 上层 RS05 吸盘控制参数选择 */
+volatile float suction_target[2][3] = {{5.0f, 5.0f, 0.0f}, {5.0f, 5.0f, 5.0f}}; /* 按执行器和关节索引存储的目标值 */
+volatile uint32_t cup_command_epoch = 0U; /* 杯体控制命令版本计数 */
+volatile uint8_t stp23l_state; /* 杯体机构执行器控制参数 */
+bool stp23l_started[2]; /* 功能使能或流程状态标志 */
+bool stp23l_done[2]; /* 功能使能或流程状态标志 */
+static bool stp23l_drive_speed[2]; /* 执行器速度参数 */
 
-static cup_action_t cup_act;
-static uint8_t cup_act_step;
-static uint8_t pd13_press_step, pd14_press_step, pd15_press_step, pa8_press_step, k0_press_step;
-static uint32_t pd10_release_tick;
-static cup_reach_timer_t pd11_reach_timer;
-static cup_reach_timer_t pd12_reach_timer;
-static uint32_t pd11_delay_tick;
-static uint32_t pd12_delay_tick;
-static bool pa11_second_press_ready;
-static bool pa12_second_press_ready;
+static cup_action_t cup_act; /* 杯体机构执行器控制参数 */
+static uint8_t cup_act_step; /* 杯体机构执行器控制参数 */
+static uint8_t pd13_press_step, pd14_press_step, pd15_press_step, pa8_press_step, k0_press_step; /* 与 k0_press_step 对应的控制或状态参数 */
+static uint32_t pd10_release_tick; /* 动作定时基准或截止时间 */
+static cup_reach_timer_t pd11_reach_timer; /* 执行器轨迹规划时间 */
+static cup_reach_timer_t pd12_reach_timer; /* 执行器轨迹规划时间 */
+static uint32_t pd11_delay_tick; /* 动作定时基准或截止时间 */
+static uint32_t pd12_delay_tick; /* 动作定时基准或截止时间 */
+static bool pa11_second_press_ready; /* 功能使能或流程状态标志 */
+static bool pa12_second_press_ready; /* 功能使能或流程状态标志 */
 
-static bool pd13_prepare_done;
-static bool pd13_prepare_pending; 
-static bool pa8_home_pose_pending;
-static bool pa8_initial_home_pose_done;
-static bool pa8_dcup_delay_pending;
-static uint32_t pa8_dcup_delay_tick;
-static bool pd13_dcup_delay_pending;
-static uint32_t pd13_dcup_delay_tick;
+static bool pd13_prepare_done; /* 功能使能或流程状态标志 */
+static bool pd13_prepare_pending; /* 功能使能或流程状态标志 */
+static bool pa8_home_pose_pending; /* 机械臂预设姿态关节角数组 */
+static bool pa8_initial_home_pose_done; /* 机械臂预设姿态关节角数组 */
+static bool pa8_dcup_delay_pending; /* 功能使能或流程状态标志 */
+static uint32_t pa8_dcup_delay_tick; /* 动作定时基准或截止时间 */
+static bool pd13_dcup_delay_pending; /* 功能使能或流程状态标志 */
+static uint32_t pd13_dcup_delay_tick; /* 动作定时基准或截止时间 */
 static void Cup_ServiceAction(void);
 bool Cup_Reached(float ux, float dx, float uy, float dy);
-static bool suction_position_hold;
-static bool suction_previous_pc3;
-static bool suction_previous_pc3_valid;
-static bool m3508_zero_complete_previous;
-static float suction_pc3_targets[2][3];
+static bool suction_position_hold; /* 夹持或吸盘控制状态 */
+static bool suction_previous_pc3; /* 夹持或吸盘控制状态 */
+static bool suction_previous_pc3_valid; /* 夹持或吸盘控制状态 */
+static bool m3508_zero_complete_previous; /* 关节零点标定状态 */
+static float suction_pc3_targets[2][3]; /* 按执行器和关节索引存储的目标值 */
 
 __ALIGNED(32) volatile float suction_feedback_angle[2][3];
-volatile float stp23l_up_distance_cm;
-volatile float stp23l_down_distance_cm;
+volatile float stp23l_up_distance_cm; /* 杯体机构执行器控制参数 */
+volatile float stp23l_down_distance_cm; /* 杯体机构执行器控制参数 */
 
-static STP23L_Handle up_stp23l;
-static STP23L_Handle down_stp23l;
+static STP23L_Handle up_stp23l; /* 杯体机构执行器控制参数 */
+static STP23L_Handle down_stp23l; /* 杯体机构执行器控制参数 */
 
-volatile uint32_t cup_diag_stp_state;
-volatile uint32_t cup_diag_ucup_skip_offline;
-volatile uint32_t cup_diag_ucup_skip_idle;
-volatile uint32_t cup_diag_ucup_drive;
-volatile float    cup_diag_ucup_distance;
+volatile uint32_t cup_diag_stp_state; /* 杯体机构执行器控制参数 */
+volatile uint32_t cup_diag_ucup_skip_offline; /* 对应执行器 PID 控制增益 */
+volatile uint32_t cup_diag_ucup_skip_idle; /* 对应执行器 PID 控制增益 */
+volatile uint32_t cup_diag_ucup_drive; /* 杯体机构执行器控制参数 */
+volatile float    cup_diag_ucup_distance; /* 杯体机构执行器控制参数 */
 
 void SuctionCup_Init(void)
 {
@@ -101,8 +100,8 @@ void DStp23lRx(const uint8_t *data, uint16_t size)
 
 void Cup_ServiceLFirstCatchStp23l(void)
 {
-    m2006_t *motors[2] = {&m2006_ucup[0], &m2006_dcup[0]};
-    const volatile float *distances[2] = {&stp23l_up_distance_cm, &stp23l_down_distance_cm};
+    m2006_t *motors[2] = {&m2006_ucup[0], &m2006_dcup[0]}; /* 按上下杯机构索引映射的电机或距离对象 */
+    const volatile float *distances[2] = {&stp23l_up_distance_cm, &stp23l_down_distance_cm}; /* 按上下杯机构索引映射的电机或距离对象 */
     unsigned side;
 
     cup_diag_stp_state = stp23l_state;
@@ -137,8 +136,8 @@ void Cup_ServiceLFirstCatchStp23l(void)
     {
         for (side = 0U; side < 2U; ++side)
         {
-            m2006_t *motor = motors[side];
-            float distance = *distances[side];
+            m2006_t *motor = motors[side]; /* 按上下杯机构索引映射的电机或距离对象 */
+            float distance = *distances[side]; /* 按上下杯机构索引映射的电机或距离对象 */
             if (side == 0U)
                 cup_diag_ucup_distance = distance;
             float stp23l_limit_deg = (side == 0U) ? BR_M2006_UPPER_CUP_STP23L_MAX_DEG
@@ -259,12 +258,12 @@ void SuctionCup_OnFrame(const can_frame_t *frame)
 static void SuctionCup_SendGroupFrames(void)
 {
     can_frame_t frame;
-    int16_t can2_current[4] = {0};
-    int16_t can2_high_current[4] = {0};
+    int16_t can2_current[4] = {0}; /* 按 CAN 通道和电机索引存储的电流数据 */
+    int16_t can2_high_current[4] = {0}; /* 按 CAN 通道和电机索引存储的电流数据 */
     static uint32_t last_send_tick;
     uint32_t now = HAL_GetTick();
     float dt_s = M2006_TARGET_UPDATE_PERIOD_S;
-    
+
     if (last_send_tick != 0U)
     {
         dt_s = (float)(uint32_t)(now - last_send_tick) * 0.001f;
@@ -388,7 +387,7 @@ bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached)
 bool Cup_Reached(float ux, float dx, float uy, float dy)
 {
     static cup_reach_timer_t timer;
-    static float last_target[4];
+    static float last_target[4]; /* 按执行器和关节索引存储的目标值 */
     static bool target_valid;
 
     if (!target_valid || last_target[0] != ux || last_target[1] != dx ||
@@ -410,9 +409,9 @@ bool Cup_Reached(float ux, float dx, float uy, float dy)
 
 bool Cup_AxisReached(unsigned side, unsigned axis, float target)
 {
-    static cup_reach_timer_t timers[2][3];
-    static float last_target[2][3];
-    static bool target_valid[2][3];
+    static cup_reach_timer_t timers[2][3]; /* 到位判定使用的历史目标或计时器数组 */
+    static float last_target[2][3]; /* 按执行器和关节索引存储的目标值 */
+    static bool target_valid[2][3]; /* 按执行器和关节索引存储的目标值 */
     bool reached;
 
     if ((side >= 2U) || (axis >= 3U))
@@ -445,7 +444,7 @@ bool Cup_M3508Reached(float minimum, float maximum)
         timer.started = 0U;
     }
 
-    bool reached = suction_feedback_angle[dcup][2U] >= minimum &&
+    bool reached = suction_feedback_angle[dcup][2U] >= minimum && /* 按执行器和关节索引存储的反馈角度 */
                    suction_feedback_angle[dcup][2U] <= maximum &&
                    (maximum - minimum) <= 20.0f;
 
@@ -1123,13 +1122,13 @@ void SuctionCup_Service(void)
             M2006_SetTargetDeferred(&m2006_ucup[0],
                                     motors_enabled ? M2006_MODE_POSITION : M2006_MODE_STOP,
                                     motors_enabled ? suction_target[ucup][0U] : 0.0f);
-        bool down_ready = m2006_dcup[0].feedback_online;
+        bool down_ready = m2006_dcup[0].feedback_online; /* feedback_online 反馈值 */
         if (!stp23l_drive_speed[1U])
             M2006_SetTargetDeferred(&m2006_dcup[0], (drive_allowed && down_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
                                     (drive_allowed && down_ready) ? suction_target[dcup][0U] : 0.0f);
     }
     {
-        float rotation_target = suction_target[ucup][1U];
+        float rotation_target = suction_target[ucup][1U]; /* 按执行器和关节索引存储的目标值 */
         bool rotation_ready = rs05_ucup.feedback_valid;
         bool rotation_returning = rotation_target <= 10.0f &&
                                   suction_feedback_angle[ucup][1U] >= 90.0f;
@@ -1165,10 +1164,10 @@ void SuctionCup_Service(void)
         RS05_Service(&rs05_ucup);
     }
     {
-        float down_rotation_target = suction_target[dcup][1U];
+        float down_rotation_target = suction_target[dcup][1U]; /* 按执行器和关节索引存储的目标值 */
         bool down_rotation_returning = down_rotation_target <= 10.0f &&
                                        suction_feedback_angle[dcup][1U] >= 90.0f;
-        bool down_ready = m2006_dcup[1].feedback_online;
+        bool down_ready = m2006_dcup[1].feedback_online; /* feedback_online 反馈值 */
 
         m2006_dcup[1].trajectory_time_s =
             (down_rotation_target > 100.0f || down_rotation_returning)
@@ -1209,9 +1208,9 @@ void SuctionCup_Service(void)
 
     Cup_ServiceAction();
     SuctionCup_SendGroupFrames();
-                 
+
     {
-        static float previous_target[2][3];
+        static float previous_target[2][3]; /* 按执行器和关节索引存储的目标值 */
         unsigned side;
         unsigned axis;
         uint8_t changed = 0U;

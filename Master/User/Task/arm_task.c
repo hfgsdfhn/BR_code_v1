@@ -10,34 +10,34 @@
 #include <math.h>
 #include <string.h>
 
-osMutexId_t br_mutex;
-volatile float arm_target[2][ARM_JOINT_COUNT];
-volatile float br_mit_tau[2][ARM_JOINT_COUNT];
-volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT];
-volatile uint8_t arm_remote_select;
-volatile uint8_t arm_low_low_mode_enable;
-volatile uint8_t arm_enable = 0U;
-volatile uint8_t arm_debug_ik_success[2];
-volatile uint8_t arm_debug_target_source[2];
-volatile uint8_t arm_debug_online[2];
-volatile uint8_t arm_debug_ik_target_valid[2];
-volatile bool startup_hold_latched[2][ARM_JOINT_COUNT];
-static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
-static uint8_t dual_pose_sequence;
-static uint8_t dual_pose_sequence_stage;
-static bool xarm_pd13_elbow_pending;
-static uint32_t xarm_pd13_elbow_deadline;
-static bool xarm_pd13_4_shoulder_pending;
-static uint32_t xarm_pd13_4_shoulder_deadline;
-static bool xarm_pd13_hold_before_final;
+osMutexId_t br_mutex; /* 与 br_mutex 对应的控制或状态参数 */
+volatile float arm_target[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的目标值 */
+volatile float br_mit_tau[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的力矩参数 */
+volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT]; /* 按左右机械臂索引存储的控制状态 */
+volatile uint8_t arm_remote_select; /* 遥控器输入状态或当前选择对象 */
+volatile uint8_t arm_low_low_mode_enable; /* 功能使能或流程状态标志 */
+volatile uint8_t arm_enable = 0U; /* 机械臂总使能状态 */
+volatile uint8_t arm_debug_ik_success[2]; /* 运行调试诊断状态 */
+volatile uint8_t arm_debug_target_source[2]; /* 执行器目标位置或末端目标坐标 */
+volatile uint8_t arm_debug_online[2]; /* 运行调试诊断状态 */
+volatile uint8_t arm_debug_ik_target_valid[2]; /* 执行器目标位置或末端目标坐标 */
+volatile bool startup_hold_latched[2][ARM_JOINT_COUNT]; /* 按索引存储的 startup_hold_latched 数据数组 */
+static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; /* 按执行器和关节索引存储的目标值 */
+static uint8_t dual_pose_sequence; /* 通信或动作状态序号，用于检测消息新旧和流程推进 */
+static uint8_t dual_pose_sequence_stage; /* 通信或动作状态序号，用于检测消息新旧和流程推进 */
+static bool xarm_pd13_elbow_pending; /* 功能使能或流程状态标志 */
+static uint32_t xarm_pd13_elbow_deadline; /* 动作定时基准或截止时间 */
+static bool xarm_pd13_4_shoulder_pending; /* 功能使能或流程状态标志 */
+static uint32_t xarm_pd13_4_shoulder_deadline; /* 动作定时基准或截止时间 */
+static bool xarm_pd13_hold_before_final; /* 功能使能或流程状态标志 */
 
-volatile uint8_t arm_photo_triggered;
-volatile uint32_t arm_photo_edge_count;
+volatile uint8_t arm_photo_triggered; /* 机械臂对应关节控制参数 */
+volatile uint32_t arm_photo_edge_count; /* 机械臂对应关节控制参数 */
 
-static uint32_t pa8_pulse_deadline;
-static uint8_t pa8_pulse_active;
-static uint32_t pa12_pulse_deadline;
-static uint8_t pa12_pulse_active;
+static uint32_t pa8_pulse_deadline; /* 动作定时基准或截止时间 */
+static uint8_t pa8_pulse_active; /* 功能使能或流程状态标志 */
+static uint32_t pa12_pulse_deadline; /* 动作定时基准或截止时间 */
+static uint8_t pa12_pulse_active; /* 功能使能或流程状态标志 */
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 5.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 5.0f, 0.0f}};
@@ -67,17 +67,17 @@ volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-float br_joint_velocity[2][ARM_JOINT_COUNT];
-bool br_grip[2];
-volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT];
-volatile bool arm_zero_calibration_started[2];
+float br_joint_velocity[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的速度值 */
+bool br_grip[2]; /* 夹持或吸盘控制状态 */
+volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的零点标定状态 */
+volatile bool arm_zero_calibration_started[2]; /* 关节零点标定状态 */
 
-static uint8_t staged_pose_mask;                 
-static uint32_t staged_pose_deadline;
-static const volatile float *staged_pose_row[2]; 
-static uint16_t arm_link_seq;
-static uint32_t arm_link_last_ms;
-static uint8_t arm_link_frame[ARM_LINK_FRAME_MAX];
+static uint8_t staged_pose_mask; /* 机械臂预设姿态关节角数组 */
+static uint32_t staged_pose_deadline; /* 机械臂预设姿态关节角数组 */
+static const volatile float *staged_pose_row[2]; /* 机械臂预设姿态关节角数组 */
+static uint16_t arm_link_seq; /* 机械臂对应关节控制参数 */
+static uint32_t arm_link_last_ms; /* 机械臂对应关节控制参数 */
+static uint8_t arm_link_frame[ARM_LINK_FRAME_MAX]; /* 机械臂对应关节控制参数 */
 
 static void Arm_ServiceOutputPairs(void)
 {
@@ -99,10 +99,10 @@ static void Arm_ResetSoftwareZeros(void);
 static void Arm_StartPowerOnZeroing(void);
 static void Arm_RequestAllJointMechanicalZeros(void);
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
-                                               const volatile float right_pose[ARM_JOINT_COUNT]);
+                                               const volatile float right_pose[ARM_JOINT_COUNT]); /* 按左右机械臂和关节索引存储的预设姿态角 */
 
 void Arm_ApplyDualElbowPose(const volatile float left_pose[ARM_JOINT_COUNT],
-                                    const volatile float right_pose[ARM_JOINT_COUNT])
+                                    const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
 {
     if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
         return;
@@ -113,7 +113,7 @@ void Arm_ApplyDualElbowPose(const volatile float left_pose[ARM_JOINT_COUNT],
 }
 
 static void Arm_ApplyDualShoulderPose(const volatile float left_pose[ARM_JOINT_COUNT],
-                                      const volatile float right_pose[ARM_JOINT_COUNT])
+                                      const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
 {
     if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
         return;
@@ -313,7 +313,7 @@ void Arm_ApplySinglePosePreserveRotation(uint8_t arm, const volatile float pose[
 }
 
 void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
-                              const volatile float right_pose[ARM_JOINT_COUNT])
+                              const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
 {
     if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
         return;
@@ -327,7 +327,7 @@ void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
 }
 
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
-                                               const volatile float right_pose[ARM_JOINT_COUNT])
+                                               const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
 {
     if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
         return;
@@ -574,10 +574,10 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     static uint8_t pd14_11_index = 1U;
     static uint8_t pd14_10_index;
     static uint8_t pd15_11_index;
-    static uint8_t pd13_11_by_arm[2];
-    static uint8_t pd13_wait_gpio_low[2];
-    static uint8_t pd14_11_by_arm[2] = {1U, 1U};
-    static uint8_t pd15_11_by_arm[2];
+    static uint8_t pd13_11_by_arm[2]; /* 按左右机械臂索引存储的控制状态 */
+    static uint8_t pd13_wait_gpio_low[2]; /* 按索引存储的 pd13_wait_gpio_low 数据数组 */
+    static uint8_t pd14_11_by_arm[2] = {1U, 1U}; /* 按左右机械臂索引存储的控制状态 */
+    static uint8_t pd15_11_by_arm[2]; /* 按左右机械臂索引存储的控制状态 */
     static uint8_t pd15_10_index;
     static uint8_t pd13_10_index;
     static uint8_t pa11_rotation_index;
@@ -730,14 +730,14 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         {
             arm_ik_vertical_enabled[arm] ^= 1U;
         }
-           
+
         if (pressed_keys & (1U << 2))
         {
             arm_enable ^= 1U;
             Arm_EnableRemoteIK();
         }
-                                                           
-                                                              
+
+
         uint8_t positive_axes = 0U, negative_axes = 0U;
         if ((current_keys & (1U << 6)) != 0U)
             positive_axes |= (uint8_t)(1U << 0);
