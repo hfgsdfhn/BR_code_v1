@@ -534,12 +534,7 @@ void RS00_Service(rs00_t *m)
         if ((uint32_t)(now - m->last_control_tick) >= 5U)
         {
             m->last_control_tick = now;
-            if (!m->zero_disable_sent)
-            {
-                (void)RS00_BuildSpecial(m, RS00_FALSE);
-                m->zero_disable_sent = true;
-            }
-            else if (!m->zero_command_sent)
+            if (!m->zero_command_sent)
             {
                 (void)RS00_SendSetZero(m);
                 m->zero_command_sent = true;
@@ -552,7 +547,6 @@ void RS00_Service(rs00_t *m)
             m->trajectory_pending = false;
             m->trajectory_active = false;
             m->set_zero_position_request = 0U;
-            m->zero_disable_sent = false;
             m->zero_command_sent = false;
         }
         return;

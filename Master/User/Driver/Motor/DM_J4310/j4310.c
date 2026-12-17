@@ -632,12 +632,6 @@ bool J4310_BuildControlFrame(j4310_t *motor,
 
     if (motor->set_zero_position_request != 0U)
     {
-        if (!motor->zero_disable_sent)
-        {
-            J4310_BuildDisable(motor, frame);
-            motor->zero_disable_sent = true;
-            return true;
-        }
         if (!motor->zero_command_sent)
         {
             J4310_BuildSpecial(motor, J4310_SET_ZERO, frame);
@@ -650,7 +644,6 @@ bool J4310_BuildControlFrame(j4310_t *motor,
             motor->trajectory_pending = false;
             motor->trajectory_active = false;
             motor->set_zero_position_request = 0U;
-            motor->zero_disable_sent = false;
             motor->zero_command_sent = false;
         }
         return true;

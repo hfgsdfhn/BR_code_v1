@@ -512,12 +512,6 @@ void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor)
 {
     if (motor == NULL)
         return;
-    motor->continuous_position = 0.0f;
-    motor->single_position = 0.0f;
-    motor->position = 0.0f;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->target = 0.0f;
     motor->trajectory_pending = false;
     motor->trajectory_active = false;
     motor->mechanical_zero_request = false;
@@ -564,11 +558,18 @@ void RS01_Service(rs01_t *m)
 
     if (m->mechanical_zero_request)
     {
-        /* RS01 uses its electrical angle as the zero reference. */
         if (!m->zero_command_sent && RS01_SendSetZero(m))
         {
             m->zero_command_sent = true;
-            RS01_CompleteMechanicalZeroCalibration(m);
+        }
+        else if (m->zero_command_sent)
+        {
+            (void)RS01_PollFeedback(m);
+            if (m->feedback_valid && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
+            {
+                RS01_CompleteMechanicalZeroCalibration(m);
+                (void)RS01_BuildSpecial(m, RS01_ENABLE);
+            }
         }
         return;
     }

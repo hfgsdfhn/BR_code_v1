@@ -543,7 +543,7 @@ static void Final_ProcessPD11(void)
             if (path_name == PATH_STATE_NO)
             {
                 Cup_ResetAction();
-                Cup_SetTarget(205.0f, 545.0f, 95.0f, 103.0f);
+                Cup_SetTarget(105.0f, 545.0f, 95.0f, 103.0f);
                 gpio_pd7 = 1U; gpio_pb6 = 1U; gpio_pb7 = 0U; gpio_pd4 = 0U; gpio_pd3 = 0U;
                 pd11_flow = PD11_FLOW_PREPARE1;
             }
@@ -688,7 +688,7 @@ static void Final_ProcessPD12(void)
             if (path_name == PATH_STATE_NO)
             {
                 Cup_ResetAction();
-                Cup_SetTarget(205.0f, 545.0f, 95.0f, 103.0f);
+                Cup_SetTarget(105.0f, 545.0f, 95.0f, 103.0f);
                 gpio_pd7 = 1U; gpio_pb6 = 1U; gpio_pb7 = 0U; gpio_pd4 = 0U; gpio_pd3 = 0U;
                 pd12_flow = PD12_FLOW_PREPARE1;
             }
