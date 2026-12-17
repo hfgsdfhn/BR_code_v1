@@ -486,6 +486,40 @@ static bool Arm_DualPoseReached(const volatile float pose[2][ARM_JOINT_COUNT])
     return true;
 }
 
+static bool Arm_SinglePoseReached(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
+{
+    static uint8_t last_arm = 0xFFU;
+    static const volatile float *last_pose;
+    static uint32_t start_tick;
+    static bool timer_started;
+    uint32_t now;
+
+    if (arm >= 2U || pose == NULL)
+        return false;
+    for (uint8_t joint = ARM_JOINT_ROOT; joint <= ARM_JOINT_WRIST; ++joint)
+    {
+        if (fabsf(arm_feedback_angle[arm][joint] - pose[joint]) > ARM_REACH_TOLERANCE_DEG)
+        {
+            now = HAL_GetTick();
+            if (!timer_started || last_arm != arm || last_pose != pose)
+            {
+                last_arm = arm;
+                last_pose = pose;
+                start_tick = now;
+                timer_started = true;
+            }
+            if ((uint32_t)(now - start_tick) >= ARM_POSE_REACH_TIMEOUT_MS)
+            {
+                timer_started = false;
+                return true;
+            }
+            return false;
+        }
+    }
+    timer_started = false;
+    return true;
+}
+
 void Arm_StartXarmPd13Transition(void)
 {
     Arm_ApplyDualElbowPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
@@ -595,7 +629,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (status == NULL)
         return;
 
-    if (PC3 != 0U)
+    if (pc3_low_mode)
     {
         previous_keys_valid = false;
         previous_mode_valid = false;
@@ -809,27 +843,21 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             Arm_CancelStagedPose();
         if ((pressed_keys & (1U << 3)) != 0U)
         {
-            if (pd13_wait_gpio_low[arm] != 0U)
-            {
-                pd13_wait_gpio_low[arm] = 0U;
-                pd13_11_by_arm[arm] = 0U;
-                if (arm == ARM_LARM_INDEX)
-                    gpio_pd5 = 1U;
-                Arm_ApplyRemotePose(arm_pose_pd13, true);
-                pd15_11_by_arm[arm] = 0U;
-            }
-            else if (pd13_11_by_arm[arm] == 0U)
+            if (pd13_11_by_arm[arm] == 0U && pd13_wait_gpio_low[arm] == 0U)
             {
                 if (arm == ARM_LARM_INDEX)
-                    gpio_pd5 = 1U;
+                    gpio_pd0 = 1U;
+                else
+                    gpio_pc11 = 1U;
                 Arm_ApplyRemotePose(arm_pose_pd13, true);
+                pd13_11_by_arm[arm] = 1U;
             }
-            else if (pd13_11_by_arm[arm] == 1U)
+            else if (pd13_11_by_arm[arm] == 1U && pd13_wait_gpio_low[arm] == 0U)
             {
                 Arm_ApplyRemotePose(arm_pose_pd13_1, true);
                 pd13_wait_gpio_low[arm] = 1U;
+                pd13_11_by_arm[arm] = 0U;
             }
-            pd13_11_by_arm[arm] = (pd13_11_by_arm[arm] == 0U) ? 1U : 0U;
             pd15_11_by_arm[arm] = 0U;
         }
         if ((pressed_keys & (1U << 4)) != 0U)
@@ -839,15 +867,10 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
             pd13_wait_gpio_low[arm] = 0U;
             pd15_11_by_arm[arm] = 0U;
         }
-        if (pd13_wait_gpio_low[arm] != 0U)
+        if (pd13_wait_gpio_low[arm] != 0U && Arm_SinglePoseReached(arm, arm_pose_pd13_1[arm]))
         {
-            bool gpio_low = (arm == ARM_LARM_INDEX) ? (gpio_pd5 == 0U) : (gpio_pc11 != 0U);
-            if (gpio_low)
-            {
-                Arm_ApplyRemotePose(arm_pose_pd13_2, true);
-                pd13_wait_gpio_low[arm] = 0U;
-                pd13_11_by_arm[arm] = 0U;
-            }
+            Arm_ApplySinglePosePreserveRotation(arm, arm_pose_pd14[arm]);
+            pd13_wait_gpio_low[arm] = 0U;
         }
         if ((pressed_keys & (1U << 5)) != 0U)
         {
@@ -868,7 +891,9 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         {
             Arm_StartStagedPose((uint8_t)(1U << arm), arm_pose_pd11);
             if (arm == ARM_LARM_INDEX)
-                gpio_pd5 = 0U;
+                gpio_pd0 = 0U;
+            else
+                gpio_pc11 = 0U;
             pd13_11_by_arm[arm] = 0U;
             pd14_11_by_arm[arm] = 0U;
             pd13_wait_gpio_low[arm] = 0U;

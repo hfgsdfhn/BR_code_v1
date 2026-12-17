@@ -31,8 +31,8 @@ volatile float br_com_8_m = 0.07f;
 
 br_gravity_model_t br_gravity_models[2] =
 {
-    {0.0f, {-0.2f, 0.4f, 0.4f, 1.2f}},
-    {0.0f, {0.85f, 0.1f, 0.1f, 1.1f}}
+    {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}},
+    {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}}
 };
 
 static const float br_gravity_base[3] = {0.0f, -9.80665f, 0.0f};

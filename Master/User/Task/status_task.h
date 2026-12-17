@@ -8,6 +8,8 @@
 #include "chassis_task.h"
 #include <stdint.h>
 
+extern volatile uint8_t pc3_low_mode;
+
 #define GPIO_INPUT_COUNT 5 /* INPUT 引脚输出状态 */
 
 typedef struct

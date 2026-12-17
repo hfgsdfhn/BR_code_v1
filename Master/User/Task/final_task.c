@@ -8,15 +8,16 @@
 #include "status_task.h"
 
 send_to_final_t g_final_state;
+volatile uint8_t pc3_low_mode;
 
 volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检测状态 */
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 
 volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 133.39f, 25.59f, 47.76f, 0.0f},
-                                                      {0.0f, 127.81f, 45.57f, 25.49f, 0.0f}};
+                                                      {0.0f, 133.39f, 25.59f, 47.76f, 0.0f}};
 volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 138.62f, 29.24f, 48.42f, 0.0f},
-                                                      {0.0f, 133.09f, 47.44f, 28.49f, 0.0f}};
+                                                      {0.0f, 138.62f, 29.24f, 48.42f, 0.0f}};
 volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{45.0f, 84.82f, 86.89f, 35.15f, 0.0f},
                                                     {45.0f, 59.16f, 59.0f, 28.97f, 0.0f}};
 
@@ -41,6 +42,11 @@ static uint32_t pd15_pose3_stage_tick; /* PD15 第三个机械臂姿态暂存时
 volatile uint8_t final_auto_selected_arm = ARM_LARM_INDEX; /* 自动流程当前选中的机械臂编号 */
 static uint8_t pa11_root_stage; /* PA11 根部关节往返动作阶段 */
 static uint8_t pa12_root_stage; /* PA12 根部关节往返动作阶段 */
+static uint8_t pd13_new_stage;
+static uint8_t pd13_new_pd4_stage[2];
+static uint8_t pd4_pose_stage[2];
+static uint8_t pd4_pose_pending;
+static uint32_t pd4_pose_start_tick[2];
 static uint8_t pd13_valve_pulse_active; /* PD13 阀门脉冲输出是否正在进行 */
 static uint32_t pd13_valve_pulse_tick; /* PD13 阀门脉冲开始时刻 */
 static uint8_t pd13_place_wait_active; /* PD13 放置动作等待是否正在进行 */
@@ -79,6 +85,14 @@ static void Final_ResetAllAutoState(void)
     pd12_flow = PD12_FLOW_IDLE;
     pd15_flow = PD15_FLOW_IDLE;
     pd13_stage = PD13_FIRST_PRESS;
+    pd13_new_stage = 0U;
+    pd13_new_pd4_stage[0] = 0U;
+    pd13_new_pd4_stage[1] = 0U;
+    pd4_pose_pending = 0U;
+    pd4_pose_stage[0] = 0U;
+    pd4_pose_stage[1] = 0U;
+    pd4_pose_start_tick[0] = 0U;
+    pd4_pose_start_tick[1] = 0U;
 
     pd14_flow = PD14_FLOW_IDLE;
     final_auto_selected_arm = ARM_LARM_INDEX;
@@ -119,6 +133,14 @@ static void Final_ResetOtherKeys(uint8_t key)
     if (key != AUTO_KEY_PD13)
     {
         pd13_stage = PD13_FIRST_PRESS;
+    pd13_new_stage = 0U;
+    pd13_new_pd4_stage[0] = 0U;
+    pd13_new_pd4_stage[1] = 0U;
+    pd4_pose_pending = 0U;
+    pd4_pose_stage[0] = 0U;
+    pd4_pose_stage[1] = 0U;
+    pd4_pose_start_tick[0] = 0U;
+    pd4_pose_start_tick[1] = 0U;
         pd13_flow = PD13_FLOW_IDLE;
     }
 
@@ -243,6 +265,19 @@ static void Final_ApplySelectedArmRoot(float degrees)
 }
 
 
+static void Final_SetArmVacuumPump(uint8_t arm)
+{
+    if (arm == ARM_LARM_INDEX)
+    {
+        gpio_pd0 = 1U;
+        gpio_pd11 = 0U;
+    }
+    else
+    {
+        gpio_pc11 = 1U;
+        gpio_pc10 = 0U;
+    }
+}
 static void Final_ProcessPD10(void)
 {
     if (!pd10_slope_active)
@@ -346,6 +381,14 @@ static void Final_ProcessPD11(void)
             break;
         case PD11_FLOW_CATCH2:
             if (Cup_M3508Reached(290.0f, 310.0f))
+            {
+                Cup_SetTarget(5.0f, 830.0f, 95.0f, 103.0f);
+                pd11_wait_deadline = HAL_GetTick() + 500U;
+                pd11_flow = PD11_FLOW_CATCH2_WAIT;
+            }
+            break;
+        case PD11_FLOW_CATCH2_WAIT:
+            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 Cup_SetTarget(260.0f, 830.0f, 5.0f, 13.0f);
                 pd11_flow = PD11_FLOW_CATCH3;
@@ -815,36 +858,39 @@ static void Final_AutoStep(void)
 {
     static uint8_t previous_keys[3]; /* 按索引存储的 previous_keys 数据数组 */
     static bool previous_keys_valid;
+    static bool previous_pc3_low_mode;
+    static bool previous_pc3_low_mode_valid;
     static bool previous_laser;
-    static bool previous_pc3;
-    static bool previous_pc3_valid;
-
     static bool laser_candidate;
     static uint8_t laser_count;
     uint8_t current_keys[3]; /* 按 CAN 通道和电机索引存储的电流数据 */
     uint8_t pressed_keys[3]; /* pressed_keys.ToUpper() 按键状态 */
     bool laser;
-    bool leaving_auto;
+    bool entering_auto_mode;
+    bool leaving_auto_mode;
 
-    if (previous_pc3_valid && !previous_pc3 && PC3 != 0U)
+    entering_auto_mode = previous_pc3_low_mode_valid &&
+                         !previous_pc3_low_mode && pc3_low_mode;
+    leaving_auto_mode = previous_pc3_low_mode_valid &&
+                        previous_pc3_low_mode && !pc3_low_mode;
+
+    if (entering_auto_mode)
     {
         Cup_ResetAction();
         suction_target[ucup][0U] = 5.0f;
         suction_target[ucup][1U] = 5.0f;
-
-
         Final_ResetAllAutoState();
-
         previous_keys_valid = false;
         previous_laser = WUSESHI_JIGUANG;
         laser_stable_state = WUSESHI_JIGUANG;
         laser_candidate = WUSESHI_JIGUANG;
         laser_count = 1U;
     }
-    leaving_auto = previous_pc3_valid && previous_pc3 && PC3 == 0U;
-    previous_pc3 = PC3 != 0U;
-    previous_pc3_valid = true;
-    if (PC3 == 0U)
+
+    previous_pc3_low_mode = pc3_low_mode;
+    previous_pc3_low_mode_valid = true;
+
+    if (!pc3_low_mode)
     {
         if (active_key != AUTO_KEY_NONE || path_name != PATH_STATE_NO ||
             pd11_stage != PD11_FIRST_PRESS || pd11_flow != PD11_FLOW_IDLE ||
@@ -852,10 +898,11 @@ static void Final_AutoStep(void)
             pd13_stage != PD13_FIRST_PRESS || final_auto_selected_arm != ARM_LARM_INDEX ||
             pd15_stage != PD15_FIRST_PRESS || pd15_flow != PD15_FLOW_IDLE)
             Final_ResetAllAutoState();
-        if (leaving_auto)
+        if (leaving_auto_mode)
             Cup_ResetAction();
         final_auto_control_lock = 0U;
         previous_keys_valid = false;
+        memset(previous_keys, 0, sizeof(previous_keys));
         previous_laser = false;
         laser_stable_state = false;
         laser_candidate = false;
@@ -875,7 +922,7 @@ static void Final_AutoStep(void)
 
     if (!previous_keys_valid)
     {
-        memcpy(previous_keys, current_keys, sizeof(previous_keys));
+        /* 首次采样使用清零基准，避免旧模式按键状态干扰自动模式 */
         previous_keys_valid = true;
         previous_laser = WUSESHI_JIGUANG;
         laser_stable_state = WUSESHI_JIGUANG;
@@ -943,6 +990,9 @@ static void Final_AutoStep(void)
         {
 
             pd13_stage = PD13_SECOND_PRESS;
+            pd13_new_stage = 5U;
+            pd13_new_pd4_stage[0] = 0U;
+            pd13_new_pd4_stage[1] = 0U;
             pd13_flow = PD13_FLOW_IDLE;
             Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd13[ARM_LARM_INDEX], Jarm_pose_pd13[ARM_RARM_INDEX]);
             active_key = AUTO_KEY_NONE;
@@ -1018,6 +1068,50 @@ static void Final_AutoStep(void)
     }
 
     final_auto_control_lock = active_key != AUTO_KEY_NONE ? 1U : 0U;
+    for (uint8_t pose_arm = 0U; pose_arm < 2U; ++pose_arm)
+    {
+        if ((pd4_pose_pending & (uint8_t)(1U << pose_arm)) == 0U)
+            continue;
+        if (pd4_pose_stage[pose_arm] == 1U && Final_SingleArmPoseReached(pose_arm, Jarm_pose_pd13_1[pose_arm]))
+        {
+            pd4_pose_stage[pose_arm] = 4U;
+            pd4_pose_start_tick[pose_arm] = HAL_GetTick();
+        }
+        else if (pd4_pose_stage[pose_arm] == 4U && (uint32_t)(HAL_GetTick() - pd4_pose_start_tick[pose_arm]) >= 500U)
+        {
+            Arm_ApplySinglePosePreserveRotation(pose_arm, arm_pose_pd14[pose_arm]);
+            pd4_pose_stage[pose_arm] = 2U;
+            pd4_pose_start_tick[pose_arm] = HAL_GetTick();
+        }
+        else if (pd4_pose_stage[pose_arm] == 2U && Final_SingleArmPoseReached(pose_arm, arm_pose_pd14[pose_arm]))
+        {
+            pd4_pose_stage[pose_arm] = 3U;
+            pd4_pose_start_tick[pose_arm] = HAL_GetTick();
+        }
+        else if (pd4_pose_stage[pose_arm] == 3U && Final_SingleArmPoseReached(pose_arm, arm_pose_pd15[pose_arm]))
+        {
+            pd4_pose_pending &= (uint8_t)~(1U << pose_arm);
+            pd4_pose_stage[pose_arm] = 0U;
+            pd4_pose_start_tick[pose_arm] = 0U;
+            Arm_AutoEnterIK(pose_arm);
+        }
+    }
+
+    if (pd13_new_stage >= 5U)
+    {
+        const uint8_t jog_arm = (final_auto_selected_arm != ARM_LARM_INDEX) ? ARM_RARM_INDEX : ARM_LARM_INDEX;
+        const bool pd4_edge = (pressed_keys[2] & (uint8_t)(1U << 1U)) != 0U;
+        if (pd4_edge && (pd4_pose_pending & (uint8_t)(1U << jog_arm)) == 0U &&
+            pd13_new_pd4_stage[jog_arm] == 0U)
+        {
+            Final_SetArmVacuumPump(jog_arm);
+            Arm_ApplySinglePosePreserveRotation(jog_arm, Jarm_pose_pd13_1[jog_arm]);
+            pd4_pose_pending |= (uint8_t)(1U << jog_arm);
+            pd4_pose_stage[jog_arm] = 1U;
+            pd4_pose_start_tick[jog_arm] = HAL_GetTick();
+            pd13_new_pd4_stage[jog_arm] = 1U;
+        }
+    }
     previous_laser = laser;
 }
 void Final_Task(void *argument)

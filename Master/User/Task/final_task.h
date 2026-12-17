@@ -41,6 +41,7 @@ typedef enum
     PD11_FLOW_WAIT_SECOND_CUP, /* 等待条件满足阶段 */
     PD11_FLOW_PATH2, /* 路径执行阶段 */
     PD11_FLOW_CATCH2, /* 抓取动作阶段 */
+    PD11_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
     PD11_FLOW_CATCH3, /* 抓取动作阶段 */
     PD11_FLOW_CATCH4, /* 抓取动作阶段 */
     PD11_FLOW_CATCH5, /* 抓取动作阶段 */
