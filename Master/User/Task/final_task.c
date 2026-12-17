@@ -556,6 +556,7 @@ static void Final_ProcessPD11(void)
             break;
         case PD11_FLOW_CATCH1:
             Cup_ServiceLFirstCatchStp23l();
+            if(fabsf(common.current_yaw - 1.57) <= 0.05f)path_name = DUI_KUAI_DADI;
             pd11_flow = PD11_FLOW_WAIT_SECOND;
             break;
         case PD11_FLOW_WAIT_SECOND:
@@ -701,6 +702,7 @@ static void Final_ProcessPD12(void)
             break;
         case PD12_FLOW_CATCH1:
                 Cup_ServiceLFirstCatchStp23l();
+            if(fabsf(common.current_yaw - 1.57) <= 0.05f)   path_name = DUI_KUAI_DADI;
             pd12_flow = PD12_FLOW_WAIT_SECOND;
             break;
         case PD12_FLOW_WAIT_SECOND:

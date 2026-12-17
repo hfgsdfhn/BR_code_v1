@@ -49,6 +49,7 @@ typedef enum
     DUI_KUAI_DADI,
     SHANG_L2,
     PATH_STATE_NO,
+    DUI_KUAI_OK,
 }path_name_e;
 
 bool PathFollow_Init(path_follow_t *follow,     // 路径跟踪结构体

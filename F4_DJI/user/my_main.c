@@ -9,6 +9,7 @@ volatile uint8_t flag_100ms_comm = 0;
 pid_t leg_position_pid[4];
 pid_t leg_speed_pid[4];
 pid_t wheel_speed_pid[4];
+pid_t m3508_home_speed_pid[4];
 dji_motor_t M2006[4];
 dji_motor_t M3508[4];
 static const int8_t m2006_dir[4] = { -1,  -1,  1,  1 };
@@ -26,45 +27,101 @@ float limit_abs(float value, float max)
 
 void My_Init(void)
 {
+    static const float m3508_home_speed_rpm = -800.0f;
+
     for (int i = 0; i < 4; i++)
     {
         PID_Init(&leg_position_pid[i], PID_K[0][0], PID_K[0][1], PID_K[0][2], 5.0f, 2900.0f, 0.0f);
         PID_Init(&leg_speed_pid[i],    PID_K[1][0], PID_K[1][1], PID_K[1][2], 5.0f, 16000.0f, 2000.0f);
         PID_Init(&wheel_speed_pid[i],  PID_K[2][0], PID_K[2][1], PID_K[2][2], 5.0f, 10000.0f, 1000.0f);
+        PID_Init(&m3508_home_speed_pid[i], PID_K[3][0], PID_K[3][1], PID_K[3][2], 5.0f, 2800.0f, 800.0f);
 
         // 初始化电机 (CAN2)
         DjiMotor_Init(&M2006[i], &hcan2, i + 1U, DJI_MOTOR_TYPE_M2006, m2006_dir[i]);
         DjiMotor_Init(&M3508[i], &hcan2, i + 5U, DJI_MOTOR_TYPE_M3508, m3508_dir[i]);
     }
+
+    static uint8_t m3508_zeroed = 0U;
+    if (!m3508_zeroed)              //电机回0
+    {
+        static uint32_t timer;
+        static uint16_t cnt[4];
+        static uint8_t back[4];
+        static uint32_t homing_start[4];
+        static uint8_t homing_started[4];
+
+        while (!m3508_zeroed)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                while (M3508[i].encoder_ready == 0U)
+                {
+                    HAL_Delay(1U);
+                }
+            }
+
+            if (HAL_GetTick() - timer >= 5U)
+            {
+                timer = HAL_GetTick();
+                for (int i = 0; i < 4; i++)
+                {
+                    if (back[i] == 0U)
+                    {
+                        float current = PID_Calc(&m3508_home_speed_pid[i],
+                                                 m3508_home_speed_rpm,
+                                                 M3508[i].speed_rpm);
+                        DjiMotor_SetCurrent(&M3508[i], (int16_t)current);
+
+                        if (homing_started[i] == 0U)
+                        {
+                            homing_start[i] = HAL_GetTick();
+                            homing_started[i] = 1U;
+                        }
+                        else if ((HAL_GetTick() - homing_start[i]) >= 100U)
+                        {
+                            if (fabsf(M3508[i].speed_rpm) < 10.0f)
+                                cnt[i]++;
+                            else
+                                cnt[i] = 0U;
+                        }
+
+                        if (cnt[i] > 100U)
+                        {
+                            back[i] = 1U;
+                            DjiMotor_SetCurrent(&M3508[i], 0);
+                            DjiMotor_SetZero(&M3508[i], 1U);
+                            PID_Reset(&m3508_home_speed_pid[i]);
+                        }
+                    }
+                    else
+                    {
+                        DjiMotor_SetCurrent(&M3508[i], 0);
+                    }
+                }
+                DjiMotor_SendGroup(M3508, 4);
+            }
+
+            if (back[0] && back[1] && back[2] && back[3])
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    DjiMotor_SetCurrent(&M3508[i], 0);
+                    PID_Reset(&leg_position_pid[i]);
+                    PID_Reset(&leg_speed_pid[i]);
+                    PID_Reset(&m3508_home_speed_pid[i]);
+                }
+                DjiMotor_SendGroup(M3508, 4);
+                m3508_zeroed = 1U;
+            }
+        }
+    }
 }
 
 void My_Loop(void)
 {
-    static uint8_t m3508_zeroed = 0U;
-    
     if (flag_motor_comm)
     {
         flag_motor_comm = 0;
-
-        for (int i = 0; i < 4; i++)
-        {
-            if (M3508[i].encoder_ready == 0U)
-            {
-                return;
-            }
-        }
-
-        if (m3508_zeroed == 0U)
-        {
-					
-            DjiMotor_SetZero(M3508, 4U);
-            for (int i = 0; i < 4; i++)
-            {
-                PID_Reset(&leg_position_pid[i]);
-                PID_Reset(&leg_speed_pid[i]);
-            }
-            m3508_zeroed = 1U;
-        }
 
         float h_ref, h_cur, v_ref, v_cur;
         float leg_out[4];
@@ -149,7 +206,7 @@ void My_Loop(void)
         {
             current_3508_height_mm[i] = M3508[i].total_encoder *encoder_to_mm;
         }
-        Send_Feedback_Pos(&hcan1,&current_3508_height_mm);
+        Send_Feedback_Pos(&hcan1, current_3508_height_mm);
     }
 }
 

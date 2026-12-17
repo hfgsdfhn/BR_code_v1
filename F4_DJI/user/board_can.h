@@ -5,7 +5,7 @@
 #include "can.h"
 
 
-extern volatile float PID_K[3][3];
+extern volatile float PID_K[4][3];
 extern volatile float leg_height_mm[4];
 extern volatile float wheel_speed_mps[4];
 

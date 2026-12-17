@@ -1,9 +1,10 @@
 #include "board_can.h"
 
-volatile float PID_K[3][3] = {
+volatile float PID_K[4][3] = {
     {0.058f, 0.0f, 0.0f},  // 第 0 套：腿部位置环
     {10.0f, 4.0f,10.0f},  // 第 1 套：腿部速度环
-    {15.0f, 0.5f, 10.0f}   // 第 2 套：轮子速度环
+    {15.0f, 0.5f, 10.0f},   // 第 2 套：轮子速度环
+    {20.0,0.1,0.0}
 };
 volatile float leg_height_mm[4] = {0};
 volatile float wheel_speed_mps[4] = {0};
