@@ -1,4 +1,4 @@
-#include "chassis_task.h"
+﻿#include "chassis_task.h"
 #include "status_task.h"                                                                                                                                                                                                                                                
 #include "guangdian.h"                                                                                                                                                                                                                                              
 #include "chassis.h"                                                                                                                                                                                                                                                
@@ -146,7 +146,7 @@ void auto_path(send_to_chassis_t *status)
         case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
             chassis_status.target_yaw = 1.5708f;
-            if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].finished)
+            if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].nearest_index >=4 && fabsf(status->current_yaw - 1.5708f) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
             }
