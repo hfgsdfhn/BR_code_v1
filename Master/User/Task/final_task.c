@@ -867,18 +867,13 @@ static void Final_AutoStep(void)
     uint8_t pressed_keys[3]; /* pressed_keys.ToUpper() 按键状态 */
     bool laser;
     bool entering_auto_mode;
-    bool leaving_auto_mode;
 
     entering_auto_mode = previous_pc3_low_mode_valid &&
                          !previous_pc3_low_mode && pc3_low_mode;
-    leaving_auto_mode = previous_pc3_low_mode_valid &&
-                        previous_pc3_low_mode && !pc3_low_mode;
-
     if (entering_auto_mode)
     {
-        Cup_ResetAction();
-        suction_target[ucup][0U] = 5.0f;
-        suction_target[ucup][1U] = 5.0f;
+        Arm_AutoExitIK(ARM_LARM_INDEX);
+        Arm_AutoExitIK(ARM_RARM_INDEX);
         Final_ResetAllAutoState();
         previous_keys_valid = false;
         previous_laser = WUSESHI_JIGUANG;
@@ -898,8 +893,6 @@ static void Final_AutoStep(void)
             pd13_stage != PD13_FIRST_PRESS || final_auto_selected_arm != ARM_LARM_INDEX ||
             pd15_stage != PD15_FIRST_PRESS || pd15_flow != PD15_FLOW_IDLE)
             Final_ResetAllAutoState();
-        if (leaving_auto_mode)
-            Cup_ResetAction();
         final_auto_control_lock = 0U;
         previous_keys_valid = false;
         memset(previous_keys, 0, sizeof(previous_keys));
@@ -1103,6 +1096,7 @@ static void Final_AutoStep(void)
         if (pd4_edge && (pd4_pose_pending & (uint8_t)(1U << jog_arm)) == 0U &&
             pd13_new_pd4_stage[jog_arm] == 0U)
         {
+            Arm_AutoExitIK(jog_arm);
             Final_SetArmVacuumPump(jog_arm);
             Arm_ApplySinglePosePreserveRotation(jog_arm, Jarm_pose_pd13_1[jog_arm]);
             pd4_pose_pending |= (uint8_t)(1U << jog_arm);

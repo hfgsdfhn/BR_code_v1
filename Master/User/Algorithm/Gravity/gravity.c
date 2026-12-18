@@ -30,7 +30,7 @@ volatile float br_com_8_m = 0.12f;
 
 br_gravity_model_t br_gravity_models[2] =
 {
-    {0.0f, {0.4f, 0.3f, 0.5f, 0.53f}},
+    {0.0f, {0.4f, 0.4f, 0.5f, 0.65f}},
     {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}}
 };
 

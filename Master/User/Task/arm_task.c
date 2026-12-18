@@ -650,7 +650,9 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     }
     previous_pa4 = current_pa4;
     previous_pa4_valid = true;
-    current_keys = (uint16_t)status->remote.key[0] | ((uint16_t)(status->remote.key[1] & 1U) << 8);
+    current_keys = (uint16_t)status->remote.key[0] |
+                   ((uint16_t)(status->remote.key[1] & 1U) << 8) |
+                   ((uint16_t)status->remote.key[2] << 9);
     bool pa6_low_mode = ((status->remote.switch_state & (1U << 0U)) != 0U);
     if (!previous_keys_valid)
     {
@@ -762,6 +764,16 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         }
         if (pressed_keys & (1U << 1))
         {
+            Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
+            gpio_pd5 = 0U;
+            pd13_10_index = 0U;
+            pd14_10_index = 0U;
+            pd15_10_index = 0U;
+            dual_pose_sequence = 0U;
+            dual_pose_sequence_stage = 0U;
+        }
+        if (pressed_keys & (1U << 4))
+        {
             arm_ik_vertical_enabled[arm] ^= 1U;
         }
 
@@ -773,22 +785,21 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
 
 
         uint8_t positive_axes = 0U, negative_axes = 0U;
-        if ((current_keys & (1U << 6)) != 0U)
+        if ((current_keys & (1U << 12)) != 0U)
             positive_axes |= (uint8_t)(1U << 0);
-        if ((current_keys & (1U << 3)) != 0U)
+        if ((current_keys & (1U << 9)) != 0U)
             negative_axes |= (uint8_t)(1U << 0);
-        if ((current_keys & (1U << 7)) != 0U)
+        if ((current_keys & (1U << 13)) != 0U)
             positive_axes |= (uint8_t)(1U << 1);
-        if ((current_keys & (1U << 5)) != 0U)
+        if ((current_keys & (1U << 11)) != 0U)
             negative_axes |= (uint8_t)(1U << 1);
 
-        if ((pressed_keys & (1U << 4)) != 0U)
+        if ((pressed_keys & (1U << 10)) != 0U)
         {
             arm_ik_target_direction[arm][2] =
                 (int8_t)-arm_ik_target_direction[arm][2];
-            pd14_11_index = 0U;
         }
-        if ((current_keys & (1U << 4)) != 0U)
+        if ((current_keys & (1U << 10)) != 0U)
         {
             if (arm_ik_target_direction[arm][2] > 0)
                 positive_axes |= (uint8_t)(1U << 2);
@@ -796,8 +807,29 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
                 negative_axes |= (uint8_t)(1U << 2);
         }
         Upper_SetArmIKJog(arm, positive_axes, negative_axes);
-        if (pressed_keys & (1U << 6))
+        if (pressed_keys & (1U << 3))
             arm_ik_second_rs00_prefer_small[arm] ^= 1U;
+        if ((pressed_keys & (1U << 6)) != 0U)
+        {
+            if (gpio_pd0 == gpio_pd11)
+            {
+                gpio_pd0 = 1U; gpio_pd11 = 0U;
+                pa8_pulse_active = 0U;
+            }
+            else
+            {
+                gpio_pd0 ^= 1U; gpio_pd11 ^= 1U;
+                if (gpio_pd11 != 0U)
+                {
+                    pa8_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
+                    pa8_pulse_active = 1U;
+                }
+                else
+                {
+                    pa8_pulse_active = 0U;
+                }
+            }
+        }
         if (pressed_keys & (1U << 7))
         {
             float rotation_base;
@@ -819,6 +851,24 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
 
         if (pressed_keys & (1U << 8))
         {
+            if (gpio_pc11 == gpio_pc10)
+            {
+                gpio_pc11 = 1U; gpio_pc10 = 0U;
+                pa12_pulse_active = 0U;
+            }
+            else
+            {
+                gpio_pc11 ^= 1U; gpio_pc10 ^= 1U;
+                if (gpio_pc10 != 0U)
+                {
+                    pa12_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
+                    pa12_pulse_active = 1U;
+                }
+                else
+                {
+                    pa12_pulse_active = 0U;
+                }
+            }
         }
 
         previous_keys = current_keys;
