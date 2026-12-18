@@ -6,32 +6,31 @@
 #define BR_PI 3.14159265358979323846f
 #define BR_DEG_TO_RAD (BR_PI / 180.0f)
 
-/* Left and right arms share one set of link lengths (right-arm CAD). */
 volatile float br_rarm_link_37_m = 0.36350003f;
 volatile float br_rarm_link_6_m = 0.05488355f;
 volatile float br_rarm_link_21_5_m = 0.21588995f;
 volatile float br_rarm_link_8_m  = 0.15796782f;
 volatile float br_baselink_offset_cm[3] = {0.0f, -23.1f, -112.8f};
-static const float br_kinematic_zero_ground_deg_table[2][4] =
+volatile float br_kinematic_zero_ground_deg_table[2][4] =
 {
-    {26.0f, 161.22f, 194.0f, 207.0f},
-    {26.0f, 161.22f, 194.0f, 207.0f}
+    {22.00f, 156.42f, 189.20f, 209.50f},
+    {23.50f, 156.37f, 189.15f, 202.72f}
 };
 
-static const float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model)
+static const volatile float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model)
 {
     return model == &br_gravity_models[1] ? br_kinematic_zero_ground_deg_table[1]
                                           : br_kinematic_zero_ground_deg_table[0];
 }
 
-volatile float br_com_37_m = 0.21244607f;
-volatile float br_com_6_m = -0.1f;
-volatile float br_com_21_5_m = -0.1f;
-volatile float br_com_8_m = 0.07f;
+volatile float br_com_37_m = 0.3;
+volatile float br_com_6_m = 0.1f;
+volatile float br_com_21_5_m = 0.11f;
+volatile float br_com_8_m = 0.12f;
 
 br_gravity_model_t br_gravity_models[2] =
 {
-    {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}},
+    {0.0f, {0.4f, 0.3f, 0.5f, 0.53f}},
     {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}}
 };
 
@@ -53,7 +52,7 @@ static void br_pose(const br_gravity_model_t *model, const float q[BR_ARM_DOF], 
     const float link_6_m = br_rarm_link_6_m;
     const float link_21_5_m = br_rarm_link_21_5_m;
     const float link_8_m = br_rarm_link_8_m;
-    const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
+    const volatile float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1 = zero_ground_deg[0] * BR_DEG_TO_RAD + q[1];
     const float a2 = zero_ground_deg[1] * BR_DEG_TO_RAD + q[1] - q[2];
     const float a3 = zero_ground_deg[2] * BR_DEG_TO_RAD + q[1] - q[2];
@@ -87,7 +86,7 @@ bool BR_ForwardKinematics(const br_gravity_model_t *model,
     const float l2 = br_rarm_link_6_m;
     const float l3 = br_rarm_link_21_5_m;
     const float l4 = br_rarm_link_8_m;
-    const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
+    const volatile float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1_zero = zero_ground_deg[0] * BR_DEG_TO_RAD;
     const float a2_zero = zero_ground_deg[1] * BR_DEG_TO_RAD;
     const float a3_zero = zero_ground_deg[2] * BR_DEG_TO_RAD;
@@ -169,7 +168,7 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
     const float l2 = br_rarm_link_6_m;
     const float l3 = br_rarm_link_21_5_m;
     const float l4 = br_rarm_link_8_m;
-    const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
+    const volatile float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1_zero = zero_ground_deg[0] * BR_DEG_TO_RAD;
     const float a2_zero = zero_ground_deg[1] * BR_DEG_TO_RAD;
     const float a3_zero = zero_ground_deg[2] * BR_DEG_TO_RAD;
