@@ -14,10 +14,10 @@ volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 
-volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 127.81f, 45.57f, 25.49f, 0.0f},
-                                                      {0.0f, 127.81f, 45.57f, 25.49f, 0.0f}};
-volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 133.09f, 47.44f, 28.49f, 0.0f},
-                                                      {0.0f, 133.09f, 47.44f, 28.49f, 0.0f}};
+volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 137.50f, 84.91f, -8.09f, 0.0f},
+                                                      {0.0f, 137.19f, 88.78f, -10.08f, 0.0f}};
+volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 142.16f, 87.73f, -7.15f, 0.0f},
+                                                      {0.0f, 141.91f, 92.60f, -10.69f, 0.0f}};
 volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 84.82f, 86.89f, 35.15f, 0.0f},
                                                     {0.0f, 59.16f, 59.0f, 28.97f, 0.0f}};
 
@@ -1093,7 +1093,6 @@ static void Final_AutoStep(void)
             pd4_pose_pending &= (uint8_t)~(1U << pose_arm);
             pd4_pose_stage[pose_arm] = 0U;
             pd4_pose_start_tick[pose_arm] = 0U;
-            Arm_AutoEnterIK(pose_arm);
         }
     }
 
