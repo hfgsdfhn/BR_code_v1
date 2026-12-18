@@ -120,7 +120,8 @@ br_result_t BR_Frame_Decode(const uint8_t *frame, uint32_t length, br_frame_t *o
     {
         return BR_RESULT_ERR_MAGIC;
     }
-    if (frame[2] != BR_HDR_VERSION)
+    if ((frame[3] != BR_TYPE_SKY && frame[2] != BR_HDR_VERSION) ||
+        (frame[3] == BR_TYPE_SKY && frame[2] != 0x02U))
     {
         return BR_RESULT_ERR_VERSION;
     }
@@ -142,6 +143,10 @@ br_result_t BR_Frame_Decode(const uint8_t *frame, uint32_t length, br_frame_t *o
             break;
         case BR_TYPE_POSE:
             expect_payload = BR_POSE_PAYLOAD;
+            break;
+        case BR_TYPE_SKY:
+        case BR_TYPE_BLOCK:
+            expect_payload = BR_CAMERA_PAYLOAD;
             break;
         default:
             return BR_RESULT_ERR_TYPE;
@@ -261,6 +266,7 @@ void BR_PoseState_Init(uint32_t now_ms)
     s_rate_index = 0U;
     s_rate_start_ms = now_ms;
     s_have_prev_yaw = 0U;
+    Camera_Init();
 }
 
 br_result_t BR_PoseState_Receive(uint32_t now_ms, const uint8_t *frame, uint32_t length,
@@ -284,6 +290,17 @@ br_result_t BR_PoseState_Receive(uint32_t now_ms, const uint8_t *frame, uint32_t
             g_br_pose.drop_format++;
         }
         return result;
+    }
+
+    if (header.type == BR_TYPE_SKY)
+    {
+        Camera_UpdateSky(now_ms, header.sequence, header.payload, header.payload_len);
+        return BR_RESULT_OK;
+    }
+    if (header.type == BR_TYPE_BLOCK)
+    {
+        Camera_UpdateBlock(now_ms, header.sequence, header.payload, header.payload_len);
+        return BR_RESULT_OK;
     }
 
     if (header.type == BR_TYPE_LINK_TEST)
@@ -345,6 +362,7 @@ br_result_t BR_PoseState_Receive(uint32_t now_ms, const uint8_t *frame, uint32_t
 void BR_PoseState_Poll(uint32_t now_ms)
 {
     g_br_pose.uptime_ms = now_ms;
+    Camera_Poll(now_ms);
     BR_RateRefresh(now_ms);
 
     if (g_br_pose.accepted == 0U)

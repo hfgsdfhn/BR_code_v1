@@ -1074,6 +1074,16 @@
               <FilePath>..\User\Communication\ethernet\br_protocol.h</FilePath>
             </File>
             <File>
+              <FileName>Camera.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\Driver\Verison\Camera.c</FilePath>
+            </File>
+            <File>
+              <FileName>Camera.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\User\Driver\Verison\Camera.h</FilePath>
+            </File>
+            <File>
               <FileName>xp_djboard.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\Communication\xp_djboard.c</FilePath>

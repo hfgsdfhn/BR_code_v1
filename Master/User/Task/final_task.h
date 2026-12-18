@@ -82,6 +82,8 @@ typedef enum
     PD15_FLOW_ARM_PREPARE, /* 流程准备阶段 */
     PD15_FLOW_ARM_PREPARE2, /* 流程准备阶段 */
     PD15_FLOW_PREPARE, /* 流程准备阶段 */
+    PD15_FLOW_PREPARE2, /* 流程准备阶段 */
+    PD15_FLOW_PREPARE3, /* 流程准备阶段 */
     PD15_FLOW_DONE /* 流程完成状态 */
 } pd15_flow_e;
 
