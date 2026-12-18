@@ -107,7 +107,7 @@ void Final_Task(void *argument);
 #define FINAL_PA11_ROOT_FIRST_DEG  180.0f /* 机械臂对应关节控制参数 */
 #define FINAL_PA11_ROOT_SECOND_DEG 0.0f /* 机械臂对应关节控制参数 */
 #define FINAL_PA12_ROOT_FIRST_DEG  90.0f /* 机械臂对应关节控制参数 */
-#define FINAL_PA12_ROOT_SECOND_DEG (-90.0f) /* 机械臂对应关节控制参数 */
+#define FINAL_PA12_ROOT_SECOND_DEG 0.0f /* 机械臂对应关节控制参数 */
 
 #define FINAL_PD13_VALVE_PULSE_MS  100U /* 夹持或吸盘控制状态 */
 
@@ -116,5 +116,6 @@ void Final_Task(void *argument);
 #define FINAL_PD14_SHOULDER_LEAD_MS 400U /* 机械臂对应关节控制参数 */
 
 #define FINAL_ARM_POSE_TIMEOUT_MS 1000U /* 机械臂预设姿态关节角数组 */
+#define FINAL_LASER_STABLE_MS 1000U /* 激光连续高电平稳定时间 */
 
 #endif
