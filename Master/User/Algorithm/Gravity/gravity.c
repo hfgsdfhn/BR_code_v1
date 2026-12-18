@@ -44,8 +44,6 @@ static br_vec2_t br_add(br_vec2_t a, br_vec2_t b)
 static br_vec2_t br_polar(float length, float angle)
 { return (br_vec2_t){length * cosf(angle), length * sinf(angle)}; }
 
-
-
 static void br_pose(const br_gravity_model_t *model, const float q[BR_ARM_DOF], br_vec2_t joint[4], br_vec2_t com[4], br_vec2_t *tool)
 {
     const float link_37_m = br_rarm_link_37_m;
