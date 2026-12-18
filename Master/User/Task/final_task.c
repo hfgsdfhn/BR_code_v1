@@ -14,12 +14,12 @@ volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 
-volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 137.50f, 83.91f, -8.09f, 0.0f},
-                                                      {0.0f, 137.19f, 87.78f, -10.08f, 0.0f}};
-volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 142.16f, 87.73f, -7.15f, 0.0f},
-                                                      {0.0f, 141.91f, 92.60f, -10.69f, 0.0f}};
-volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 47.90f, 46.16f, 29.43f, 0.0f},
-                                                    {0.0f, 33.20f, 45.20f, 11.40f, 0.0f}};
+volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 135.94f, 86.03f, -9.03f, 0.0f},
+                                                      {0.0f, 136.49f, 91.95f, -14.69f, 0.0f}};
+volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 140.03f, 85.68f, -4.93f, 0.0f},
+                                                      {0.0f, 140.89f, 94.28f, -13.16f, 0.0f}};
+volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 60.24f, 54.36f, 35.20f, 0.0f},
+                                                    {0.0f, 46.32f, 47.31f, 24.49f, 0.0f}};
 
 volatile uint8_t active_key = AUTO_KEY_NONE; /* 当前自动流程按键 */
 volatile pd11_stage_e pd11_stage = PD11_FIRST_PRESS; /* PD11 按键阶段 */
@@ -781,6 +781,7 @@ static void Final_ProcessPD15(void)
             if (laser_stable_state)
             {
                 laser_rising = false;
+                gpio_pc11 = 1U;
                 path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
                 Arm_ApplyDualElbowPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
                 pd15_elbow_deadline = HAL_GetTick() + 200U;
@@ -819,8 +820,7 @@ static void Final_ProcessPD15(void)
             }
             break;
         case PD15_FLOW_ARM_PREPARE2:
-            if (Final_DualArmPoseReached(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]) &&
-                g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
+            if (Final_DualArmPoseReached(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]))
             {
                 Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
                 pd15_stage = PD15_SECOND_PRESS;
@@ -895,9 +895,8 @@ static void Final_AutoStep(void)
     static bool previous_keys_valid;
     static bool previous_pc3_low_mode;
     static bool previous_pc3_low_mode_valid;
-    static bool previous_laser;
-    static bool laser_candidate;
-    static uint8_t laser_count;
+    static uint32_t laser_high_start_tick;
+    static bool laser_high_timing;
     uint8_t current_keys[3]; /* 按 CAN 通道和电机索引存储的电流数据 */
     uint8_t pressed_keys[3]; /* pressed_keys.ToUpper() 按键状态 */
     bool laser;
@@ -914,10 +913,9 @@ static void Final_AutoStep(void)
         Arm_AutoExitIK(ARM_RARM_INDEX);
         Final_ResetAllAutoState();
         previous_keys_valid = false;
-        previous_laser = WUSESHI_JIGUANG;
-        laser_stable_state = WUSESHI_JIGUANG;
-        laser_candidate = WUSESHI_JIGUANG;
-        laser_count = 1U;
+        laser_stable_state = false;
+        laser_high_start_tick = 0U;
+        laser_high_timing = false;
     }
 
     previous_pc3_low_mode = pc3_low_mode;
@@ -936,10 +934,9 @@ static void Final_AutoStep(void)
         final_auto_control_lock = 0U;
         previous_keys_valid = false;
         memset(previous_keys, 0, sizeof(previous_keys));
-        previous_laser = false;
         laser_stable_state = false;
-        laser_candidate = false;
-        laser_count = 0U;
+        laser_high_start_tick = 0U;
+        laser_high_timing = false;
         pd10_pressed = false;
         pd11_pressed = false;
         pd12_pressed = false;
@@ -957,10 +954,9 @@ static void Final_AutoStep(void)
     {
         /* 首次采样使用清零基准，避免旧模式按键状态干扰自动模式 */
         previous_keys_valid = true;
-        previous_laser = WUSESHI_JIGUANG;
-        laser_stable_state = WUSESHI_JIGUANG;
-        laser_candidate = WUSESHI_JIGUANG;
-        laser_count = 1U;
+        laser_stable_state = false;
+        laser_high_start_tick = 0U;
+        laser_high_timing = false;
         return;
     }
 
@@ -978,19 +974,26 @@ static void Final_AutoStep(void)
     pa11_pressed = (pressed_keys[0] & (1U << 7U)) != 0U;
     pa12_pressed = (pressed_keys[1] & (1U << 0U)) != 0U;
     laser = WUSESHI_JIGUANG;
-    if (laser != laser_candidate)
+    if (laser)
     {
-        laser_candidate = laser;
-        laser_count = 1U;
+        if (!laser_high_timing)
+        {
+            laser_high_start_tick = HAL_GetTick();
+            laser_high_timing = true;
+        }
+        if (!laser_stable_state &&
+            (uint32_t)(HAL_GetTick() - laser_high_start_tick) >= FINAL_LASER_STABLE_MS)
+        {
+            laser_rising = true;
+            laser_stable_state = true;
+        }
     }
-    else if (laser_count < 3U)
+    else
     {
-        laser_count++;
-    }
-    if (laser_count >= 3U && laser_stable_state != laser_candidate)
-    {
-        laser_rising = !laser_stable_state && laser_candidate;
-        laser_stable_state = laser_candidate;
+        laser_high_timing = false;
+        laser_high_start_tick = 0U;
+        laser_stable_state = false;
+        laser_rising = false;
     }
 
     if (pd10_pressed)
@@ -1145,7 +1148,6 @@ static void Final_AutoStep(void)
             pd13_new_pd4_stage[jog_arm] = 1U;
         }
     }
-    previous_laser = laser;
 }
 void Final_Task(void *argument)
 {
