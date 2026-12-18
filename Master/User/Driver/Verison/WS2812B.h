@@ -9,6 +9,7 @@
 #define WS2812B_PWM_HIGH 192U
 typedef struct { TIM_HandleTypeDef *htim; uint16_t leds; uint16_t *buf; uint16_t len; uint16_t low; uint16_t high; } WS2812B;
 extern WS2812B ws2812b;
+extern WS2812B LEDStrip;
 extern volatile uint8_t LEDStrip_R, LEDStrip_G, LEDStrip_B;
 extern volatile float LEDStrip_Brightness;
 void WS2812B_Init(WS2812B *ws, uint16_t leds);

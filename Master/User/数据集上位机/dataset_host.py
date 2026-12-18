@@ -30,18 +30,28 @@ def write_xlsx(rows,path):
   for i,x in enumerate(sheets,1): z.writestr('xl/worksheets/sheet%d.xml'%i,sheet(*x))
 class App:
  def __init__(s,r):
-  s.r=r;r.title('底盘与机械臂姿态数据集上位机');r.geometry('1100x700');s.q=queue.Queue();s.b=bytearray();s.ser=None;s.rows=[]
+  s.r=r;r.title('底盘与机械臂姿态数据集上位机');r.geometry('1100x700');s.q=queue.Queue();s.b=bytearray();s.ser=None;s.rows=[];s.port_map={};s.pong=threading.Event()
   t=ttk.Frame(r);t.pack(fill='x',padx=8,pady=6);ttk.Label(t,text='串口').pack(side='left');s.p=ttk.Combobox(t,width=14);s.p.pack(side='left');s.refresh();ttk.Button(t,text='刷新',command=s.refresh).pack(side='left');ttk.Label(t,text='波特率').pack(side='left');s.ba=ttk.Entry(t,width=8);s.ba.insert(0,'921600');s.ba.pack(side='left');s.bt=ttk.Button(t,text='打开串口',command=s.toggle);s.bt.pack(side='left',padx=8);s.st=ttk.Label(t,text='未连接');s.st.pack(side='left');s.fn=ttk.Label(t);s.fn.pack(side='right')
   s.nb=ttk.Notebook(r);s.nb.pack(fill='both',expand=True,padx=8);s.cs=[]
   for title,n in [('底盘窗口',['radar_x','radar_y','radar_z','yaw','vx','vy']),('左臂窗口',['left_root','left_shoulder','left_elbow','left_wrist','left_rotate']),('右臂窗口',['right_root','right_shoulder','right_elbow','right_wrist','right_rotate'])]:
    f=ttk.Frame(s.nb);s.nb.add(f,text=title);c=tk.Canvas(f,bg='#10151d',highlightthickness=0);c.pack(fill='both',expand=True);s.cs.append((c,n))
   s.msg=ttk.Label(r,text='等待姿态帧');s.msg.pack(anchor='w');r.after(50,s.tick)
  def refresh(s):
-  if serial:s.p['values']=[x.device for x in serial.tools.list_ports.comports()]
+  if serial:
+   s.port_map={};values=[]
+   for x in serial.tools.list_ports.comports():
+    info=' '.join(str(v or '') for v in (x.description,x.manufacturer,x.hwid)).lower()
+    kind='蓝牙' if ('bluetooth' in info or '蓝牙' in info) else ('USB' if ('usb' in info or 'daplink' in info or 'cmsis-dap' in info or 'stlink' in info) else '未知')
+    label='%s（%s）'%(x.device,kind);values.append(label);s.port_map[label]=x.device
+   s.p['values']=values
  def toggle(s):
   if s.ser:s.close();return
   if not serial:return messagebox.showerror('缺少依赖','请安装 pyserial')
-  try:s.ser=serial.Serial(s.p.get(),int(s.ba.get()),timeout=.2);s.bt['text']='关闭串口';s.st['text']='已连接';threading.Thread(target=s.read,daemon=True).start()
+  try:
+   s.ser=serial.Serial(s.port_map.get(s.p.get(),s.p.get()),int(s.ba.get()),timeout=.2)
+   s.pong.clear();threading.Thread(target=s.read,daemon=True).start();s.ser.write(b'PING\n')
+   if not s.pong.wait(1.0):s.close();s.st['text']='未连接';return
+   s.bt['text']='关闭串口';s.st['text']='已连接'
   except Exception as e:messagebox.showerror('串口错误',str(e))
  def close(s):
   if s.ser:
@@ -50,7 +60,10 @@ class App:
   s.ser=None;s.bt['text']='打开串口';s.st['text']='未连接'
  def read(s):
   while s.ser:
-   try:d=s.ser.read(256);s.b.extend(d) if d else None;s.parse()
+   try:
+    d=s.ser.read(256)
+    if b'PONG\n' in d:s.pong.set()
+    s.b.extend(d) if d else None;s.parse()
    except:break
  def parse(s):
   while 1:

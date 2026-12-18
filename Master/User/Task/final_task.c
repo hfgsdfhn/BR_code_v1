@@ -897,8 +897,13 @@ static void Final_ProcessPA12(void)
 {
     if (pa12_pressed)
     {
-        Final_ApplySelectedArmRoot(pa12_root_stage == 0U ? FINAL_PA12_ROOT_FIRST_DEG : FINAL_PA12_ROOT_SECOND_DEG);
-        pa12_root_stage ^= 1U;
+        if (pa12_root_stage == 0U)
+            Final_ApplySelectedArmRoot(FINAL_PA12_ROOT_FIRST_DEG);
+        else if (pa12_root_stage == 1U)
+            Final_ApplySelectedArmRoot(FINAL_PA12_ROOT_SECOND_DEG);
+        else
+            Final_ApplySelectedArmRoot(FINAL_PA12_ROOT_THIRD_DEG);
+        pa12_root_stage = (uint8_t)((pa12_root_stage + 1U) % 3U);
     }
     active_key = AUTO_KEY_NONE;
 }
