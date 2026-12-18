@@ -50,7 +50,7 @@ static const osThreadAttr_t chassis_task_attributes = {
 static const osThreadAttr_t udp_task_attributes = {
     .name = "W5500_Udp_Task",
     .stack_size = 2048U,
-    .priority = osPriorityNormal,
+    .priority = osPriorityBelowNormal,
 };
 
 static const osThreadAttr_t uart_task_attributes = {

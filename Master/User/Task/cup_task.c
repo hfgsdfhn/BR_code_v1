@@ -30,6 +30,10 @@ volatile uint8_t stp23l_state; /* 杯体机构执行器控制参数 */
 bool stp23l_started[2]; /* 功能使能或流程状态标志 */
 bool stp23l_done[2]; /* 功能使能或流程状态标志 */
 static bool stp23l_drive_speed[2]; /* 执行器速度参数 */
+#define STP23L_ENCODER_STALL_TIMEOUT_MS 500U
+static int32_t stp23l_last_encoder[2];
+static uint32_t stp23l_encoder_change_tick[2];
+static bool stp23l_encoder_watch_valid[2];
 
 static cup_action_t cup_act; /* 杯体机构执行器控制参数 */
 static uint8_t cup_act_step; /* 杯体机构执行器控制参数 */
@@ -57,6 +61,7 @@ static bool suction_previous_pc3; /* 夹持或吸盘控制状态 */
 static bool suction_previous_pc3_valid; /* 夹持或吸盘控制状态 */
 static bool m3508_zero_complete_previous; /* 关节零点标定状态 */
 static float suction_pc3_targets[2][3]; /* 按执行器和关节索引存储的目标值 */
+static volatile uint8_t cup_remote_switch_state;
 
 __ALIGNED(32) volatile float suction_feedback_angle[2][3];
 volatile float stp23l_up_distance_cm; /* 杯体机构执行器控制参数 */
@@ -170,10 +175,26 @@ void Cup_ServiceLFirstCatchStp23l(void)
             }
             else
             {
+                uint32_t now = HAL_GetTick();
                 float speed = (distance <= 10.0f ||
                                (stp23l_has_limit &&
                                 motor->position_rad >= (stp23l_limit_deg - 10.0f) * M2006_DEG_TO_RAD))
                                   ? 8.0f : 20.0f;
+                if (!stp23l_encoder_watch_valid[side] || stp23l_last_encoder[side] != motor->total_encoder)
+                {
+                    stp23l_last_encoder[side] = motor->total_encoder;
+                    stp23l_encoder_change_tick[side] = now;
+                    stp23l_encoder_watch_valid[side] = true;
+                }
+                if ((uint32_t)(now - stp23l_encoder_change_tick[side]) >= STP23L_ENCODER_STALL_TIMEOUT_MS)
+                {
+                    float hold_target = M2006_ClampPositionDegrees(motor, motor->position_rad * ARM_RAD_TO_DEG);
+                    M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, hold_target);
+                    suction_target[side == 0U ? ucup : dcup][0U] = hold_target;
+                    stp23l_done[side] = true;
+                    stp23l_drive_speed[side] = false;
+                    continue;
+                }
                 M2006_SetTargetDeferred(motor, M2006_MODE_SPEED, speed);
                 if (side == 0U)
                     cup_diag_ucup_drive++;
@@ -310,18 +331,17 @@ static bool SuctionCup_TargetsChanged(void)
 
 static bool SuctionCup_PositionControlAllowed(void)
 {
-    bool pc3 = PC3 != 0U;
     unsigned side;
     unsigned axis;
 
     if (!suction_previous_pc3_valid)
     {
-        suction_previous_pc3 = pc3;
+        suction_previous_pc3 = pc3_low_mode;
         suction_previous_pc3_valid = true;
     }
-    else if (pc3 != suction_previous_pc3)
+    else if (pc3_low_mode != suction_previous_pc3)
     {
-        if (pc3)
+        if (!pc3_low_mode)
         {
             for (side = 0U; side < 2U; ++side)
             {
@@ -348,7 +368,7 @@ static bool SuctionCup_PositionControlAllowed(void)
                     suction_pc3_targets[side][axis] = suction_target[side][axis];
             }
         }
-        suction_previous_pc3 = pc3;
+        suction_previous_pc3 = pc3_low_mode;
     }
     if (suction_position_hold && SuctionCup_TargetsChanged())
         suction_position_hold = false;
@@ -506,9 +526,10 @@ void Cup_SetTarget(float ux, float dx, float uy, float dy)
 
 static void Cup_ServiceAction(void)
 {
-    if ((PC3 != 0U) ||
-        ((remote.switch_state & (1U << 0U)) == 0U) ||
-        ((remote.switch_state & (1U << 1U)) != 0U))
+
+    if (pc3_low_mode ||
+        ((cup_remote_switch_state & (1U << 0U)) == 0U) ||
+        ((cup_remote_switch_state & (1U << 1U)) != 0U))
     {
         return;
     }
@@ -632,7 +653,7 @@ static void Cup_ServiceAction(void)
 
     if (cup_act == CUP_ACT_PA11)
     {
-        if (PC3 != 0U)
+        if (pc3_low_mode)
         {
             Cup_ResetAction();
             return;
@@ -736,7 +757,7 @@ static void Cup_ServiceAction(void)
 
     if (cup_act == CUP_ACT_PA12)
     {
-        if (PC3 != 0U)
+        if (pc3_low_mode)
         {
             Cup_ResetAction();
             return;
@@ -851,7 +872,9 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
     if (status == NULL)
         return;
 
-    if (PC3 != 0U)
+    cup_remote_switch_state = status->remote.switch_state;
+
+    if (pc3_low_mode)
     {
         previous_keys_valid = false;
         return;
