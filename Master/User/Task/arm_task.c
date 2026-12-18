@@ -736,7 +736,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (pa6_low_mode && pa5_low_mode &&
         (!previous_mode_valid || !previous_pa6_low_mode || !previous_pa5_low_mode))
     {
-        arm_low_low_mode_enable = 0U;
+        arm_low_low_mode_enable = 1U;
         Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
         Arm_EnableRemoteIK();
     }
@@ -755,6 +755,34 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     previous_pose_mode_valid = true;
     if (pa6_low_mode && pa5_low_mode)
     {
+        uint16_t ik_reenter_keys =
+            (uint16_t)(pressed_keys & (uint16_t)~((1U << 1) | (1U << 2)));
+        if (arm_low_low_mode_enable == 0U)
+        {
+            if (ik_reenter_keys == 0U)
+            {
+                if ((pressed_keys & (1U << 2)) != 0U)
+                {
+                    arm_enable ^= 1U;
+                    arm_low_low_mode_enable = arm_enable;
+                    if (arm_enable != 0U)
+                    {
+                        Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
+                        Arm_EnableRemoteIK();
+                    }
+                    else
+                    {
+                        Arm_DisableRemoteIK();
+                    }
+                }
+                Upper_SetArmIKJog(0U, 0U, 0U);
+                previous_keys = current_keys;
+                return;
+            }
+            arm_low_low_mode_enable = 1U;
+            Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
+            Arm_EnableRemoteIK();
+        }
         uint8_t arm = Arm_SelectedRemoteArm();
         if (pressed_keys & (1U << 0))
         {
@@ -765,6 +793,8 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         if (pressed_keys & (1U << 1))
         {
             Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
+            Arm_DisableRemoteIK();
+            arm_low_low_mode_enable = 0U;
             gpio_pd5 = 0U;
             pd13_10_index = 0U;
             pd14_10_index = 0U;

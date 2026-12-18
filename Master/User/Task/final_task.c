@@ -14,12 +14,12 @@ volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 
-volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 137.50f, 84.91f, -8.09f, 0.0f},
-                                                      {0.0f, 137.19f, 88.78f, -10.08f, 0.0f}};
+volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 137.50f, 83.91f, -8.09f, 0.0f},
+                                                      {0.0f, 137.19f, 87.78f, -10.08f, 0.0f}};
 volatile float Jarm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 142.16f, 87.73f, -7.15f, 0.0f},
                                                       {0.0f, 141.91f, 92.60f, -10.69f, 0.0f}};
-volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 84.82f, 86.89f, 35.15f, 0.0f},
-                                                    {0.0f, 59.16f, 59.0f, 28.97f, 0.0f}};
+volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 47.90f, 46.16f, 29.43f, 0.0f},
+                                                    {0.0f, 33.20f, 45.20f, 11.40f, 0.0f}};
 
 volatile uint8_t active_key = AUTO_KEY_NONE; /* 当前自动流程按键 */
 volatile pd11_stage_e pd11_stage = PD11_FIRST_PRESS; /* PD11 按键阶段 */
@@ -34,6 +34,8 @@ volatile pd14_flow_e pd14_flow = PD14_FLOW_IDLE; /* PD14 空闲流程 */
 static uint32_t pd11_wait_deadline; /* PD11 流程当前等待动作的截止节拍 */
 static uint32_t pd12_wait_deadline; /* PD12 流程当前等待动作的截止节拍 */
 static uint32_t pd15_wait_deadline; /* PD15 流程当前等待动作的截止节拍 */
+static uint32_t pd15_elbow_deadline;
+static uint8_t pd15_elbow_wait_active;
 static uint8_t pd15_valve_pulse_active; /* PD15 阀门脉冲输出是否正在进行 */
 static uint32_t pd15_valve_pulse_tick; /* PD15 阀门脉冲开始时刻 */
 static uint8_t pd15_pose3_staged; /* pd15_pose3d 阶段 */
@@ -84,6 +86,8 @@ static void Final_ResetAllAutoState(void)
     pd11_flow = PD11_FLOW_IDLE;
     pd12_flow = PD12_FLOW_IDLE;
     pd15_flow = PD15_FLOW_IDLE;
+    pd15_elbow_deadline = 0U;
+    pd15_elbow_wait_active = 0U;
     pd13_stage = PD13_FIRST_PRESS;
     pd13_new_stage = 0U;
     pd13_new_pd4_stage[0] = 0U;
@@ -100,6 +104,16 @@ static void Final_ResetAllAutoState(void)
     pa12_root_stage = 0U;
     active_key = AUTO_KEY_NONE;
     pd10_slope_active = false;
+    pd10_pressed = false;
+    pd11_pressed = false;
+    pd12_pressed = false;
+    pd13_pressed = false;
+    pd14_pressed = false;
+    pd15_pressed = false;
+    pa8_pressed = false;
+    pa11_pressed = false;
+    pa12_pressed = false;
+    laser_rising = false;
     if (pd13_valve_pulse_active != 0U)
         gpio_pc10 = 0U;
     pd13_valve_pulse_active = 0U;
@@ -768,12 +782,21 @@ static void Final_ProcessPD15(void)
             {
                 laser_rising = false;
                 path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
-                Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
+                Arm_ApplyDualElbowPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
+                pd15_elbow_deadline = HAL_GetTick() + 200U;
+                pd15_elbow_wait_active = 1U;
                 pd15_flow = PD15_FLOW_ARM2;
             }
             break;
         case PD15_FLOW_ARM2:
-            if (Final_DualArmPoseReached(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]))
+            if (pd15_elbow_wait_active != 0U &&
+                (int32_t)(HAL_GetTick() - pd15_elbow_deadline) >= 0)
+            {
+                Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
+                pd15_elbow_wait_active = 0U;
+            }
+            else if (pd15_elbow_wait_active == 0U &&
+                     Final_DualArmPoseReached(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]))
             {
                 Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
                 pd15_flow = PD15_FLOW_PATH;
@@ -791,6 +814,15 @@ static void Final_ProcessPD15(void)
             if (Final_DualArmPoseReached(xarm_pose_pd13_2[ARM_LARM_INDEX], xarm_pose_pd13_2[ARM_RARM_INDEX]) && g_final_state.is_path_finish == SHANG_L2)
             {
                 Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]);
+                path_name = TO_FIVE_COLOR_STONE_PLACE;
+                pd15_flow = PD15_FLOW_ARM_PREPARE2;
+            }
+            break;
+        case PD15_FLOW_ARM_PREPARE2:
+            if (Final_DualArmPoseReached(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]) &&
+                g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
+            {
+                Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
                 pd15_stage = PD15_SECOND_PRESS;
                 pd15_flow = PD15_FLOW_PREPARE;
             }
@@ -870,9 +902,12 @@ static void Final_AutoStep(void)
     uint8_t pressed_keys[3]; /* pressed_keys.ToUpper() 按键状态 */
     bool laser;
     bool entering_auto_mode;
+    bool leaving_auto_mode;
 
     entering_auto_mode = previous_pc3_low_mode_valid &&
                          !previous_pc3_low_mode && pc3_low_mode;
+    leaving_auto_mode = previous_pc3_low_mode_valid &&
+                        previous_pc3_low_mode && !pc3_low_mode;
     if (entering_auto_mode)
     {
         Arm_AutoExitIK(ARM_LARM_INDEX);
@@ -890,6 +925,8 @@ static void Final_AutoStep(void)
 
     if (!pc3_low_mode)
     {
+        if (leaving_auto_mode)
+            Final_ResetAllAutoState();
         if (active_key != AUTO_KEY_NONE || path_name != PATH_STATE_NO ||
             pd11_stage != PD11_FIRST_PRESS || pd11_flow != PD11_FLOW_IDLE ||
             pd12_stage != PD12_FIRST_PRESS || pd12_flow != PD12_FLOW_IDLE ||
