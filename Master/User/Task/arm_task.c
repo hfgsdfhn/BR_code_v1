@@ -637,6 +637,12 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     previous_pc3_low_mode = pc3_low_mode;
     previous_pc3_valid = true;
 
+    if (entering_manual_mode)
+    {
+        Arm_DisableRemoteIK();
+        arm_low_low_mode_enable = 0U;
+    }
+
     if (pc3_low_mode)
     {
         previous_keys_valid = false;

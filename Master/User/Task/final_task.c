@@ -545,12 +545,12 @@ static void Final_ProcessPD12(void)
         case PD12_FLOW_MOTOR1:
             if (Cup_M3508Reached(590.0f, 610.0f))
             {
-                Cup_SetTarget(5.0f, 850.0f, 95.0f, 190.0f);
+                Cup_SetTarget(5.0f, 850.0f, 95.0f, 193.0f);
                 pd12_flow = PD12_FLOW_WAIT_SECOND_CUP;
             }
             break;
         case PD12_FLOW_WAIT_SECOND_CUP:
-            if (Cup_Reached(5.0f, 850.0f, 95.0f, 190.0f))
+            if (Cup_Reached(5.0f, 850.0f, 95.0f, 193.0f))
             {
                 path_name = TO_NEAR_L1_PRIVATE_BIG_BLOCK;
                 pd12_flow = PD12_FLOW_PATH2;
@@ -573,12 +573,12 @@ static void Final_ProcessPD12(void)
         case PD12_FLOW_CATCH3:
             if (Cup_J4310Reached(0.0f))
             {
-                Cup_SetTarget(305.0f, 850.0f, 185.0f, 190.0f);
+                Cup_SetTarget(305.0f, 850.0f, 185.0f, 193.0f);
                 pd12_flow = PD12_FLOW_CATCH4;
             }
             break;
         case PD12_FLOW_CATCH4:
-            if (Cup_Reached(305.0f, 850.0f, 185.0f, 190.0f))
+            if (Cup_Reached(305.0f, 850.0f, 185.0f, 193.0f))
             {
                 gpio_pd3 = 0U;
                 pd12_wait_deadline = HAL_GetTick() + 500U;
@@ -597,7 +597,7 @@ static void Final_ProcessPD12(void)
             if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
-                Cup_SetTarget(5.0f, 370.0f, 185.0f, 190.0f);
+                Cup_SetTarget(5.0f, 370.0f, 185.0f, 193.0f);
                 suction_target[dcup][2U] = 78.0f;
                 path_name = BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF;
                 pd12_flow = PD12_FLOW_RETURN;

@@ -1,4 +1,4 @@
-#include "gravity.h"
+﻿#include "gravity.h"
 
 #include <math.h>
 #include <string.h>
@@ -6,31 +6,32 @@
 #define BR_PI 3.14159265358979323846f
 #define BR_DEG_TO_RAD (BR_PI / 180.0f)
 
+/* 左右机械臂使用同一套连杆长度参数。 */
 volatile float br_rarm_link_37_m = 0.36350003f;
 volatile float br_rarm_link_6_m = 0.05488355f;
 volatile float br_rarm_link_21_5_m = 0.21588995f;
 volatile float br_rarm_link_8_m  = 0.15796782f;
 volatile float br_baselink_offset_cm[3] = {0.0f, -23.1f, -112.8f};
-volatile float br_kinematic_zero_ground_deg_table[2][4] =
+static const float br_kinematic_zero_ground_deg_table[2][4] =
 {
-    {22.00f, 156.42f, 189.20f, 209.50f},
-    {23.50f, 156.37f, 189.15f, 202.72f}
+    {26.0f, 161.22f, 194.0f, 207.0f},
+    {26.0f, 161.22f, 194.0f, 207.0f}
 };
 
-static const volatile float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model)
+static const float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model)
 {
     return model == &br_gravity_models[1] ? br_kinematic_zero_ground_deg_table[1]
                                           : br_kinematic_zero_ground_deg_table[0];
 }
 
-volatile float br_com_37_m = 0.3;
-volatile float br_com_6_m = 0.1f;
-volatile float br_com_21_5_m = 0.11f;
-volatile float br_com_8_m = 0.12f;
+volatile float br_com_37_m = 0.21244607f;
+volatile float br_com_6_m = -0.1f;
+volatile float br_com_21_5_m = -0.1f;
+volatile float br_com_8_m = 0.07f;
 
 br_gravity_model_t br_gravity_models[2] =
 {
-    {0.0f, {0.4f, 0.4f, 0.5f, 0.65f}},
+    {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}},
     {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}}
 };
 
@@ -44,13 +45,15 @@ static br_vec2_t br_add(br_vec2_t a, br_vec2_t b)
 static br_vec2_t br_polar(float length, float angle)
 { return (br_vec2_t){length * cosf(angle), length * sinf(angle)}; }
 
+
+
 static void br_pose(const br_gravity_model_t *model, const float q[BR_ARM_DOF], br_vec2_t joint[4], br_vec2_t com[4], br_vec2_t *tool)
 {
     const float link_37_m = br_rarm_link_37_m;
     const float link_6_m = br_rarm_link_6_m;
     const float link_21_5_m = br_rarm_link_21_5_m;
     const float link_8_m = br_rarm_link_8_m;
-    const volatile float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
+    const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1 = zero_ground_deg[0] * BR_DEG_TO_RAD + q[1];
     const float a2 = zero_ground_deg[1] * BR_DEG_TO_RAD + q[1] - q[2];
     const float a3 = zero_ground_deg[2] * BR_DEG_TO_RAD + q[1] - q[2];
@@ -84,7 +87,7 @@ bool BR_ForwardKinematics(const br_gravity_model_t *model,
     const float l2 = br_rarm_link_6_m;
     const float l3 = br_rarm_link_21_5_m;
     const float l4 = br_rarm_link_8_m;
-    const volatile float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
+    const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1_zero = zero_ground_deg[0] * BR_DEG_TO_RAD;
     const float a2_zero = zero_ground_deg[1] * BR_DEG_TO_RAD;
     const float a3_zero = zero_ground_deg[2] * BR_DEG_TO_RAD;
@@ -114,14 +117,14 @@ bool BR_ForwardKinematics(const br_gravity_model_t *model,
 
 static const float br_motor_limit_min_deg[2][BR_ARM_DOF] =
 {
-    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f},
-    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f}
+    {-100.0f, 0.0f, 0.0f, 0.0f, -10.0f},
+    {-10.0f, 0.0f, 0.0f, 0.0f, -10.0f}
 };
 
 static const float br_motor_limit_max_deg[2][BR_ARM_DOF] =
 {
-    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f},
-    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f}
+    {100.0f, 160.0f, 120.0f, 90.0f, 190.0f},
+    {100.0f, 160.0f, 120.0f, 90.0f, 190.0f}
 };
 static bool br_q_within_limits(const br_gravity_model_t *model,
                                const float q_deg[BR_ARM_DOF],
@@ -166,7 +169,7 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
     const float l2 = br_rarm_link_6_m;
     const float l3 = br_rarm_link_21_5_m;
     const float l4 = br_rarm_link_8_m;
-    const volatile float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
+    const float *zero_ground_deg = br_kinematic_zero_ground_deg(model);
     const float a1_zero = zero_ground_deg[0] * BR_DEG_TO_RAD;
     const float a2_zero = zero_ground_deg[1] * BR_DEG_TO_RAD;
     const float a3_zero = zero_ground_deg[2] * BR_DEG_TO_RAD;
