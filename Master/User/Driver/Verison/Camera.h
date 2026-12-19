@@ -11,7 +11,7 @@ typedef struct
     float x_m;
     float y_m;
     float z_m;
-    float yaw_rad;
+    float yaw_deg;
     uint8_t color;
     uint32_t last_rx_ms;
     uint32_t accepted;

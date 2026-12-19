@@ -73,6 +73,11 @@ volatile float br_root_m2006_position_kd = BR_ROOT_M2006_POSITION_KD; /* 对应�
 volatile float br_root_m2006_speed_kp = BR_ROOT_M2006_SPEED_KP; /* 执行器速度参数 */
 volatile float br_root_m2006_speed_ki = BR_ROOT_M2006_SPEED_KI; /* 执行器速度参数 */
 volatile float br_root_m2006_speed_kd = BR_ROOT_M2006_SPEED_KD; /* 执行器速度参数 */
+volatile uint8_t arm_motor_gain_enable[2][ARM_GAIN_JOINT_COUNT] =
+{
+    {1U, 1U, 1U, 1U},
+    {1U, 1U, 1U, 1U}
+};
 
 volatile float br_el05_ucup_mit_kp = BR_EL05_UCUP_MIT_KP; /* 对应执行器 PID 控制增益 */
 volatile float br_el05_ucup_mit_kd = BR_EL05_UCUP_MIT_KD; /* 对应执行器 PID 控制增益 */
@@ -440,8 +445,11 @@ static void Upper_ConfigureM2006Gains(void)
     Upper_ConfigurePidGains(&m2006_ucup[0].speed_pid, br_m2006_cup0_speed_kp, br_m2006_cup0_speed_ki, br_m2006_cup0_speed_kd);
     Upper_ConfigurePidGains(&m2006_dcup[1].position_pid, br_m2006_cup1_position_kp, br_m2006_cup1_position_ki, br_m2006_cup1_position_kd);
     Upper_ConfigurePidGains(&m2006_dcup[1].speed_pid, br_m2006_cup1_speed_kp, br_m2006_cup1_speed_ki, br_m2006_cup1_speed_kd);
-    Upper_ConfigurePidGains(&m2006_larm.position_pid, br_root_m2006_position_kp, br_root_m2006_position_ki, br_root_m2006_position_kd);
-    Upper_ConfigurePidGains(&m2006_larm.speed_pid, br_root_m2006_speed_kp, br_root_m2006_speed_ki, br_root_m2006_speed_kd);
+    float root_gain = arm_motor_gain_enable[ARM_LARM_INDEX][0] != 0U ? 1.0f : 0.0f;
+    Upper_ConfigurePidGains(&m2006_larm.position_pid, br_root_m2006_position_kp * root_gain,
+                            br_root_m2006_position_ki, br_root_m2006_position_kd * root_gain);
+    Upper_ConfigurePidGains(&m2006_larm.speed_pid, br_root_m2006_speed_kp * root_gain,
+                            br_root_m2006_speed_ki, br_root_m2006_speed_kd * root_gain);
     m2006_ucup[0].max_output_angle_deg = BR_M2006_UPPER_CUP_ID2_MAX_DEG;
     m2006_dcup[0].max_output_angle_deg = BR_M2006_LOWER_CUP_ID2_MAX_DEG;
 }

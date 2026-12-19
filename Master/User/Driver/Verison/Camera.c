@@ -3,6 +3,7 @@
 #include <string.h>
 
 #define CAMERA_POSE_TIMEOUT_MS 500U
+#define CAMERA_RAD_TO_DEG 57.295779513f
 
 volatile camera_pose_state_t g_camera_sky;
 volatile camera_pose_state_t g_camera_block;
@@ -58,7 +59,7 @@ void Camera_UpdateSky(uint32_t now_ms, uint32_t sequence,
     state->x_m = Camera_ReadFloatBE(&payload[8]);
     state->y_m = Camera_ReadFloatBE(&payload[12]);
     state->z_m = Camera_ReadFloatBE(&payload[16]);
-    state->yaw_rad = (float)Camera_ReadI32BE(&payload[20]) / 1000000.0f;
+    state->yaw_deg = ((float)Camera_ReadI32BE(&payload[20]) / 1000000.0f) * CAMERA_RAD_TO_DEG;
     state->color = payload[24];
     state->sequence = sequence;
     state->last_rx_ms = now_ms;
@@ -86,7 +87,7 @@ void Camera_UpdateBlock(uint32_t now_ms, uint32_t sequence,
     state->x_m = Camera_ReadFloatBE(&payload[8]);
     state->y_m = Camera_ReadFloatBE(&payload[12]);
     state->z_m = Camera_ReadFloatBE(&payload[16]);
-    state->yaw_rad = Camera_ReadFloatBE(&payload[20]);
+    state->yaw_deg = Camera_ReadFloatBE(&payload[20]) * CAMERA_RAD_TO_DEG;
     state->color = payload[24];
     state->sequence = sequence;
     state->last_rx_ms = now_ms;

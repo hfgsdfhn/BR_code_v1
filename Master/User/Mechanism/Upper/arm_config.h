@@ -1,4 +1,4 @@
-
+﻿
 #ifndef BR_ARM_CONFIG_H
 #define BR_ARM_CONFIG_H /* 该宏的机构控制配置 */
 #include "../../Driver/Motor/DM_J4310/j4310.h"
@@ -6,18 +6,21 @@
 #include "../../Driver/Motor/RS_01/rs01.h"
 #include "../../Driver/Motor/RS_05/rs05.h"
 
+#define ARM_LARM_INDEX 0U /* 左机械臂索引 */
+#define ARM_RARM_INDEX 1U /* 右机械臂索引 */
 #define ARM_JOINT_COUNT 5U /* 该宏的机构控制配置 */
+#define ARM_GAIN_JOINT_COUNT 4U /* 根部、肩部、肘部和腕部增益开关数量 */
 
 static const float arm_joint_min_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂索引存储的控制状态 */
 {
-    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f},
-    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f}
+    {-100.0f, 0.0f, 0.0f, -90.0f, -95.0f},
+    {-100.0f, 0.0f, 0.0f, -90.0f, -95.0f}
 };
 
 static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂索引存储的控制状态 */
 {
-    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f},
-    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f}
+    {100.0f, 160.0f, 180.0f, 180.0f, 275.0f},
+    {100.0f, 160.0f, 180.0f, 180.0f, 275.0f}
 };
 
 #define BR_ROOT_M2006_TRAJECTORY_TIME_S 1.5f /* 根部 M2006 轨迹规划时间 */
@@ -84,6 +87,7 @@ extern volatile float br_root_m2006_position_kd; /* 对应执行器 PID 控制�
 extern volatile float br_root_m2006_speed_kp; /* 执行器速度参数 */
 extern volatile float br_root_m2006_speed_ki; /* 执行器速度参数 */
 extern volatile float br_root_m2006_speed_kd; /* 执行器速度参数 */
+extern volatile uint8_t arm_motor_gain_enable[2][ARM_GAIN_JOINT_COUNT]; /* 左右机械臂各关节增益开关 */
 #define BR_LEFT_ROOT_JOINT_PER_OUTPUT 1.0f /* 左臂根部关节输出角度换算比例 */
 
 #define BR_LEFT_ROOT_START_RAD 0.0f /* 左臂根部 M2006 启动零位角度 */
@@ -97,25 +101,35 @@ extern rs01_t rs01_rarm; /* 机械臂对应关节控制参数 */
 
 static inline void configure_motor_gains(void)
 {
-    rs00_larm[0].mit_kp = br_shoulder_kp;
-    rs00_larm[0].mit_kd = br_shoulder_kd;
-    rs00_rarm[0].mit_kp = br_shoulder_kp;
-    rs00_rarm[0].mit_kd = br_shoulder_kd;
-    rs00_larm[1].mit_kp = br_elbow_kp;
-    rs00_larm[1].mit_kd = br_elbow_kd;
-    rs00_rarm[1].mit_kp = br_elbow_kp;
-    rs00_rarm[1].mit_kd = br_elbow_kd;
-    j4310_larm.mit_kp = br_wrist_kp;
-    j4310_larm.mit_kd = br_wrist_kd;
-    j4310_rarm.mit_kp = br_wrist_kp;
-    j4310_rarm.mit_kd = br_wrist_kd;
+    float left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][0] != 0U ? 1.0f : 0.0f;
+    float right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][0] != 0U ? 1.0f : 0.0f;
+    rs01_rarm.mit_kp = br_root_rs01_kp * right_gain;
+    rs01_rarm.mit_kd = br_root_rs01_kd * right_gain;
+
+    left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][1] != 0U ? 1.0f : 0.0f;
+    right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][1] != 0U ? 1.0f : 0.0f;
+    rs00_larm[0].mit_kp = br_shoulder_kp * left_gain;
+    rs00_larm[0].mit_kd = br_shoulder_kd * left_gain;
+    rs00_rarm[0].mit_kp = br_shoulder_kp * right_gain;
+    rs00_rarm[0].mit_kd = br_shoulder_kd * right_gain;
+
+    left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][2] != 0U ? 1.0f : 0.0f;
+    right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][2] != 0U ? 1.0f : 0.0f;
+    rs00_larm[1].mit_kp = br_elbow_kp * left_gain;
+    rs00_larm[1].mit_kd = br_elbow_kd * left_gain;
+    rs00_rarm[1].mit_kp = br_elbow_kp * right_gain;
+    rs00_rarm[1].mit_kd = br_elbow_kd * right_gain;
+
+    left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][3] != 0U ? 1.0f : 0.0f;
+    right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][3] != 0U ? 1.0f : 0.0f;
+    j4310_larm.mit_kp = br_wrist_kp * left_gain;
+    j4310_larm.mit_kd = br_wrist_kd * left_gain;
+    j4310_rarm.mit_kp = br_wrist_kp * right_gain;
+    j4310_rarm.mit_kd = br_wrist_kd * right_gain;
     rs05_larm.mit_kp = br_rotation_kp;
     rs05_larm.mit_kd = br_rotation_kd;
     rs05_rarm.mit_kp = br_rotation_kp;
     rs05_rarm.mit_kd = br_rotation_kd;
-    rs01_rarm.mit_kp = br_root_rs01_kp;
-    rs01_rarm.mit_kd = br_root_rs01_kd;
-
 }
 
 #endif
