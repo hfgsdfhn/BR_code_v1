@@ -26,6 +26,7 @@ osStatus_t Chassis_StatusQueueInit(void)
 }
 
 bool duikuai(send_to_chassis_t *s);
+bool M2006_Auto_Move(send_to_chassis_t *status, float target, float *ctrl);
 void World_Change(send_to_chassis_t *send);
 void auto_path(send_to_chassis_t *status);
 void Chassis_Task_(void *argument)
@@ -115,18 +116,18 @@ void auto_path(send_to_chassis_t *status)
     switch (path_name)
     {
         case GO_TO_SLOPE: // 上斜坡路径
-        auto_path_follow(status, GO_TO_SLOPE);
-        chassis_status.target_yaw = 1.57f;
-        chassis_status.path_flag  =  STOP_ROLL;
-        if(br_path[GO_TO_SLOPE].finished)
-        {
-            chassis_status.path_flag = RUN_ROLL;
-        }
+            auto_path_follow(status, GO_TO_SLOPE);
+            chassis_status.target_yaw = 1.57f;
+            chassis_status.path_flag  =  STOP_ROLL;
+            if(br_path[GO_TO_SLOPE].finished)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
         break;
         case TO_NEAR_L1_PUBLIC_BIG_BLOCK: // 去近的L1公共区放大地块
-        auto_path_follow(status, TO_NEAR_L1_PUBLIC_BIG_BLOCK);
-        chassis_status.path_flag = RUN_ROLL;
-        chassis_status.target_yaw = PathFollow_GetYaw(&br_path[TO_NEAR_L1_PUBLIC_BIG_BLOCK]) + 3.1415f;
+            auto_path_follow(status, TO_NEAR_L1_PUBLIC_BIG_BLOCK);
+            chassis_status.path_flag = RUN_ROLL;
+            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[TO_NEAR_L1_PUBLIC_BIG_BLOCK]) + 3.1415f;
         break;
         case TO_NEAR_L1_PRIVATE_BIG_BLOCK: // 去近的私有区放大地块
             auto_path_follow(status, TO_NEAR_L1_PRIVATE_BIG_BLOCK);
@@ -207,20 +208,19 @@ void auto_path(send_to_chassis_t *status)
             }
             break;
         case DOWN_L2:               //下L2
-            // if(l2_down_flag ==0 && is_l2_down ==0)       未完成
-            // {
-            //     l2_down_flag = 1;
-            //     is_l2_down = 1;
-            // }
-            // if(l2_down_flag ==0 && is_l2_down ==1)
-            // {
-            //     if(is_leg_out() && M2006_Auto_Move(&status, 123456789, &status->leg_wheel_speed))
-            //     {
+            if(l2_down_flag ==0 && is_l2_down ==0)      //开始
+            {
+                l2_down_flag = 1;
+                is_l2_down = 1;
+            }
+            if(l2_down_flag ==0 && is_l2_down ==1)      //行进中
+            {
+                if(is_leg_out() && M2006_Auto_Move(status, 3.445f, &status->leg_wheel_speed))
+                {
 
-            //     }
-            //     if(!is_leg_out()) chassis_status.is_path_finish = DOWN_L2;
-            // }
-            // else if()
+                }
+                if(!is_leg_out()) chassis_status.is_path_finish = DOWN_L2;
+            }
             break;
 
         case GO_L2_NEAR:
