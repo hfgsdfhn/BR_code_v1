@@ -70,6 +70,7 @@ void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed);
 float T_Speed_Control(float current, float target, float step);
 uint8_t is_leg_out();
 extern pid_t yaw_pid;
+extern pid_t M2006_pid;
 extern pid_t dt35_pid;
 extern uint8_t l2_up_flag;
 extern uint8_t l2_down_flag;

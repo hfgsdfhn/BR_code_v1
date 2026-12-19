@@ -10,7 +10,8 @@
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     
 send_to_chassis_t chassis_data_;                                                                                                                                                                                                                                                
 chassis_to_status_t chassis_status;                                                                                                                                                                                                                                             
-        static uint8_t is_l2_up;                                                                                                                                                                                                                                                
+static uint8_t is_l2_up;
+static uint8_t is_l2_down;
 uint8_t dji_flag = 1;   //调试用                                                                                                                                                                                                                                                
 
 osMessageQueueId_t ChassisToStatus_QueueHandle;
@@ -205,6 +206,31 @@ void auto_path(send_to_chassis_t *status)
                 path_name = PATH_STATE_NO;
             }
             break;
+        case DOWN_L2:               //下L2
+            // if(l2_down_flag ==0 && is_l2_down ==0)       未完成
+            // {
+            //     l2_down_flag = 1;
+            //     is_l2_down = 1;
+            // }
+            // if(l2_down_flag ==0 && is_l2_down ==1)
+            // {
+            //     if(is_leg_out() && M2006_Auto_Move(&status, 123456789, &status->leg_wheel_speed))
+            //     {
+
+            //     }
+            //     if(!is_leg_out()) chassis_status.is_path_finish = DOWN_L2;
+            // }
+            // else if()
+            break;
+
+        case GO_L2_NEAR:
+            break;
+        case GO_L2_FAR:
+            break;
+        case BACK_L2_FAR:
+            break;
+        case BACK_L2_NEAR:
+            break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
             chassis_status.path_flag = STOP_ROLL;
@@ -241,4 +267,11 @@ bool duikuai(send_to_chassis_t *s)
 
     s->target_speed.vx = duikuai_command_vx;
     return false;  //对块没完成
+}
+
+bool M2006_Auto_Move(send_to_chassis_t *status,float target, float *ctrl)
+{
+     *ctrl = PID_Calc(&M2006_pid,target,status->leida.y,0.002f);
+    if(fabsf(status->leida.y - target) <= 0.01) return 1;
+    else return 0;
 }

@@ -81,6 +81,10 @@ void chassis_init()
     PathFollow_Init(&br_path[BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF],&path_8,PATH_8_SIZE, 0.05f,5.0f,1.2f,0.01f);
     PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_L2_PREP_POINT],&path_9,PATH_9_SIZE, 0.05f,5.0f,1.2f,0.01f);
     PathFollow_Init(&br_path[TO_FIVE_COLOR_STONE_PLACE],&path_10,PATH_10_SIZE, 0.05f,5.0f,1.2f,0.01f);
+    PathFollow_Init(&br_path[GO_L2_NEAR],&path_11,PATH_11_SIZE, 0.05f,5.0f,1.2f,0.01f);
+    PathFollow_Init(&br_path[GO_L2_FAR],&path_12,PATH_12_SIZE, 0.05f,5.0f,1.2f,0.01f);
+    PathFollow_Init(&br_path[BACK_L2_NEAR],&path_13,PATH_13_SIZE, 0.05f,5.0f,1.2f,0.01f);
+    PathFollow_Init(&br_path[BACK_L2_FAR],&path_14,PATH_14_SIZE, 0.05f,5.0f,1.2f,0.01f);
 }
 
 float Angle_Error(float target, float current)
@@ -333,7 +337,6 @@ uint8_t is_leg_out()
     }
     return 0;
 }
-
 
 void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed)
 {
