@@ -81,6 +81,7 @@ typedef enum
     PD15_FLOW_PATH, /* 路径执行阶段 */
     PD15_FLOW_ARM_PREPARE, /* 流程准备阶段 */
     PD15_FLOW_ARM_PREPARE2, /* 流程准备阶段 */
+    PD15_FLOW_TEE, /* 流程准备阶段 */
     PD15_FLOW_PREPARE, /* 流程准备阶段 */
     PD15_FLOW_PREPARE2, /* 流程准备阶段 */
     PD15_FLOW_PREPARE3, /* 流程准备阶段 */
