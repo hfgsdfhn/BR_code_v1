@@ -158,6 +158,7 @@ void Arm_TaskInit(void)
     memset(br_joint_velocity, 0, sizeof(br_joint_velocity));
     memset(br_grip, 0, sizeof(br_grip));
     arm_remote_select = 0U;
+    arm_enable = 1U; /* 上电使能机械臂并发送零度目标 */
     arm_low_low_mode_enable = 0U;
     memset((void *)arm_joint_zero_calibration, 0, sizeof(arm_joint_zero_calibration));
     memset((void *)arm_zero_calibration_started, 0, sizeof(arm_zero_calibration_started));

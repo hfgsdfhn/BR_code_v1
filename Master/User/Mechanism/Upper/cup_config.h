@@ -11,10 +11,10 @@
 
 #define BR_M2006_CUP0_TRAJECTORY_TIME_S 0.0f /* M2006 杯口0 轨迹规划时间 */
 #define BR_M2006_CUP0_USE_QUINTIC 0U /* M2006 杯口0 是否启用五次轨迹 */
-#define BR_M2006_CUP1_TRAJECTORY_TIME_S 0.7f /* M2006 杯口1 轨迹规划时间 */
+#define BR_M2006_CUP1_TRAJECTORY_TIME_S 0.8f /* M2006 杯口1 轨迹规划时间 */
 #define BR_M2006_CUP1_ROTATION_TRAJECTORY_TIME_S 1.5f /* M2006 杯口1 旋转轨迹规划时间 */
 #define BR_M2006_CUP1_USE_QUINTIC 1U /* M2006 杯口1 是否启用五次轨迹 */
-#define BR_EL05_UCUP_TRAJECTORY_TIME_S 0.5f /* EL05 上杯机构 轨迹规划时间 */
+#define BR_EL05_UCUP_TRAJECTORY_TIME_S 0.8f /* EL05 上杯机构 轨迹规划时间 */
 #define BR_EL05_UCUP_ROTATION_TRAJECTORY_TIME_S 1.0f /* EL05 上杯机构旋转轨迹规划时间 */
 #define BR_EL05_UCUP_USE_QUINTIC 1U /* EL05 上杯机构 是否启用五次轨迹 */
 #define BR_EL05_UCUP_TRAJECTORY_MAX_ACCEL_RAD_S2 45.0f /* EL05 上杯机构 轨迹最大加速度 */
