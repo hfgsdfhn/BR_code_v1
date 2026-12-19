@@ -1123,7 +1123,7 @@ void SuctionCup_Service(void)
 
     motors_enabled = suction_enable != 0U;
     position_control_allowed = SuctionCup_PositionControlAllowed();
-    drive_allowed = position_control_allowed && motors_enabled;
+    drive_allowed = motors_enabled;
 
     if (m3508_dcup[0].startup_zero_complete && !m3508_zero_complete_previous)
         suction_target[dcup][2U] = M3508_STARTUP_HOLD_DEG;
@@ -1181,7 +1181,7 @@ void SuctionCup_Service(void)
             else
             {
                 RS05_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f,
-                                  (position_control_allowed && rotation_ready) ? rotation_target : 0.0f);
+                                  (motors_enabled && rotation_ready) ? rotation_target : 0.0f);
             }
         }
         RS05_Service(&rs05_ucup);

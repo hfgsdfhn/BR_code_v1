@@ -85,7 +85,12 @@ typedef enum
     PD15_FLOW_PREPARE, /* 流程准备阶段 */
     PD15_FLOW_PREPARE2, /* 流程准备阶段 */
     PD15_FLOW_PREPARE3, /* 流程准备阶段 */
-    PD15_FLOW_DONE /* 流程完成状态 */
+    PD15_FLOW_DONE, /* 流程完成状态 */
+    PD15_FLOW_L2_DOWN, /* 执行下阶梯 */
+    PD15_FLOW_WAIT_L2_DOWN, /* 等待下阶梯完成 */
+    PD15_FLOW_WAIT_BEFORE_PE0, /* 等待后执行 PE0 */
+    PD15_FLOW_PE0, /* 执行 PE0 */
+    PD15_FLOW_WAIT_BEFORE_PE5 /* 等待后执行 PE5 */
 } pd15_flow_e;
 
 enum { AUTO_KEY_NONE = 0U /* 无自动按键 */, AUTO_KEY_PD10 = 10U /* PD10 自动按键 */, AUTO_KEY_PD11 = 11U /* PD11 自动按键 */, AUTO_KEY_PD12 = 12U /* PD12 自动按键 */, AUTO_KEY_PD13 = 13U /* PD13 自动按键 */, AUTO_KEY_PD14 = 14U /* PD14 自动按键 */, AUTO_KEY_PD15 = 15U /* PD15 自动按键 */, AUTO_KEY_PA8 = 18U /* PA8 自动按键 */, AUTO_KEY_PA11 = 19U /* PA11 自动按键 */, AUTO_KEY_PA12 = 20U /* PA12 自动按键 */ };
