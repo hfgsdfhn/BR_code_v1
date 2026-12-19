@@ -908,7 +908,11 @@ static void Final_ProcessPD15(void)
 static void Final_ProcessPA8(void)
 {
     if (pa8_pressed)
+    {
         final_auto_selected_arm = (final_auto_selected_arm == ARM_LARM_INDEX) ? ARM_RARM_INDEX : ARM_LARM_INDEX;
+        pa11_root_stage = 0U;
+        pa12_root_stage = 0U;
+    }
     active_key = AUTO_KEY_NONE;
 }
 

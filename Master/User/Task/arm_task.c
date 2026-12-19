@@ -622,13 +622,20 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     static bool previous_pa6_low_mode;
     static bool previous_pa5_low_mode;
     static bool previous_mode_valid;
+    static bool previous_pc3_low_mode;
+    static bool previous_pc3_valid;
     static uint8_t guangdian_candidate, guangdian_stable, guangdian_count, guangdian_action;
     static bool guangdian_mode_active, guangdian_interrupted;
     uint16_t current_keys, pressed_keys;
     uint8_t current_pa4;
     bool pa5_low_mode;
+    bool entering_manual_mode;
     if (status == NULL)
         return;
+
+    entering_manual_mode = previous_pc3_valid && previous_pc3_low_mode && !pc3_low_mode;
+    previous_pc3_low_mode = pc3_low_mode;
+    previous_pc3_valid = true;
 
     if (pc3_low_mode)
     {
@@ -657,9 +664,17 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     bool pa6_low_mode = ((status->remote.switch_state & (1U << 0U)) != 0U);
     if (!previous_keys_valid)
     {
-        previous_keys = current_keys;
-        previous_keys_valid = true;
-        return;
+        if (entering_manual_mode)
+        {
+            previous_keys = 0U;
+            previous_keys_valid = true;
+        }
+        else
+        {
+            previous_keys = current_keys;
+            previous_keys_valid = true;
+            return;
+        }
     }
     pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
     pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);

@@ -450,7 +450,8 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->fault = (uint8_t)((f->id >> 16) & 0x3FU);
     m->feedback_state = (uint8_t)((f->id >> 22) & 0x03U);
     m->enabled = (m->feedback_state == 2U) && (m->fault == 0U);
-    m->single_position = (float)m->direction * dec(rdbe(&f->data[0]), RS01_POSITION_MIN, RS01_POSITION_MAX);
+    m->raw_position = (float)m->direction * dec(rdbe(&f->data[0]), RS01_POSITION_MIN, RS01_POSITION_MAX);
+    m->single_position = m->software_zero_valid ? (m->raw_position - m->software_zero_offset) : m->raw_position;
     m->velocity = (float)m->direction * dec(rdbe(&f->data[2]), -RS01_VELOCITY_MAX, RS01_VELOCITY_MAX);
     m->torque = dec(rdbe(&f->data[4]), -RS01_TORQUE_MAX, RS01_TORQUE_MAX);
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
@@ -485,11 +486,6 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->feedback_recovery_pending = false;
     m->last_feedback_tick = HAL_GetTick();
     return true;
-}
-static bool RS01_SendSetZero(rs01_t *motor)
-{
-    uint8_t data[8] = {1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
-    return motor != NULL && tx(motor->hcan, RS01_SET_ZERO, RS01_HOST_ID, motor->id, data) == HAL_OK;
 }
 
 void RS01_StartMechanicalZeroCalibration(rs01_t *motor)
@@ -558,18 +554,19 @@ void RS01_Service(rs01_t *m)
 
     if (m->mechanical_zero_request)
     {
-        if (!m->zero_command_sent && RS01_SendSetZero(m))
+        if (m->feedback_valid)
         {
-            m->zero_command_sent = true;
-        }
-        else if (m->zero_command_sent)
-        {
-            (void)RS01_PollFeedback(m);
-            if (m->feedback_valid && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
-            {
-                RS01_CompleteMechanicalZeroCalibration(m);
-                (void)RS01_BuildSpecial(m, RS01_ENABLE);
-            }
+            m->software_zero_offset = m->raw_position;
+            m->software_zero_valid = true;
+            m->single_position = 0.0f;
+            m->continuous_position = 0.0f;
+            m->continuous_valid = true;
+            m->position = 0.0f;
+            m->hold_position = 0.0f;
+            m->reference_position = 0.0f;
+            m->reference_velocity = 0.0f;
+            m->target = 0.0f;
+            RS01_CompleteMechanicalZeroCalibration(m);
         }
         return;
     }
