@@ -859,6 +859,37 @@ static void Final_ProcessPD15(void)
         case PD15_FLOW_DONE:
             if (Final_DualArmPoseReached(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]))
             {
+                l2_down_flag = 1U;
+                pd15_flow = PD15_FLOW_L2_DOWN;
+            }
+            break;
+        case PD15_FLOW_L2_DOWN:
+            if (l2_down_flag == 0U)
+            {
+                pd15_wait_deadline = HAL_GetTick() + 1500U;
+                pd15_flow = PD15_FLOW_WAIT_L2_DOWN;
+            }
+            break;
+        case PD15_FLOW_WAIT_L2_DOWN:
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+            {
+                final_pe0_hold = 1U;
+                pd15_wait_deadline = HAL_GetTick() + 1500U;
+                pd15_flow = PD15_FLOW_PE0;
+            }
+            break;
+        case PD15_FLOW_PE0:
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+            {
+                final_pe0_hold = 0U;
+                pd15_wait_deadline = HAL_GetTick() + 500U;
+                pd15_flow = PD15_FLOW_WAIT_BEFORE_PE5;
+            }
+            break;
+        case PD15_FLOW_WAIT_BEFORE_PE5:
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+            {
+                final_pe5_trigger = 1U;
                 pd15_stage = PD15_FIRST_PRESS;
                 pd15_flow = PD15_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
@@ -905,72 +936,7 @@ static void Final_ProcessPA12(void)
 
 static void Final_ProcessPD10_1Mode(bool active)
 {
-    static uint8_t pd10_stage;
-    static uint32_t pd10_stage_tick;
-
-    if (!active)
-    {
-        pd10_stage = 0U;
-        pd10_stage_tick = 0U;
-        final_pe0_hold = 0U;
-        final_pe5_trigger = 0U;
-        return;
-    }
-
-    switch (pd10_stage)
-    {
-    case 0U:
-        if (pd10_pressed)
-        {
-            Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
-            l2_down_flag = 0U;
-            pd10_stage = 1U;
-        }
-        break;
-    case 1U:
-        if (Final_DualArmPoseReached(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]))
-        {
-            l2_down_flag = 1U;
-            pd10_stage = 2U;
-        }
-        break;
-    case 2U:
-        if (l2_down_flag == 0U)
-        {
-            pd10_stage_tick = HAL_GetTick();
-            pd10_stage = 3U;
-        }
-        break;
-    case 3U:
-        if ((uint32_t)(HAL_GetTick() - pd10_stage_tick) >= 1500U)
-        {
-            final_pe0_hold = 1U;
-            pd10_stage_tick = HAL_GetTick();
-            pd10_stage = 4U;
-        }
-        break;
-    case 4U:
-        if ((uint32_t)(HAL_GetTick() - pd10_stage_tick) >= 1500U)
-        {
-            final_pe0_hold = 0U;
-            pd10_stage_tick = HAL_GetTick();
-            pd10_stage = 5U;
-        }
-        break;
-    case 5U:
-        if ((uint32_t)(HAL_GetTick() - pd10_stage_tick) >= 500U)
-        {
-            final_pe5_trigger = 1U;
-            pd10_stage = 0U;
-            active_key = AUTO_KEY_NONE;
-        }
-        break;
-    default:
-        pd10_stage = 0U;
-        final_pe0_hold = 0U;
-        final_pe5_trigger = 0U;
-        break;
-    }
+    (void)active;
 }
 
 
@@ -1003,6 +969,8 @@ static void Final_AutoStep(void)
                         previous_pc3_low_mode && !auto_mode;
     if (entering_auto_mode)
     {
+        Arm_AutoExitIK(ARM_LARM_INDEX);
+        Arm_AutoExitIK(ARM_RARM_INDEX);
         Final_ResetAllAutoState();
         previous_keys_valid = false;
         laser_stable_state = false;
