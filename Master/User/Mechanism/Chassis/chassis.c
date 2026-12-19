@@ -208,9 +208,10 @@ void key_to_chassis(send_to_chassis_t *send)
         leg_up_flag = 1;
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE5))
+    if (key_is_pressed(REMOTE_KEY_PE5) || final_pe5_trigger != 0U)
     {
         leg_down_flag = 1;       
+        final_pe5_trigger = 0U;
     }
 
     if (key_is_pressed(REMOTE_KEY_PE4))
