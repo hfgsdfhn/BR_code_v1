@@ -6,6 +6,7 @@
  * 所以整套解码与位姿状态机可以在 x86 上用 gcc 跑宿主单测（test/test_br_protocol.c）。 */
 
 #include <stdint.h>
+#include "../../Driver/Verison/Camera.h"
 
 /* 帧头 10 字节：Magic(2) Version(1) Type(1) Sequence(4) PayloadLength(2)，全部大端；
  * 帧尾 4 字节 CRC-32；帧长 = 14 + PayloadLength。 */
@@ -21,10 +22,13 @@
 #define BR_TYPE_LINK_TEST       0x01U
 #define BR_TYPE_JOINT_FEEDBACK  0x02U
 #define BR_TYPE_POSE            0x03U
+#define BR_TYPE_SKY             0x04U
+#define BR_TYPE_BLOCK           0x05U
 
 #define BR_LINK_TEST_PAYLOAD    0U
 #define BR_JOINT_FEEDBACK_PAYLOAD 25U
 #define BR_POSE_PAYLOAD         24U
+#define BR_CAMERA_PAYLOAD       25U
 #define BR_POSE_FRAME_SIZE      (BR_FRAME_OVERHEAD + BR_POSE_PAYLOAD)   /* 38 */
 
 /* 收包缓冲 2048 字节，这里限一个帧上限 14+256：

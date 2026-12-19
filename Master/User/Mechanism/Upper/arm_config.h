@@ -16,8 +16,8 @@ static const float arm_joint_min_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂
 
 static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂索引存储的控制状态 */
 {
-    {100.0f, 160.0f, 120.0f, 180.0f, 180.0f},
-    {100.0f, 160.0f, 120.0f, 180.0f, 180.0f}
+    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f},
+    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f}
 };
 
 #define BR_ROOT_M2006_TRAJECTORY_TIME_S 1.5f /* 根部 M2006 轨迹规划时间 */

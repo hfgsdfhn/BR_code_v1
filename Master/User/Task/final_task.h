@@ -82,6 +82,8 @@ typedef enum
     PD15_FLOW_ARM_PREPARE, /* 流程准备阶段 */
     PD15_FLOW_ARM_PREPARE2, /* 流程准备阶段 */
     PD15_FLOW_PREPARE, /* 流程准备阶段 */
+    PD15_FLOW_PREPARE2, /* 流程准备阶段 */
+    PD15_FLOW_PREPARE3, /* 流程准备阶段 */
     PD15_FLOW_DONE /* 流程完成状态 */
 } pd15_flow_e;
 
@@ -107,7 +109,8 @@ void Final_Task(void *argument);
 #define FINAL_PA11_ROOT_FIRST_DEG  180.0f /* 机械臂对应关节控制参数 */
 #define FINAL_PA11_ROOT_SECOND_DEG 0.0f /* 机械臂对应关节控制参数 */
 #define FINAL_PA12_ROOT_FIRST_DEG  90.0f /* 机械臂对应关节控制参数 */
-#define FINAL_PA12_ROOT_SECOND_DEG 0.0f /* 机械臂对应关节控制参数 */
+#define FINAL_PA12_ROOT_SECOND_DEG 270.0f /* 机械臂对应关节控制参数 */
+#define FINAL_PA12_ROOT_THIRD_DEG  90.0f /* 机械臂对应关节控制参数 */
 
 #define FINAL_PD13_VALVE_PULSE_MS  100U /* 夹持或吸盘控制状态 */
 

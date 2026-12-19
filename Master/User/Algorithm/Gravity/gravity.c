@@ -1,4 +1,4 @@
-﻿#include "gravity.h"
+#include "gravity.h"
 
 #include <math.h>
 #include <string.h>
@@ -114,14 +114,14 @@ bool BR_ForwardKinematics(const br_gravity_model_t *model,
 
 static const float br_motor_limit_min_deg[2][BR_ARM_DOF] =
 {
-    {-100.0f, 0.0f, 0.0f, 0.0f, -10.0f},
-    {-10.0f, 0.0f, 0.0f, 0.0f, -10.0f}
+    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f},
+    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f}
 };
 
 static const float br_motor_limit_max_deg[2][BR_ARM_DOF] =
 {
-    {100.0f, 160.0f, 120.0f, 90.0f, 190.0f},
-    {100.0f, 160.0f, 120.0f, 90.0f, 190.0f}
+    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f},
+    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f}
 };
 static bool br_q_within_limits(const br_gravity_model_t *model,
                                const float q_deg[BR_ARM_DOF],

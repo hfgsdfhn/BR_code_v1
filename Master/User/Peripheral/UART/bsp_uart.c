@@ -17,9 +17,10 @@ __ALIGNED(CACHE_LINE_SIZE) static uint8_t ustp23l_rx[UART_RX_BUFFER_SIZE];
 __ALIGNED(CACHE_LINE_SIZE) static uint8_t dstp23l_rx[UART_RX_BUFFER_SIZE];
 __ALIGNED(CACHE_LINE_SIZE) static uint8_t remote_rx[UART_RX_BUFFER_SIZE];
 __ALIGNED(CACHE_LINE_SIZE) static uint8_t guangdian[UART_RX_BUFFER_SIZE];
+__ALIGNED(CACHE_LINE_SIZE) static uint8_t computer_rx[UART_RX_BUFFER_SIZE];
 
 bsp_uart_t uart_list[BSP_UART_COUNT] = {                                                                                                    
-    [BSP_UART_COMPUTER] = {&huart10, NULL, 0U, NULL},
+    [BSP_UART_COMPUTER] = {&huart10, computer_rx, 0U, DatasetCapture_OnRx},
     [BSP_UART_IMU] = {&huart3, imu_rx, 0U, Mins_Imu_OnRx},                                                                                                  
     [BSP_UART_DT35] = {&huart7, dt35_rx, 0U, DT35_RxBytes},                                                                                                 
     [BSP_UART_DOWN_STP23L] = {&huart5, dstp23l_rx, 0U, DStp23lRx},                                                                                                  
