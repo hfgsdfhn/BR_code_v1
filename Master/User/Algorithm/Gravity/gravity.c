@@ -6,15 +6,15 @@
 #define BR_PI 3.14159265358979323846f
 #define BR_DEG_TO_RAD (BR_PI / 180.0f)
 
-volatile float br_rarm_link_37_m = 0.36350003f;
-volatile float br_rarm_link_6_m = 0.05488355f;
-volatile float br_rarm_link_21_5_m = 0.21588995f;
-volatile float br_rarm_link_8_m  = 0.15796782f;
-volatile float br_baselink_offset_cm[3] = {0.0f, -23.1f, -112.8f};
+volatile float br_rarm_link_37_m = 0.36349999f;
+volatile float br_rarm_link_6_m = 0.052842f;
+volatile float br_rarm_link_21_5_m = 0.218115f;
+volatile float br_rarm_link_8_m  = 0.15796783f;
+volatile float br_baselink_offset_cm[3] = {0.0f, 2.978f, 6.65f};
 volatile float br_kinematic_zero_ground_deg_table[2][4] =
 {
-    {22.00f, 156.42f, 189.20f, 209.50f},
-    {23.50f, 156.37f, 189.15f, 202.72f}
+    {20.31f, 153.53f, 188.12f, 201.34f},
+    {23.12f, 152.50f, 187.09f, 198.17f}
 };
 
 static const volatile float *br_kinematic_zero_ground_deg(const br_gravity_model_t *model)
@@ -30,7 +30,7 @@ volatile float br_com_8_m = 0.12f;
 
 br_gravity_model_t br_gravity_models[2] =
 {
-    {0.0f, {0.4f, 0.4f, 0.5f, 0.65f}},
+    {0.0f, {0.45f, 0.3f, 0.4f, 0.73f}},
     {0.0f, {0.5f, 0.3f, 0.4f, 0.8f}}
 };
 

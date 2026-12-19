@@ -13,12 +13,13 @@ typedef struct
     float z_m;
     float yaw_deg;
     uint8_t color;
+    uint8_t arm_id;
     uint32_t last_rx_ms;
     uint32_t accepted;
     uint32_t drop_order;
 } camera_pose_state_t;
 
-extern volatile camera_pose_state_t g_camera_sky;
+extern volatile camera_pose_state_t g_camera_sky[2];
 extern volatile camera_pose_state_t g_camera_block;
 
 void Camera_Init(void);

@@ -43,8 +43,8 @@ typedef struct { volatile uint8_t online; volatile uint32_t last_tick; volatile 
 typedef struct { arm_group_t arm[2]; upper_board_t board[2]; } upper_t;
 
 extern volatile float arm_feedback_angle[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的反馈角度 */
-extern volatile float arm_end_position_world[2][3]; /* 按左右机械臂索引存储的控制状态 */
-extern volatile float arm_end_target_world[2][3]; /* 按执行器和关节索引存储的目标值 */
+extern volatile float arm_end_position_world[2][3]; /* 按左右机械臂索引存储的根部电机坐标反馈位置 */
+extern volatile float arm_end_target_world[2][3]; /* 按左右机械臂索引存储的根部电机坐标目标位置 */
 extern volatile uint8_t arm_ik_enable[2]; /* 功能使能或流程状态标志 */
 extern volatile uint8_t arm_ik_vertical_enabled[2]; /* 功能使能或流程状态标志 */
 void Upper_SetArmIKRotationBase(uint8_t arm, float degrees);
