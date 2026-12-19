@@ -6,7 +6,7 @@
 #include "chassis.h"
 #include <stdint.h>
 
-#define br_path_count 10
+#define br_path_count 18
 
 typedef struct
 {
@@ -48,8 +48,13 @@ typedef enum
     TO_FIVE_COLOR_STONE_PLACE,
     DUI_KUAI_DADI,
     SHANG_L2,
-    PATH_STATE_NO,
     DUI_KUAI_OK,
+    GO_L2_NEAR,
+    GO_L2_FAR,
+    BACK_L2_NEAR,
+    BACK_L2_FAR,
+    DOWN_L2,
+    PATH_STATE_NO,
 }path_name_e;
 
 bool PathFollow_Init(path_follow_t *follow,     // 路径跟踪结构体
