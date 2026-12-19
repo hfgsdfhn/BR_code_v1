@@ -9,6 +9,7 @@
 
 send_to_final_t g_final_state;
 volatile uint8_t pc3_low_mode;
+volatile uint8_t final_pe0_hold;
 
 volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检测状态 */
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
@@ -343,12 +344,9 @@ static void Final_ProcessPD11(void)
             break;
         case PD11_FLOW_CATCH1:
             Cup_ServiceLFirstCatchStp23l();
-            if (stp23l_state == 3U &&
-                fabsf(common.current_yaw - 1.57f) <= 0.05f)
-            {
-                path_name = DUI_KUAI_DADI;
-                pd11_flow = PD11_FLOW_WAIT_SECOND;
-            }
+            if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
+            path_name = DUI_KUAI_DADI;
+            pd11_flow = PD11_FLOW_WAIT_SECOND;
             break;
         case PD11_FLOW_WAIT_SECOND:
             if (pd11_pressed)
@@ -823,20 +821,19 @@ static void Final_ProcessPD15(void)
             if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
             {
                 Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
-                pd15_stage = PD15_SECOND_PRESS;
-                pd15_flow = PD15_FLOW_PREPARE;
+                // pd15_stage = PD15_SECOND_PRESS;
+                pd15_flow = PD15_FLOW_TEE;
             }
             break;
-        default:
+        case PD15_FLOW_TEE:
+            if (Final_DualArmPoseReached(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]))
+            {
+                pd15_wait_deadline = HAL_GetTick() + 500U;
+                pd15_flow = PD15_FLOW_PREPARE2;
+            }
             break;
-        }
-        break;
-
-    case PD15_SECOND_PRESS:
-        switch (pd15_flow)
-        {
         case PD15_FLOW_PREPARE:
-            if (pd15_pressed)
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
             {
                 gpio_pc11 = 0U;
                 gpio_pc10 = 1U;
@@ -848,7 +845,7 @@ static void Final_ProcessPD15(void)
             if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
             {
                 gpio_pc10 = 0U;
-                pd15_wait_deadline = HAL_GetTick() + 1000U;
+                pd15_wait_deadline = HAL_GetTick() + 500U;
                 pd15_flow = PD15_FLOW_PREPARE3;
             }
             break;
@@ -871,8 +868,48 @@ static void Final_ProcessPD15(void)
             break;
         }
         break;
-    default:
-        break;
+        
+    // case PD15_SECOND_PRESS:
+    //     switch (pd15_flow)
+    //     {
+    //     case PD15_FLOW_PREPARE:
+    //         if (pd15_pressed)
+    //         {
+    //             gpio_pc11 = 0U;
+    //             gpio_pc10 = 1U;
+    //             pd15_wait_deadline = HAL_GetTick() + 50U;
+    //             pd15_flow = PD15_FLOW_PREPARE2;
+    //         }
+    //         break;
+    //     case PD15_FLOW_PREPARE2:
+    //         if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+    //         {
+    //             gpio_pc10 = 0U;
+    //             pd15_wait_deadline = HAL_GetTick() + 1000U;
+    //             pd15_flow = PD15_FLOW_PREPARE3;
+    //         }
+    //         break;
+    //     case PD15_FLOW_PREPARE3:
+    //         if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+    //         {
+    //             Arm_ApplyDualPosePreserveRotation(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
+    //             pd15_flow = PD15_FLOW_DONE;
+    //         }
+    //         break;
+    //     case PD15_FLOW_DONE:
+    //         if (Final_DualArmPoseReached(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]))
+    //         {
+    //             pd15_stage = PD15_FIRST_PRESS;
+    //             pd15_flow = PD15_FLOW_IDLE;
+    //             active_key = AUTO_KEY_NONE;
+    //         }
+    //         break;
+    //     default:
+    //         break;
+    //     }
+    //     break;
+    // default:
+    //     break;
     }
 }
 
@@ -908,6 +945,70 @@ static void Final_ProcessPA12(void)
     active_key = AUTO_KEY_NONE;
 }
 
+static void Final_ProcessPD10_1Mode(bool active)
+{
+    static uint8_t previous_keys;
+    static bool previous_keys_valid;
+    static uint8_t pd10_stage;
+    static uint32_t pd10_stage_tick;
+    uint8_t current_keys;
+    uint8_t pressed_keys;
+
+    if (!active)
+    {
+        previous_keys = 0U;
+        previous_keys_valid = false;
+        pd10_stage = 0U;
+        pd10_stage_tick = 0U;
+        final_pe0_hold = 0U;
+        return;
+    }
+
+    current_keys = g_final_state.remote.key[0];
+    if (!previous_keys_valid)
+    {
+        previous_keys = current_keys;
+        previous_keys_valid = true;
+        return;
+    }
+
+    pressed_keys = (uint8_t)(current_keys & (uint8_t)~previous_keys);
+    previous_keys = current_keys;
+
+    if (pd10_stage == 0U && (pressed_keys & (1U << 0U)) != 0U)
+    {
+        Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
+        l2_down_flag = 0U;
+        pd10_stage = 1U;
+    }
+    else if (pd10_stage == 1U &&
+             Final_DualArmPoseReached(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]))
+    {
+        l2_down_flag = 1U;
+        pd10_stage = 2U;
+    }
+    else if (pd10_stage == 2U && l2_down_flag == 0U)
+    {
+        pd10_stage_tick = HAL_GetTick();
+        pd10_stage = 3U;
+    }
+    else if (pd10_stage == 3U &&
+             (uint32_t)(HAL_GetTick() - pd10_stage_tick) >= 3000U)
+    {
+        final_pe0_hold = 1U;
+        pd10_stage_tick = HAL_GetTick();
+        pd10_stage = 4U;
+    }
+    else if (pd10_stage == 4U &&
+             (uint32_t)(HAL_GetTick() - pd10_stage_tick) >= 3000U)
+    {
+        final_pe0_hold = 0U;
+        pd10_stage = 0U;
+    }
+}
+
+
+
 static void Final_AutoStep(void)
 {
     static uint8_t previous_keys[3]; /* 按索引存储的 previous_keys 数据数组 */
@@ -921,11 +1022,20 @@ static void Final_AutoStep(void)
     bool laser;
     bool entering_auto_mode;
     bool leaving_auto_mode;
+    bool pa6_low_mode;
+    bool auto_mode;
+    bool pa6_high_mode;
 
+    pa6_low_mode = (g_final_state.remote.switch_state & (1U << 0U)) != 0U;
+    auto_mode = pc3_low_mode;
+    pa6_high_mode = pc3_low_mode && !pa6_low_mode;
+    Final_ProcessPD10_1Mode(pa6_high_mode);
+    if (pa6_high_mode)
+        return;
     entering_auto_mode = previous_pc3_low_mode_valid &&
-                         !previous_pc3_low_mode && pc3_low_mode;
+                         !previous_pc3_low_mode && auto_mode;
     leaving_auto_mode = previous_pc3_low_mode_valid &&
-                        previous_pc3_low_mode && !pc3_low_mode;
+                        previous_pc3_low_mode && !auto_mode;
     if (entering_auto_mode)
     {
         Arm_AutoExitIK(ARM_LARM_INDEX);
@@ -937,10 +1047,10 @@ static void Final_AutoStep(void)
         laser_high_timing = false;
     }
 
-    previous_pc3_low_mode = pc3_low_mode;
+    previous_pc3_low_mode = auto_mode;
     previous_pc3_low_mode_valid = true;
 
-    if (!pc3_low_mode)
+    if (!auto_mode)
     {
         if (leaving_auto_mode)
             Final_ResetAllAutoState();
