@@ -30,6 +30,7 @@ static uint32_t xarm_pd13_elbow_deadline; /* 动作定时基准或截止时间 *
 static bool xarm_pd13_4_shoulder_pending; /* 功能使能或流程状态标志 */
 static uint32_t xarm_pd13_4_shoulder_deadline; /* 动作定时基准或截止时间 */
 static bool xarm_pd13_hold_before_final; /* 功能使能或流程状态标志 */
+static bool ik_reseed_after_pd11;
 
 volatile uint8_t arm_photo_triggered; /* 机械臂对应关节控制参数 */
 volatile uint32_t arm_photo_edge_count; /* 机械臂对应关节控制参数 */
@@ -758,9 +759,11 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (pa6_low_mode && pa5_low_mode &&
         (!previous_mode_valid || !previous_pa6_low_mode || !previous_pa5_low_mode))
     {
-        arm_low_low_mode_enable = 1U;
-        Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
+        arm_low_low_mode_enable = 0U;
+        Arm_SeedIKTargetFromFeedback(ARM_LARM_INDEX);
+        Arm_SeedIKTargetFromFeedback(ARM_RARM_INDEX);
         Arm_EnableRemoteIK();
+        arm_low_low_mode_enable = 1U;
     }
     previous_mode_valid = true;
 
@@ -801,9 +804,11 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
                 previous_keys = current_keys;
                 return;
             }
-            arm_low_low_mode_enable = 1U;
-            Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
+            arm_low_low_mode_enable = 0U;
+            Arm_SeedIKTargetFromFeedback(ARM_LARM_INDEX);
+            Arm_SeedIKTargetFromFeedback(ARM_RARM_INDEX);
             Arm_EnableRemoteIK();
+            arm_low_low_mode_enable = 1U;
         }
         uint8_t arm = Arm_SelectedRemoteArm();
         if (pressed_keys & (1U << 0))
@@ -816,6 +821,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         {
             Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
             Arm_DisableRemoteIK();
+            ik_reseed_after_pd11 = true;
             arm_low_low_mode_enable = 0U;
             gpio_pd5 = 0U;
             pd13_10_index = 0U;
@@ -1112,6 +1118,14 @@ void Arm_Task(void *argument)
         Arm_ServiceOutputPairs();
         Arm_UpdateDualPoseSequence();
         Arm_ServiceStagedPose();
+        if (ik_reseed_after_pd11 && Arm_DualPoseReached(arm_pose_pd11))
+        {
+            Arm_SeedIKTargetFromFeedback(ARM_LARM_INDEX);
+            Arm_SeedIKTargetFromFeedback(ARM_RARM_INDEX);
+            Arm_EnableRemoteIK();
+            arm_low_low_mode_enable = 1U;
+            ik_reseed_after_pd11 = false;
+        }
         Upper_Service(HAL_GetTick());
         Arm_StartPowerOnZeroing();
         Arm_LinkTxService(HAL_GetTick());

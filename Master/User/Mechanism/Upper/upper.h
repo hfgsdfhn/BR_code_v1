@@ -15,8 +15,6 @@
 #define ARM_OVERTEMP_PROTECTION_ENABLED 0U /* 功能使能或流程状态标志 */
 #define ARM_OVERTEMP_TRIP_TEMPERATURE_C 70.0f /* 机械臂对应关节控制参数 */
 #define ARM_OVERTEMP_CLEAR_TEMPERATURE_C 65.0f /* 机械臂对应关节控制参数 */
-#define ARM_LARM_INDEX 0U /* 机械臂对应关节控制参数 */
-#define ARM_RARM_INDEX 1U /* 机械臂对应关节控制参数 */
 #define larm ARM_LARM_INDEX /* 机械臂对应关节控制参数 */
 #define rarm ARM_RARM_INDEX /* 机械臂对应关节控制参数 */
 #define ucup 0U /* 杯体机构执行器控制参数 */

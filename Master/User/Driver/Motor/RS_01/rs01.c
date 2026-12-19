@@ -248,7 +248,9 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->target = 0.0f;
     m->continuous_valid = false;
     m->reconnect_retry_tick = HAL_GetTick() - 20U;
-    (void)RS01_BuildSpecial(m, RS01_ENABLE);
+    m->mechanical_zero_request = true;
+    m->zero_disable_sent = true;
+    (void)RS01_BuildSpecial(m, RS01_FALSE);
     return HAL_OK;
 }
 
@@ -554,6 +556,8 @@ void RS01_Service(rs01_t *m)
 
     if (m->mechanical_zero_request)
     {
+        if (!m->feedback_valid)
+            (void)RS01_PollFeedback(m);
         if (m->feedback_valid)
         {
             m->software_zero_offset = m->raw_position;
@@ -567,6 +571,7 @@ void RS01_Service(rs01_t *m)
             m->reference_velocity = 0.0f;
             m->target = 0.0f;
             RS01_CompleteMechanicalZeroCalibration(m);
+            (void)RS01_BuildSpecial(m, RS01_ENABLE);
         }
         return;
     }
