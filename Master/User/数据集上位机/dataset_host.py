@@ -47,17 +47,28 @@ class App:
  def toggle(s):
   if s.ser:s.close();return
   if not serial:return messagebox.showerror('缺少依赖','请安装 pyserial')
+  if not s.p.get():return messagebox.showwarning('串口未选择','请先选择串口')
   try:
    s.ser=serial.Serial(s.port_map.get(s.p.get(),s.p.get()),int(s.ba.get()),timeout=.2)
-   s.pong.clear();threading.Thread(target=s.read,daemon=True).start();s.ser.write(b'PING\n')
-   if not s.pong.wait(1.0):s.close();s.st['text']='未连接';return
-   s.bt['text']='关闭串口';s.st['text']='已连接'
+   s.pong.clear();s.bt['text']='检测中';s.st['text']='检测连接中';s.bt['state']='disabled'
+   threading.Thread(target=s.read,daemon=True).start();threading.Thread(target=s.handshake,daemon=True).start()
   except Exception as e:messagebox.showerror('串口错误',str(e))
+ def handshake(s):
+  try:
+   if s.ser:s.ser.write(b'PING\n')
+   ok=s.pong.wait(1.0)
+  except Exception:ok=False
+  s.r.after(0,lambda:s.finish_handshake(ok))
+ def finish_handshake(s,ok):
+  if ok and s.ser:
+   s.bt['state']='normal';s.bt['text']='关闭串口';s.st['text']='已连接'
+  else:
+   s.close();s.st['text']='未连接'
  def close(s):
   if s.ser:
    try:s.ser.close()
    except:pass
-  s.ser=None;s.bt['text']='打开串口';s.st['text']='未连接'
+  s.ser=None;s.bt['state']='normal';s.bt['text']='打开串口';s.st['text']='未连接'
  def read(s):
   while s.ser:
    try:
