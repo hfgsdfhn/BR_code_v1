@@ -19,6 +19,7 @@ float leg_pos = 100.0f;
 pid_t yaw_pid;
 pid_t turn_pid;
 pid_t dt35_pid;
+pid_t M2006_pid;
 float persent = 0.0f;
 uint8_t l2_up_flag;
 uint8_t l2_down_flag;
@@ -26,10 +27,11 @@ static uint8_t leg_up_flag;
 static uint8_t leg_down_flag;
 static uint8_t chassis_emmergency_stop;
 float Angle_Error(float target, float current);
-float chassis_pid[3][4] = {
+float chassis_pid[4][4] = {
     {3.0f, 0.0f, 0.0f,6.0f}, 
     {1.5f, 0.0f, 0.0f, 6.0f},
     {5.0f, 0.0f, 0.0f, 1.0f},
+    {5.0f, 0.1f, 0.0f, 0.4f},
 	};
 static float joystick_axis_to_unit(int16_t value)
 {
@@ -68,6 +70,7 @@ void chassis_init()
     PID_Init(&yaw_pid, chassis_pid[0][0], chassis_pid[0][1], chassis_pid[0][2],chassis_pid[0][3], 1.0f);
     PID_Init(&turn_pid, chassis_pid[1][0], chassis_pid[1][1],chassis_pid[1][2],chassis_pid[1][3], 1.0f);
     PID_Init(&dt35_pid, chassis_pid[2][0], chassis_pid[2][1],chassis_pid[2][2], chassis_pid[2][3], 0.0f);
+    PID_Init(&M2006_pid, chassis_pid[3][0], chassis_pid[3][1], chassis_pid[3][2], chassis_pid[3][3], 1.0f);
     PathFollow_Init(&br_path[GO_TO_SLOPE],&path_1,PATH_1_SIZE, 0.005f,5.0f,1.2f,0.05f);
     PathFollow_Init(&br_path[TO_NEAR_L1_PUBLIC_BIG_BLOCK],&path_2,PATH_2_SIZE, 0.05f,5.0f,1.2f,0.01f);
     PathFollow_Init(&br_path[TO_NEAR_L1_PRIVATE_BIG_BLOCK],&path_3,PATH_3_SIZE, 0.05f,5.0f,1.2f,0.01f);
