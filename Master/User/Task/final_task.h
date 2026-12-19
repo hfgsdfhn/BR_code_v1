@@ -10,7 +10,7 @@
 typedef enum { PD11_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_stage_e;
 typedef enum { PD12_FIRST_PRESS = 0U /* 第一次 PD12 按键 */, PD12_SECOND_PRESS /* 第二次 PD12 按键 */ } pd12_stage_e;
 typedef enum { PD13_FIRST_PRESS = 0U /* 第一次 PD13 按键 */, PD13_SECOND_PRESS /* 第二次 PD13 按键 */ } pd13_stage_e;
-typedef enum { PD15_FIRST_PRESS = 0U /* 第一次 PD15 按键 */, PD15_SECOND_PRESS /* 第二次 PD15 按键 */ } pd15_stage_e;
+typedef enum { PD15_FIRST_PRESS = 0U /* PD15 按键 */ } pd15_stage_e;
 
 typedef enum
 { 

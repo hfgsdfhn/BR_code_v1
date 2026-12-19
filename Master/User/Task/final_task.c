@@ -821,7 +821,6 @@ static void Final_ProcessPD15(void)
             if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
             {
                 Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
-                // pd15_stage = PD15_SECOND_PRESS;
                 pd15_flow = PD15_FLOW_TEE;
             }
             break;
@@ -868,48 +867,6 @@ static void Final_ProcessPD15(void)
             break;
         }
         break;
-        
-    // case PD15_SECOND_PRESS:
-    //     switch (pd15_flow)
-    //     {
-    //     case PD15_FLOW_PREPARE:
-    //         if (pd15_pressed)
-    //         {
-    //             gpio_pc11 = 0U;
-    //             gpio_pc10 = 1U;
-    //             pd15_wait_deadline = HAL_GetTick() + 50U;
-    //             pd15_flow = PD15_FLOW_PREPARE2;
-    //         }
-    //         break;
-    //     case PD15_FLOW_PREPARE2:
-    //         if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
-    //         {
-    //             gpio_pc10 = 0U;
-    //             pd15_wait_deadline = HAL_GetTick() + 1000U;
-    //             pd15_flow = PD15_FLOW_PREPARE3;
-    //         }
-    //         break;
-    //     case PD15_FLOW_PREPARE3:
-    //         if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
-    //         {
-    //             Arm_ApplyDualPosePreserveRotation(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
-    //             pd15_flow = PD15_FLOW_DONE;
-    //         }
-    //         break;
-    //     case PD15_FLOW_DONE:
-    //         if (Final_DualArmPoseReached(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]))
-    //         {
-    //             pd15_stage = PD15_FIRST_PRESS;
-    //             pd15_flow = PD15_FLOW_IDLE;
-    //             active_key = AUTO_KEY_NONE;
-    //         }
-    //         break;
-    //     default:
-    //         break;
-    //     }
-    //     break;
-    // default:
-    //     break;
     }
 }
 
