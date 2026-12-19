@@ -192,7 +192,6 @@ void key_to_chassis(send_to_chassis_t *send)
     pe1_pressed = (uint8_t)((send->remote.key[1] & (1U << 6)) != 0U);
     if (pe0_pressed == pe1_pressed)
     {
-    //    M2006_wheel_ctrl(0.0f);
         send->leg_wheel_speed = 0.0f;
         persent = 0.0f;
     }
@@ -201,8 +200,6 @@ void key_to_chassis(send_to_chassis_t *send)
         persent += 0.001f;
         if(persent >1.0f) persent = 1.0f;
         send->leg_wheel_speed = (pe1_pressed ? -CHASSIS_WHEEL_JOG_SPEED_MPS * persent : CHASSIS_WHEEL_JOG_SPEED_MPS * persent);
-        // M2006_wheel_ctrl(pe1_pressed ? -CHASSIS_WHEEL_JOG_SPEED_MPS * persent
-        //                             : CHASSIS_WHEEL_JOG_SPEED_MPS * persent);
     }
 
     if (key_is_pressed(REMOTE_KEY_PE6))

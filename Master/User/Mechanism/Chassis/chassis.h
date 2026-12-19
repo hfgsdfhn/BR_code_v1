@@ -4,13 +4,13 @@
 #include "stdint.h"
 
 #define CHASSIS_JOYSTICK_MAX_LINEAR_MPS       1.5f
-#define CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow       0.2f
+#define CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow       0.4f
 #define CHASSIS_SHOULDER_MAX_ANGULAR_RAD_S    2.0f
 #define CHASSIS_CONTROL_PERIOD_S              0.002f
 #define CHASSIS_RAD_TO_DEG                    57.2957795f
 #define CHASSIS_JOYSTICK_CENTER               8
 #define CHASSIS_JOYSTICK_DEADBAND             1
-#define CHASSIS_LINEAR_SPEED_STEP_MPS         0.001f
+#define CHASSIS_LINEAR_SPEED_STEP_MPS         0.002f
 #define CHASSIS_LINEAR_SPEED_STEP_MPS_FAST         0.008f
 #define CHASSIS_ANGULAR_SPEED_STEP_RAD_S      0.020f
 #define CHASSIS_L2_UP_SPEED                   0.4f
@@ -23,12 +23,6 @@
 #define BEHIND_WHEEL_SENSOR    gpio_pc8
 #define FRONT_WHEEL_SENSOR FRONT_LEG_SENSOR
 
-typedef enum
-{
-    M3508_POS_PID = 0,
-    M3508_SPEED_PID,
-    M2006_SPEED_PID
-}DJI_PID_type_e;
 typedef enum
 {
     l2_up_all_go = 1,

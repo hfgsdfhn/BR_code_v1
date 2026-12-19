@@ -98,7 +98,6 @@ bool PathFollow_Init(path_follow_t *follow,     // 路径跟踪结构体
     return true;
 }
 
-
 void PathFollow_Reset(path_follow_t *follow)
 {
     if (follow != 0)
@@ -109,8 +108,6 @@ void PathFollow_Reset(path_follow_t *follow)
         follow->start_yaw_ok = 0U;
     }
 }
-
-
 
 bool PathFollow_Calc(path_follow_t *follow,
                      float x_m,
