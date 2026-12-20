@@ -148,7 +148,7 @@ void auto_path(send_to_chassis_t *status)
         case TO_NEAR_L1_PUBLIC_SKY_BLOCK: // 去近的L1公有区放天空块
             auto_path_follow(status, TO_NEAR_L1_PUBLIC_SKY_BLOCK);
             chassis_status.target_yaw = 1.5708f;
-            if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].nearest_index >=4 && fabsf(status->current_yaw - 1.5708f) > 0.5f)
+            if(br_path[TO_NEAR_L1_PUBLIC_SKY_BLOCK].nearest_index >=4 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
             }
@@ -156,7 +156,7 @@ void auto_path(send_to_chassis_t *status)
         case BACK_TO_HANDOFF_THEN_BALL_PICKUP: //移动到拿球点
             auto_path_follow(status, BACK_TO_HANDOFF_THEN_BALL_PICKUP);
             chassis_status.target_yaw = 0.0f;
-            if(br_path[BACK_TO_HANDOFF_THEN_BALL_PICKUP].finished)
+            if(br_path[BACK_TO_HANDOFF_THEN_BALL_PICKUP].nearest_index >=6 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
             }
@@ -164,7 +164,7 @@ void auto_path(send_to_chassis_t *status)
         case BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF: // 从近的L1公共区回交接区
             auto_path_follow(status, BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF);
             chassis_status.target_yaw = 1.57f;
-            if(br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF].nearest_index >=10 && fabsf(status->current_yaw - 1.5708f) > 0.5f)
+            if(br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF].nearest_index >=6 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
             }
@@ -226,26 +226,34 @@ void auto_path(send_to_chassis_t *status)
         case GO_L2_NEAR:
             auto_path_follow(status, GO_L2_NEAR);
             chassis_status.target_yaw = -1.57f;
-            chassis_status.path_flag = RUN_ROLL;
-
+            if(br_path[GO_L2_NEAR].nearest_index >=8 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case GO_L2_FAR:
             auto_path_follow(status, GO_L2_FAR);
             chassis_status.target_yaw = -1.57f;
-            chassis_status.path_flag = RUN_ROLL;
-
+            if(br_path[GO_L2_FAR].nearest_index >=5 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case BACK_L2_FAR:
             auto_path_follow(status, BACK_L2_FAR);
             chassis_status.target_yaw = 1.57f;
-            chassis_status.path_flag = RUN_ROLL;
-
+            if(br_path[BACK_L2_FAR].nearest_index >=1 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case BACK_L2_NEAR:
             auto_path_follow(status, BACK_L2_NEAR);
             chassis_status.target_yaw = 1.57f;
-            chassis_status.path_flag = RUN_ROLL;
-
+            if(br_path[BACK_L2_NEAR].nearest_index >=1 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
