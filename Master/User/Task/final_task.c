@@ -1131,6 +1131,7 @@ static void Final_ProcessPD10_1Mode(void)
         case PD10_1_FLOW_IDLE:
             if (pd10_pressed)
             {
+                suction_target[ucup][2U] = 0.0f;
                 suction_target[dcup][2U] = 0.0f;
                 pd10_1_flow = PD10_1_FLOW_PATH1;
             }
@@ -1206,7 +1207,7 @@ static void Final_ProcessPD10_1Mode(void)
             if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
             {
                 final_pe0_hold = 1U;
-                pd10_1_wait_deadline = HAL_GetTick() + 2000U;
+                pd10_1_wait_deadline = HAL_GetTick() + 1500U;
                 pd10_1_flow = PD10_1_FLOW_CATCH2_WAIT;
             }
             break;
@@ -1279,6 +1280,7 @@ static void Final_ProcessPD11_1Mode(void)
         case PD11_1_FLOW_IDLE:
             if (pd11_pressed)
             {
+                suction_target[ucup][2U] = 0.0f;
                 suction_target[dcup][2U] = 0.0f;
                 pd11_1_flow = PD11_1_FLOW_PATH1;
             }
