@@ -233,7 +233,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case GO_L2_FAR:
             auto_path_follow(status, GO_L2_FAR);
-            chassis_status.target_yaw = 1.57f;
+            chassis_status.target_yaw = -1.57f;
             if(br_path[GO_L2_FAR].nearest_index >=5 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
@@ -249,7 +249,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case BACK_L2_NEAR:
             auto_path_follow(status, BACK_L2_NEAR);
-            chassis_status.target_yaw = -1.57f;
+            chassis_status.target_yaw = 1.57f;
             if(br_path[BACK_L2_NEAR].nearest_index >=1 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
