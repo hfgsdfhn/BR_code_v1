@@ -1205,15 +1205,15 @@ static void Final_ProcessPD10_1Mode(void)
         case PD10_1_FLOW_PATH3:
             if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
             {
-                final_pe1_hold = 1U;
-                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
+                final_pe0_hold = 1U;
+                pd10_1_wait_deadline = HAL_GetTick() + 2000U;
                 pd10_1_flow = PD10_1_FLOW_CATCH2_WAIT;
             }
             break;
         case PD10_1_FLOW_CATCH2_WAIT:
             if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
             {
-                final_pe1_hold = 0U;
+                final_pe0_hold = 0U;
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
                 pd10_1_wait_deadline = HAL_GetTick() + 200U;
                 pd10_1_flow = PD10_1_FLOW_CATCH2_WAIT2;
@@ -1223,15 +1223,15 @@ static void Final_ProcessPD10_1Mode(void)
             if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
-                final_pe0_hold = 1U;
-                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
+                final_pe1_hold = 1U;
+                pd10_1_wait_deadline = HAL_GetTick() + 2000U;
                 pd10_1_flow = PD10_1_FLOW_CATCH2;
             }
             break;
         case PD10_1_FLOW_CATCH2:
             if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
             {
-                final_pe0_hold = 0U;
+                final_pe1_hold = 0U;
                 pd10_1_wait_deadline = HAL_GetTick() + 500U;
                 pd10_1_flow = PD10_1_FLOW_CATCH3_WAIT;
             }
@@ -1353,15 +1353,15 @@ static void Final_ProcessPD11_1Mode(void)
         case PD11_1_FLOW_PATH3:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-                final_pe1_hold = 1U;
-                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
+                final_pe0_hold = 1U;
+                pd11_1_wait_deadline = HAL_GetTick() + 2000U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT;
             }
             break;
         case PD11_1_FLOW_CATCH2_WAIT:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-                final_pe1_hold = 0U;
+                final_pe0_hold = 0U;
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
                 pd11_1_wait_deadline = HAL_GetTick() + 200U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT2;
@@ -1371,15 +1371,15 @@ static void Final_ProcessPD11_1Mode(void)
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
-                final_pe0_hold = 1U;
-                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
+                final_pe1_hold = 1U;
+                pd11_1_wait_deadline = HAL_GetTick() + 2000U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2;
             }
             break;
         case PD11_1_FLOW_CATCH2:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-                final_pe0_hold = 0U;
+                final_pe1_hold = 0U;
                 pd11_1_wait_deadline = HAL_GetTick() + 500U;
                 pd11_1_flow = PD11_1_FLOW_CATCH3_WAIT;
             }
@@ -1706,6 +1706,8 @@ static void Final_AutoStep(void)
             pd13_new_pd4_stage[1] = 0U;
             pd13_flow = PD13_FLOW_IDLE;
             pd13_first_prepare_stage = 1U;
+            Arm_AutoExitIK(ARM_LARM_INDEX);
+            Arm_AutoExitIK(ARM_RARM_INDEX);
             Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pa8[ARM_LARM_INDEX],
                                               Jarm_pose_1_pa8[ARM_RARM_INDEX]);
             active_key = AUTO_KEY_NONE;
@@ -1816,17 +1818,11 @@ static void Final_AutoStep(void)
         }
         else if (pd4_pose_stage[pose_arm] == 4U && (uint32_t)(HAL_GetTick() - pd4_pose_start_tick[pose_arm]) >= 500U)
         {
-            Arm_ApplySinglePosePreserveRotation(pose_arm, Jarm_pose_pd15[pose_arm]);
+            Arm_ApplySinglePosePreserveRotation(pose_arm, arm_pose_pd14[pose_arm]);
             pd4_pose_stage[pose_arm] = 2U;
             pd4_pose_start_tick[pose_arm] = HAL_GetTick();
         }
-        else if (pd4_pose_stage[pose_arm] == 2U && Final_SingleArmPoseReached(pose_arm, Jarm_pose_pd15[pose_arm]))
-        {
-            Arm_ApplySinglePosePreserveRotation(pose_arm, arm_pose_pd15[pose_arm]);
-            pd4_pose_stage[pose_arm] = 3U;
-            pd4_pose_start_tick[pose_arm] = HAL_GetTick();
-        }
-        else if (pd4_pose_stage[pose_arm] == 3U && Final_SingleArmPoseReached(pose_arm, arm_pose_pd15[pose_arm]))
+        else if (pd4_pose_stage[pose_arm] == 2U && Final_SingleArmPoseReached(pose_arm, arm_pose_pd14[pose_arm]))
         {
             pd4_pose_pending &= (uint8_t)~(1U << pose_arm);
             pd4_pose_stage[pose_arm] = 0U;
