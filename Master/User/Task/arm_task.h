@@ -28,6 +28,7 @@ extern volatile uint8_t gpio_pd5; /* PD5 引脚输出状态 */
 extern volatile uint8_t arm_low_low_mode_enable; /* 功能使能或流程状态标志 */
 
 extern volatile uint8_t arm_enable; /* 功能使能或流程状态标志 */
+extern volatile float arm_target[2][ARM_JOINT_COUNT]; /* 机械臂各关节当前目标角度 */
 extern volatile uint8_t arm_debug_ik_success[2]; /* 运行调试诊断状态 */
 extern volatile uint8_t arm_debug_target_source[2]; /* 执行器目标位置或末端目标坐标 */
 extern volatile uint8_t arm_debug_online[2]; /* 运行调试诊断状态 */
@@ -56,6 +57,11 @@ extern volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT]; /* 按左右机械�
 extern volatile uint8_t arm_joint_zero_calibration[2][5]; /* 按执行器和关节索引存储的零点标定状态 */
 
 void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
+void Arm_ApplyDualPoseMIT(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
+void Arm_ApplySinglePoseMIT(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
+void Arm_ApplySingleShoulderPose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
+void Arm_ApplySinglePoseExceptShoulder(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
+void Arm_HandleAutoLowPa8Press(void);
 void Arm_StartXarmPd13Transition(void);
 void Arm_StartXarmPd13FinalPose(void);
 void Arm_StartXarmPd13Pose4Only(void);

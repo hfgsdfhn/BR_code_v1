@@ -81,6 +81,7 @@ bool Upper_SetJointDegrees(uint8_t arm, arm_joint_t joint, float degrees);
 void Upper_QueueArmPositions(bool enable);
 void Upper_SetArmIKTarget(uint8_t arm, float x_cm, float y_cm, float z_cm);
 void Upper_SetArmIKEnabled(uint8_t arm, bool enable);
+void Upper_ClearArmIKHold(uint8_t arm);
 void Upper_SetArmIKTrajectoryBypass(uint8_t arm, bool bypass);
 void Upper_RequestArmIKHold(uint8_t arm);
 void Upper_SetArmIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes);

@@ -142,6 +142,12 @@ void Upper_SetArmIKEnabled(uint8_t arm, bool enable)
         arm_ik_enable[arm] = enable ? 1U : 0U;
 }
 
+void Upper_ClearArmIKHold(uint8_t arm)
+{
+    if (arm < 2U)
+        arm_ik_hold_requested[arm] = false;
+}
+
 void Upper_SetArmIKTrajectoryBypass(uint8_t arm, bool bypass)
 {
     if (arm < 2U)

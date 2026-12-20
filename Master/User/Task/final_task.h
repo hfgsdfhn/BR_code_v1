@@ -123,6 +123,23 @@ typedef enum
     PD11_1_FLOW_MOTOR1
 } pd11_1_flow_e;
 
+typedef enum
+{
+    PA8_1_FIRST_PRESS = 0U
+} pa8_stage_e;
+
+typedef enum
+{
+    PA8_1_FLOW_IDLE = 0U,
+    PA8_1_FLOW_PATH1,
+    PA8_1_FLOW_PREPARE1,
+    PA8_1_FLOW_CATCH1,
+    PA8_1_FLOW_WAIT_SECOND,
+    PA8_1_FLOW_WAIT_SECOND2,
+    PA8_1_FLOW_MOTOR1,
+    PA8_1_FLOW_PD14_WAIT
+} pa8_1_flow_e;
+
 enum { AUTO_KEY_NONE = 0U /* 无自动按键 */, AUTO_KEY_PD10 = 10U /* PD10 自动按键 */, AUTO_KEY_PD11 = 11U /* PD11 自动按键 */, AUTO_KEY_PD12 = 12U /* PD12 自动按键 */, AUTO_KEY_PD13 = 13U /* PD13 自动按键 */, AUTO_KEY_PD14 = 14U /* PD14 自动按键 */, AUTO_KEY_PD15 = 15U /* PD15 自动按键 */, AUTO_KEY_PA8 = 18U /* PA8 自动按键 */, AUTO_KEY_PA11 = 19U /* PA11 自动按键 */, AUTO_KEY_PA12 = 20U /* PA12 自动按键 */ };
 
 extern osThreadId_t Final_TaskHandle; /* 与 Final_TaskHandle 对应的控制或状态参数 */
