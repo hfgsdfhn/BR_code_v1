@@ -1075,7 +1075,7 @@ static void Final_ProcessPD15(void)
         case PD15_FLOW_BACK:
             if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
             {
-                path_name = 1;
+                path_name = QIU_BACK;
                 pd15_stage = PD15_FIRST_PRESS;
                 pd15_flow = PD15_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
@@ -1353,7 +1353,7 @@ static void Final_ProcessPD11_1Mode(void)
         case PD11_1_FLOW_PATH3:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-
+                final_pe1_hold = 1U;
                 pd11_1_wait_deadline = HAL_GetTick() + 1000U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT;
             }
@@ -1361,6 +1361,7 @@ static void Final_ProcessPD11_1Mode(void)
         case PD11_1_FLOW_CATCH2_WAIT:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
+                final_pe1_hold = 0U;
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
                 pd11_1_wait_deadline = HAL_GetTick() + 200U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT2;
@@ -1370,12 +1371,20 @@ static void Final_ProcessPD11_1Mode(void)
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
-                
+                final_pe0_hold = 1U;
                 pd11_1_wait_deadline = HAL_GetTick() + 1000U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2;
             }
             break;
         case PD11_1_FLOW_CATCH2:
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+            {
+                final_pe0_hold = 0U;
+                pd11_1_wait_deadline = HAL_GetTick() + 500U;
+                pd11_1_flow = PD11_1_FLOW_CATCH3_WAIT;
+            }
+            break;
+        case PD11_1_FLOW_CATCH3_WAIT:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 set_target_position(0.0f,0.0f,0.0f);
