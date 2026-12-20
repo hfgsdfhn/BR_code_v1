@@ -548,6 +548,8 @@ void RS00_Service(rs00_t *m)
             m->trajectory_active = false;
             m->set_zero_position_request = 0U;
             m->zero_command_sent = false;
+            m->mode = RS_MODE_MIT;
+            (void)RS00_BuildSpecial(m, RS00_ENABLE);
         }
         return;
     }

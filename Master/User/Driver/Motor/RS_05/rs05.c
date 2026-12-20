@@ -598,6 +598,7 @@ void RS05_Service(rs05_t *m)
             if (m->feedback_valid && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD)
             {
                 RS05_CompleteMechanicalZeroCalibration(m);
+                m->mode = RS_MODE_MIT;
                 m->reconnect_retry_tick = now;
                 (void)RS05_BuildSpecial(m, RS05_ENABLE);
                 return;

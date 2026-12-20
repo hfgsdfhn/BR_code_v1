@@ -71,9 +71,6 @@ typedef struct
     volatile uint32_t last_feedback_tick;
     volatile float position;
     volatile float single_position;
-    volatile float raw_position;
-    float software_zero_offset;
-    bool software_zero_valid;
     volatile float velocity;
     volatile float torque;
     volatile float temperature_c;

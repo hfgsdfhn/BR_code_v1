@@ -34,6 +34,7 @@ static volatile uint16_t arm_ik_jog; /* 机械臂对应关节控制参数 */
 static float arm_ik_last_valid_cm[2][3]; /* 按左右机械臂索引存储的控制状态 */
 static bool arm_ik_has_valid_target[2]; /* 执行器目标位置或末端目标坐标 */
 static volatile bool arm_ik_hold_requested[2]; /* 功能使能或流程状态标志 */
+static bool arm_ik_trajectory_bypass[2] = {true, true}; /* IK 控制下是否跳过五次多项式规划 */
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
 
@@ -139,6 +140,12 @@ void Upper_SetArmIKEnabled(uint8_t arm, bool enable)
 {
     if (arm < 2U)
         arm_ik_enable[arm] = enable ? 1U : 0U;
+}
+
+void Upper_SetArmIKTrajectoryBypass(uint8_t arm, bool bypass)
+{
+    if (arm < 2U)
+        arm_ik_trajectory_bypass[arm] = bypass;
 }
 void Upper_RequestArmIKHold(uint8_t arm)
 {
@@ -319,17 +326,39 @@ static void Upper_ZeroCalibrationRequest(unsigned arm, unsigned joint)
         if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
         {
             if (!zero_calibration_previous[arm][joint])
+            {
+                RS01_Stop(&rs01_rarm);
+                PID_Reset(&rs01_rarm.cascade_position_pid);
+                PID_Reset(&rs01_rarm.cascade_speed_pid);
                 RS01_StartMechanicalZeroCalibration(&rs01_rarm);
+            }
         }
         else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
-            (arm == ARM_LARM_INDEX ? rs00_larm : rs00_rarm)[joint == ARM_JOINT_SHOULDER ? 0 : 1].set_zero_position_request = 1U;
+        {
+            rs00_t *motor = (arm == ARM_LARM_INDEX ? rs00_larm : rs00_rarm) + (joint == ARM_JOINT_SHOULDER ? 0 : 1);
+            if (!zero_calibration_previous[arm][joint])
+            {
+                (void)RS00_Stop(motor);
+                PID_Reset(&motor->cascade_position_pid);
+                PID_Reset(&motor->cascade_speed_pid);
+            }
+            motor->set_zero_position_request = 1U;
+        }
         else if (joint == ARM_JOINT_WRIST)
-            (arm == ARM_LARM_INDEX ? &j4310_larm : &j4310_rarm)->set_zero_position_request = 1U;
+        {
+            j4310_t *motor = arm == ARM_LARM_INDEX ? &j4310_larm : &j4310_rarm;
+            motor->set_zero_position_request = 1U;
+        }
         else if (joint == ARM_JOINT_ROTATION)
         {
             rs05_t *m = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
             if (!zero_calibration_previous[arm][joint])
+            {
+                RS05_Stop(m);
+                PID_Reset(&m->cascade_position_pid);
+                PID_Reset(&m->cascade_speed_pid);
                 RS05_StartMechanicalZeroCalibration(m);
+            }
         }
     }
     zero_calibration_previous[arm][joint] = active;
@@ -756,7 +785,7 @@ void Upper_Service(uint32_t now) {
     arm_debug_target_source[a] = ik_target_source;
     if (arm_overtemp_latched[a])
       Upper_ApplyRecoveryState(a, true);
-    bool bypass_trajectory = arm_ik_enable[a] != 0U && !arm_overtemp_latched[a]; /* 按左右机械臂索引存储的控制状态 */
+    bool bypass_trajectory = arm_ik_enable[a] != 0U && !arm_overtemp_latched[a] && arm_ik_trajectory_bypass[a]; /* 按左右机械臂索引存储的控制状态 */
     if (a != ARM_LARM_INDEX)
       rs01_rarm.trajectory_bypass = bypass_trajectory;
     rs00[0].trajectory_bypass = bypass_trajectory;
