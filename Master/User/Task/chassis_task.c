@@ -164,7 +164,7 @@ void auto_path(send_to_chassis_t *status)
         case BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF: // 从近的L1公共区回交接区
             auto_path_follow(status, BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF);
             chassis_status.target_yaw = 1.57f;
-            if(br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF].finished)
+            if(br_path[BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF].nearest_index >=10 && fabsf(status->current_yaw - 1.5708f) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
             }
