@@ -208,28 +208,44 @@ void auto_path(send_to_chassis_t *status)
             }
             break;
         case DOWN_L2:               //下L2
-            if(l2_down_flag ==0 && is_l2_down ==0)      //开始
-            {
-                l2_down_flag = 1;
-                is_l2_down = 1;
-            }
-            if(l2_down_flag ==0 && is_l2_down ==1)      //行进中
-            {
-                if(is_leg_out() && M2006_Auto_Move(status, 3.445f, &status->leg_wheel_speed))
-                {
+            // if(l2_down_flag ==0 && is_l2_down ==0)      //开始
+            // {
+            //     l2_down_flag = 1;
+            //     is_l2_down = 1;
+            // }
+            // if(l2_down_flag ==0 && is_l2_down ==1)      //行进中
+            // {
+            //     if(is_leg_out() && M2006_Auto_Move(status, 3.445f, &status->leg_wheel_speed))
+            //     {
 
-                }
-                if(!is_leg_out()) chassis_status.is_path_finish = DOWN_L2;
-            }
+            //     }
+            //     if(!is_leg_out()) chassis_status.is_path_finish = DOWN_L2;
+            // }
             break;
 
         case GO_L2_NEAR:
+            auto_path_follow(status, GO_L2_NEAR);
+            chassis_status.target_yaw = -1.57f;
+            chassis_status.path_flag = RUN_ROLL;
+
             break;
         case GO_L2_FAR:
+            auto_path_follow(status, GO_L2_FAR);
+            chassis_status.target_yaw = -1.57f;
+            chassis_status.path_flag = RUN_ROLL;
+
             break;
         case BACK_L2_FAR:
+            auto_path_follow(status, BACK_L2_FAR);
+            chassis_status.target_yaw = 1.57f;
+            chassis_status.path_flag = RUN_ROLL;
+
             break;
         case BACK_L2_NEAR:
+            auto_path_follow(status, BACK_L2_NEAR);
+            chassis_status.target_yaw = 1.57f;
+            chassis_status.path_flag = RUN_ROLL;
+
             break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
