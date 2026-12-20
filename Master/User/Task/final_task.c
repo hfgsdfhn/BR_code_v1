@@ -692,7 +692,7 @@ static void Final_ProcessPD12(void)
         case PD12_FLOW_RETURN:
             if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PRIVATE_TO_HANDOFF)
             {
-                Cup_SetTarget(5.0f, 370.0f, 95.0f, 13.0f);
+                Cup_SetTarget(5.0f, 370.0f, 95.0f, 103.0f);
                 pd12_wait_deadline = HAL_GetTick() + 1000U;
                 suction_target[ucup][2U] = 78.0f;
                 pd12_flow = PD12_FLOW_RETURN2;
@@ -700,7 +700,7 @@ static void Final_ProcessPD12(void)
         case PD12_FLOW_RETURN2:
             if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
             {
-                Cup_SetTarget(5.0f, 5.0f, 95.0f, 13.0f);
+                Cup_SetTarget(5.0f, 5.0f, 95.0f, 103.0f);
                 pd12_stage = PD12_FIRST_PRESS;
                 pd12_flow = PD12_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
