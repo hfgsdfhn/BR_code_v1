@@ -1273,12 +1273,12 @@ static void Final_ProcessPD11_1Mode(void)
             {
                 suction_target[ucup][2U] = 78.0f;
                 gpio_pd3 = 1U;
-                pd10_wait_deadline = HAL_GetTick() + 100U;
+                pd11_wait_deadline = HAL_GetTick() + 100U;
                 pd11_1_flow = PD11_1_FLOW_WAIT_SECOND2;
             }
             break;
         case PD11_1_FLOW_WAIT_SECOND2:
-            if ((int32_t)(HAL_GetTick() - pd10_wait_deadline) >= 0)
+            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 pd11_1_stage = PD11_1_SECOND_PRESS;
                 suction_target[dcup][2U] = 600.0f;
@@ -1310,27 +1310,27 @@ static void Final_ProcessPD11_1Mode(void)
             if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_BIG_BLOCK)
             {
                 set_target_position(313.0f,0.0f,9.6f);
-                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
+                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2;
             }
             break;
         case PD11_1_FLOW_PATH3:
-            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-                pd10_1_wait_deadline = HAL_GetTick() + 1500U;
+                pd11_1_wait_deadline = HAL_GetTick() + 1500U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2;
             }
             break;
         case PD11_1_FLOW_CATCH2:
-            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 set_target_position(0.0f,0.0f,0.0f);
-                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
+                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT;
             }
             break;
         case PD11_1_FLOW_CATCH2_WAIT:
-            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
                 pd11_1_flow = PD11_1_FLOW_RETURN;

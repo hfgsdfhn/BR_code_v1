@@ -12,6 +12,7 @@ typedef enum { PD13_FIRST_PRESS = 0U /* 第一次 PD13 按键 */, PD13_SECOND_PR
 typedef enum { PD15_FIRST_PRESS = 0U /* PD15 按键 */ } pd15_stage_e;
 typedef enum { PD10_1_FIRST_PRESS = 0U /* 第一次 PD10 按键 */, PD10_1_SECOND_PRESS /* 第二次 PD10 按键 */ } pd10_1_stage_e;
 typedef enum { PD11_1_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_1_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_1_stage_e;
+typedef enum{ PA8_1_FIRST_PRESS = 0U } pa8_stage_e;
 
 typedef enum
 {
@@ -111,17 +112,11 @@ typedef enum
     PD10_1_FLOW_WAIT_SECOND2,
     PD10_1_FLOW_MOTOR1,
     PD10_1_FLOW_HOLD1,
-    PD10_1_FLOW_RETURN_PREPARE,
-    PD10_1_FLOW_RETURN,
     PD10_1_FLOW_PATH2, /* 路径执行阶段 */
     PD10_1_FLOW_PATH3, /* 路径执行阶段 */
     PD10_1_FLOW_CATCH2, /* 抓取动作阶段 */
     PD10_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
-    PD10_1_FLOW_CATCH3, /* 抓取动作阶段 */
-    PD10_1_FLOW_CATCH4, /* 抓取动作阶段 */
-    PD10_1_FLOW_CATCH5, /* 抓取动作阶段 */
-    PD10_1_FLOW_MOTOR2, /* 电机动作阶段 */
-    PD10_1_FLOW_HOLD2 /* 枚举对应的流程状态 */
+    PD10_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd10_1_flow_e;
 
 typedef enum
@@ -134,23 +129,12 @@ typedef enum
     PD11_1_FLOW_WAIT_SECOND2,
     PD11_1_FLOW_MOTOR1,
     PD11_1_FLOW_HOLD1,
-    PD11_1_FLOW_RETURN_PREPARE,
-    PD11_1_FLOW_RETURN,
-    PD11_1_FLOW_PATH2,
-    PD11_1_FLOW_PATH3,
-    PD11_1_FLOW_CATCH2,
-    PD11_1_FLOW_CATCH2_WAIT,
-    PD11_1_FLOW_CATCH3,
-    PD11_1_FLOW_CATCH4,
-    PD11_1_FLOW_CATCH5,
-    PD11_1_FLOW_MOTOR2,
-    PD11_1_FLOW_HOLD2
+    PD11_1_FLOW_PATH2, /* 路径执行阶段 */
+    PD11_1_FLOW_PATH3, /* 路径执行阶段 */
+    PD11_1_FLOW_CATCH2, /* 抓取动作阶段 */
+    PD11_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
+    PD11_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd11_1_flow_e;
-
-typedef enum
-{
-    PA8_1_FIRST_PRESS = 0U
-} pa8_stage_e;
 
 typedef enum
 {
