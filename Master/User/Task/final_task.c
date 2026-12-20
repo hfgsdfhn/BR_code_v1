@@ -39,6 +39,7 @@ volatile pd12_stage_e pd12_stage = PD12_FIRST_PRESS; /* PD12 按键阶段 */
 volatile pd13_stage_e pd13_stage = PD13_FIRST_PRESS; /* PD13 按键阶段 */
 volatile pd15_stage_e pd15_stage = PD15_FIRST_PRESS; /* PD15 按键阶段 */
 volatile pd10_1_stage_e pd10_1_stage = PD10_1_FIRST_PRESS; /* PD10 按键阶段 */
+volatile pd11_1_stage_e pd11_1_stage = PD11_1_FIRST_PRESS; /* PD11 按键阶段 */
 
 volatile pd11_flow_e pd11_flow = PD11_FLOW_IDLE; /* PD11 空闲流程 */
 volatile pd12_flow_e pd12_flow = PD12_FLOW_IDLE; /* PD12 空闲流程 */
@@ -1237,110 +1238,110 @@ static void Final_ProcessPD11_1Mode(void)
     switch (pd11_1_stage)
     {
     case PD11_1_FIRST_PRESS:
-        switch (pd10_1_flow)
+        switch (pd11_1_flow)
         {
-        case PD10_1_FLOW_IDLE:
-            if (pd10_pressed)
+        case PD11_1_FLOW_IDLE:
+            if (pd11_pressed)
             {
                 suction_target[dcup][2U] = 0.0f;
-                pd10_1_flow = PD10_1_FLOW_PATH1;
+                pd11_1_flow = PD11_1_FLOW_PATH1;
             }
             break;
-        case PD10_1_FLOW_PATH1:
+        case PD11_1_FLOW_PATH1:
             if (path_name == PATH_STATE_NO)
             {
                 Cup_ResetAction();
                 Cup_SetTarget(105.0f, 545.0f, 95.0f, 103.0f);
                 gpio_pd7 = 1U; gpio_pb6 = 1U; gpio_pb7 = 0U; gpio_pd4 = 0U; gpio_pd3 = 0U;
-                pd10_1_flow = PD10_1_FLOW_PREPARE1;
+                pd11_1_flow = PD11_1_FLOW_PREPARE1;
             }
             break;
-        case PD10_1_FLOW_PREPARE1:
+        case PD11_1_FLOW_PREPARE1:
             if (Cup_Reached(105.0f, 545.0f, 95.0f, 103.0f))
             {
                 stp23l_state = 0U;
-                pd10_1_flow = PD10_1_FLOW_CATCH1;
+                pd11_1_flow = PD11_1_FLOW_CATCH1;
             }
             break;
-        case PD10_1_FLOW_CATCH1:
+        case PD11_1_FLOW_CATCH1:
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
                 path_name = DUI_KUAI_DADI;
-            pd10_1_flow = PD10_1_FLOW_WAIT_SECOND;
+            pd11_1_flow = PD11_1_FLOW_WAIT_SECOND;
             break;
-        case PD10_1_FLOW_WAIT_SECOND:
-            if (pd10_pressed)
+        case PD11_1_FLOW_WAIT_SECOND:
+            if (pd11_pressed)
             {
                 suction_target[ucup][2U] = 78.0f;
                 gpio_pd3 = 1U;
-                pd10_wait_deadline = HAL_GetTick() + 100U;
-                pd10_1_flow = PD10_1_FLOW_WAIT_SECOND2;
+                pd11_wait_deadline = HAL_GetTick() + 100U;
+                pd11_1_flow = PD11_1_FLOW_WAIT_SECOND2;
             }
             break;
-        case PD10_1_FLOW_WAIT_SECOND2:
-            if ((int32_t)(HAL_GetTick() - pd10_wait_deadline) >= 0)
+        case PD11_1_FLOW_WAIT_SECOND2:
+            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
-                pd10_1_stage = PD10_1_SECOND_PRESS;
+                pd11_1_stage = PD11_1_SECOND_PRESS;
                 suction_target[dcup][2U] = 600.0f;
-                pd10_1_flow = PD10_1_FLOW_MOTOR1;
+                pd11_1_flow = PD11_1_FLOW_MOTOR1;
             }
             break;
         default:
             break;
         }
 
-    case PD10_1_SECOND_PRESS:
-        switch (pd10_1_flow)
+    case PD11_1_SECOND_PRESS:
+        switch (pd11_1_flow)
         {
-        case PD10_1_FLOW_MOTOR1:
+        case PD11_1_FLOW_MOTOR1:
             if (Cup_M3508Reached(590.0f, 610.0f))
             {
                 Cup_SetTarget(5.0f, 575.0f, 95.0f, 103.0f);
-                pd10_1_flow = PD10_1_FLOW_HOLD1;
+                pd11_1_flow = PD11_1_FLOW_HOLD1;
             }
             break;
-        case PD10_1_FLOW_HOLD1:
+        case PD11_1_FLOW_HOLD1:
             if (Cup_Reached(5.0f, 575.0f, 95.0f, 103.0f))
             {
                 path_name = TO_NEAR_L1_PUBLIC_BIG_BLOCK;
-                pd10_1_flow = PD10_1_FLOW_PATH2;
+                pd11_1_flow = PD11_1_FLOW_PATH2;
             }
             break;
-        case PD10_1_FLOW_PATH2:
+        case PD11_1_FLOW_PATH2:
             if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_BIG_BLOCK)
             {
                 set_target_position(313.0f,0.0f,9.6f);
-                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
-                pd10_1_flow = PD10_1_FLOW_CATCH2;
+                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
+                pd11_1_flow = PD11_1_FLOW_CATCH2;
             }
             break;
-        case PD10_1_FLOW_PATH3:
-            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+        case PD11_1_FLOW_PATH3:
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-                pd10_1_wait_deadline = HAL_GetTick() + 1500U;
-                pd10_1_flow = PD10_1_FLOW_CATCH2;
+                pd11_1_wait_deadline = HAL_GetTick() + 1500U;
+                pd11_1_flow = PD11_1_FLOW_CATCH2;
             }
             break;
-        case PD10_1_FLOW_CATCH2:
-            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+        case PD11_1_FLOW_CATCH2:
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 set_target_position(0.0f,0.0f,0.0f);
-                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
-                pd10_1_flow = PD10_1_FLOW_CATCH2_WAIT;
+                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
+                pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT;
             }
             break;
-        case PD10_1_FLOW_CATCH2_WAIT:
-            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+        case PD11_1_FLOW_CATCH2_WAIT:
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
-                pd10_1_flow = PD10_1_FLOW_RETURN;
+                pd11_1_flow = PD11_1_FLOW_RETURN;
             }
             break;
-        case PD10_1_FLOW_RETURN:
+        case PD11_1_FLOW_RETURN:
             if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
-                pd10_1_stage = PD10_1_FIRST_PRESS;
-                pd10_1_flow = PD10_1_FLOW_IDLE;
+                pd11_1_stage = PD11_1_FIRST_PRESS;
+                pd11_1_flow = PD11_1_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
             }
             break;
@@ -1694,7 +1695,7 @@ static void Final_AutoStep(void)
     {
     case AUTO_KEY_PD10:
         if (pa6_high_mode)
-            Final_ProcessPD10_1Mode(true);
+            Final_ProcessPD10_1Mode();
         else
             Final_ProcessPD10();
         break;
