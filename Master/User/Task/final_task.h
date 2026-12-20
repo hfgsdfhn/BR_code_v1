@@ -150,6 +150,7 @@ extern osThreadId_t Chassis_TaskHandle; /* 与 Chassis_TaskHandle 对应的控�
 extern send_to_final_t g_final_state; /* 与 g_final_state 对应的控制或状态参数 */
 extern volatile uint8_t final_depth_block_detected; /* 与 final_depth_block_detected 对应的控制或状态参数 */
 extern volatile uint8_t final_chassis_approach_active; /* 功能使能或流程状态标志 */
+extern volatile float g_camera_sky_target_offset_cm[2][3]; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
 extern volatile uint8_t final_auto_selected_arm; /* 机械臂对应关节控制参数 */
 

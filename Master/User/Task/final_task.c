@@ -16,6 +16,10 @@ volatile uint8_t final_pe5_trigger;
 volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检测状态 */
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
+volatile float g_camera_sky_target_offset_cm[2][3] = {
+    {0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, -4.0f}
+}; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
 volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 127.29f, 52.40f, 16.90f, 0.0f},
                                                       {0.0f, 139.95f, 105.18f, -19.94f, 0.0f}};
@@ -851,14 +855,14 @@ static void Final_ProcessPD14(void)
     case PD14_FLOW_IDLE:
         if (pd14_pressed)
         {
-            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd14[ARM_LARM_INDEX],
-                                              Jarm_pose_pd14[ARM_RARM_INDEX]);
+            Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pa8[ARM_LARM_INDEX],
+                                              Jarm_pose_1_pa8[ARM_RARM_INDEX]);
             pd14_flow = PD14_FLOW_PREPARE;
         }
         break;
     case PD14_FLOW_PREPARE:
-        if (Final_DualArmPoseReached(Jarm_pose_pd14[ARM_LARM_INDEX],
-                                     Jarm_pose_pd14[ARM_RARM_INDEX]))
+        if (Final_DualArmPoseReached(Jarm_pose_1_pa8[ARM_LARM_INDEX],
+                                     Jarm_pose_1_pa8[ARM_RARM_INDEX]))
             pd14_flow = PD14_FLOW_PATH;
         break;
     case PD14_FLOW_PATH:
@@ -1038,7 +1042,8 @@ static void Final_ProcessPD15(void)
 static void Final_ProcessPA8(void)
 {
     if (pa8_pressed)
-        Arm_HandleAutoLowPa8Press();
+        final_auto_selected_arm = (final_auto_selected_arm == ARM_LARM_INDEX) ?
+                                  ARM_RARM_INDEX : ARM_LARM_INDEX;
     active_key = AUTO_KEY_NONE;
 }
 
@@ -1237,9 +1242,9 @@ static void Final_ProcessPA8_1Mode(void)
                                           isfinite(g_camera_sky[ARM_RARM_INDEX].yaw_deg);
                 if (pa8_camera_target_valid)
                 {
-                    pa8_camera_target[0] = g_camera_sky[ARM_RARM_INDEX].x_m;
-                    pa8_camera_target[1] = g_camera_sky[ARM_RARM_INDEX].y_m;
-                    pa8_camera_target[2] = g_camera_sky[ARM_RARM_INDEX].z_m - 3.0f;
+                    pa8_camera_target[0] = g_camera_sky[ARM_RARM_INDEX].x_m + g_camera_sky_target_offset_cm[ARM_RARM_INDEX][0];
+                    pa8_camera_target[1] = g_camera_sky[ARM_RARM_INDEX].y_m + g_camera_sky_target_offset_cm[ARM_RARM_INDEX][1];
+                    pa8_camera_target[2] = g_camera_sky[ARM_RARM_INDEX].z_m + g_camera_sky_target_offset_cm[ARM_RARM_INDEX][2];
                     pa8_camera_yaw_deg = g_camera_sky[ARM_RARM_INDEX].yaw_deg;
                     Arm_AutoEnterIK(ARM_RARM_INDEX);
                     Arm_AutoSetIKVertical(ARM_RARM_INDEX, true);
@@ -1506,7 +1511,8 @@ static void Final_AutoStep(void)
     }
     else if (pa8_pressed && pa6_low_mode)
     {
-        Arm_HandleAutoLowPa8Press();
+        final_auto_selected_arm = (final_auto_selected_arm == ARM_LARM_INDEX) ?
+                                  ARM_RARM_INDEX : ARM_LARM_INDEX;
     }
     else if (pa8_pressed && pa6_high_mode)
     {
@@ -1586,12 +1592,13 @@ static void Final_AutoStep(void)
         }
         else if (pd4_pose_stage[pose_arm] == 4U && (uint32_t)(HAL_GetTick() - pd4_pose_start_tick[pose_arm]) >= 500U)
         {
-            Arm_ApplySinglePosePreserveRotation(pose_arm, arm_pose_pd14[pose_arm]);
+            Arm_ApplySinglePosePreserveRotation(pose_arm, Jarm_pose_pd15[pose_arm]);
             pd4_pose_stage[pose_arm] = 2U;
             pd4_pose_start_tick[pose_arm] = HAL_GetTick();
         }
-        else if (pd4_pose_stage[pose_arm] == 2U && Final_SingleArmPoseReached(pose_arm, arm_pose_pd14[pose_arm]))
+        else if (pd4_pose_stage[pose_arm] == 2U && Final_SingleArmPoseReached(pose_arm, Jarm_pose_pd15[pose_arm]))
         {
+            Arm_ApplySinglePosePreserveRotation(pose_arm, arm_pose_pd15[pose_arm]);
             pd4_pose_stage[pose_arm] = 3U;
             pd4_pose_start_tick[pose_arm] = HAL_GetTick();
         }
@@ -1610,13 +1617,19 @@ static void Final_AutoStep(void)
         if (pd4_edge && (pd4_pose_pending & (uint8_t)(1U << jog_arm)) == 0U &&
             pd13_new_pd4_stage[jog_arm] == 0U)
         {
-            Arm_AutoExitIK(jog_arm);
-            Final_SetArmVacuumPump(jog_arm);
-            Arm_ApplySinglePosePreserveRotation(jog_arm, Jarm_pose_pd13_1[jog_arm]);
-            pd4_pose_pending |= (uint8_t)(1U << jog_arm);
-            pd4_pose_stage[jog_arm] = 1U;
-            pd4_pose_start_tick[jog_arm] = HAL_GetTick();
-            pd13_new_pd4_stage[jog_arm] = 1U;
+            Arm_AutoExitIK(ARM_LARM_INDEX);
+            Arm_AutoExitIK(ARM_RARM_INDEX);
+            Final_SetArmVacuumPump(ARM_LARM_INDEX);
+            Final_SetArmVacuumPump(ARM_RARM_INDEX);
+            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd13_1[ARM_LARM_INDEX],
+                                               Jarm_pose_pd13_1[ARM_RARM_INDEX]);
+            pd4_pose_pending = (uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX));
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+            {
+                pd4_pose_stage[arm] = 1U;
+                pd4_pose_start_tick[arm] = HAL_GetTick();
+                pd13_new_pd4_stage[arm] = 1U;
+            }
         }
     }
 }

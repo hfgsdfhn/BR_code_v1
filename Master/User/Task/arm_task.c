@@ -384,30 +384,6 @@ void Arm_ApplySinglePoseExceptShoulder(uint8_t arm, const volatile float pose[AR
     osMutexRelease(br_mutex);
 }
 
-void Arm_HandleAutoLowPa8Press(void)
-{
-    if (gpio_pd0 == gpio_pd11)
-    {
-        gpio_pd0 = 1U;
-        gpio_pd11 = 0U;
-        pa8_pulse_active = 0U;
-    }
-    else
-    {
-        gpio_pd0 ^= 1U;
-        gpio_pd11 ^= 1U;
-        if (gpio_pd11 != 0U)
-        {
-            pa8_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
-            pa8_pulse_active = 1U;
-        }
-        else
-        {
-            pa8_pulse_active = 0U;
-        }
-    }
-}
-
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
                                                const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
 {

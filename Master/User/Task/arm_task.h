@@ -61,7 +61,6 @@ void Arm_ApplyDualPoseMIT(const volatile float left_pose[ARM_JOINT_COUNT], const
 void Arm_ApplySinglePoseMIT(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
 void Arm_ApplySingleShoulderPose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
 void Arm_ApplySinglePoseExceptShoulder(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
-void Arm_HandleAutoLowPa8Press(void);
 void Arm_StartXarmPd13Transition(void);
 void Arm_StartXarmPd13FinalPose(void);
 void Arm_StartXarmPd13Pose4Only(void);
