@@ -69,6 +69,10 @@ static uint8_t pa12_root_stage; /* PA12 根部关节往返动作阶段 */
 static uint8_t pd13_new_stage;
 static uint8_t pd13_new_pd4_stage[2];
 static uint8_t pd13_first_prepare_stage;
+static uint32_t pd13_left_camera_sequence;
+static uint32_t pd13_left_camera_accepted;
+static uint32_t pd13_yaw_start_tick;
+static uint8_t pd13_yaw_update_mask;
 static uint8_t pd4_pose_stage[2];
 static uint8_t pd4_pose_pending;
 static uint32_t pd4_pose_start_tick[2];
@@ -167,6 +171,10 @@ static void Final_ResetAllAutoState(void)
     pd13_new_pd4_stage[0] = 0U;
     pd13_new_pd4_stage[1] = 0U;
     pd13_first_prepare_stage = 0U;
+    pd13_left_camera_sequence = 0U;
+    pd13_left_camera_accepted = 0U;
+    pd13_yaw_start_tick = 0U;
+    pd13_yaw_update_mask = 0U;
     pd4_pose_pending = 0U;
     pd4_pose_stage[0] = 0U;
     pd4_pose_stage[1] = 0U;
@@ -235,6 +243,10 @@ static void Final_ResetOtherKeys(uint8_t key)
     pd13_new_pd4_stage[0] = 0U;
     pd13_new_pd4_stage[1] = 0U;
     pd13_first_prepare_stage = 0U;
+    pd13_left_camera_sequence = 0U;
+    pd13_left_camera_accepted = 0U;
+    pd13_yaw_start_tick = 0U;
+    pd13_yaw_update_mask = 0U;
     pd4_pose_pending = 0U;
     pd4_pose_stage[0] = 0U;
     pd4_pose_stage[1] = 0U;
@@ -452,13 +464,20 @@ static void Final_ProcessPD11(void)
         case PD11_FLOW_WAIT_SECOND:
             if (pd11_pressed)
             {
-                suction_target[ucup][2U] = 78.0f;
                 gpio_pd3 = 1U;
-                pd11_wait_deadline = HAL_GetTick() + 100U;
+                pd11_wait_deadline = HAL_GetTick() + 300U;
                 pd11_flow = PD11_FLOW_WAIT_SECOND2;
             }
             break;
         case PD11_FLOW_WAIT_SECOND2:
+            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
+            {
+                pd11_wait_deadline = HAL_GetTick() + 500U;
+                suction_target[ucup][2U] = 78.0f;
+                pd11_flow = PD11_FLOW_WAIT_SECOND3;
+            }
+            break;
+        case PD11_FLOW_WAIT_SECOND3:
             if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 pd11_stage = PD11_SECOND_PRESS;
@@ -546,12 +565,13 @@ static void Final_ProcessPD11(void)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
                 Cup_SetTarget(5.0f, 125.0f, 5.0f, 13.0f);
+                pd11_wait_deadline = HAL_GetTick() + 1000U;
                 path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
                 pd11_flow = PD11_FLOW_RETURN;
             }
             break;
         case PD11_FLOW_RETURN:
-            if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
+            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
                 pd11_stage = PD11_FIRST_PRESS;
@@ -606,13 +626,20 @@ static void Final_ProcessPD12(void)
         case PD12_FLOW_WAIT_SECOND:
             if (pd12_pressed)
             {
-                suction_target[ucup][2U] = 78.0f;
                 gpio_pd3 = 1U;
-                pd12_wait_deadline = HAL_GetTick() + 100U;
+                pd12_wait_deadline = HAL_GetTick() + 200U;
                 pd12_flow = PD12_FLOW_WAIT_SECOND2;
             }
             break;
         case PD12_FLOW_WAIT_SECOND2:
+            if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
+            {
+                pd12_wait_deadline = HAL_GetTick() + 500U;
+                suction_target[ucup][2U] = 78.0f;
+                pd12_flow = PD12_FLOW_WAIT_SECOND3;
+            }
+            break;
+        case PD12_FLOW_WAIT_SECOND3:
             if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
             {
                 pd12_stage = PD12_SECOND_PRESS;
@@ -724,9 +751,18 @@ static void Final_ProcessPD13(void)
         {
             for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
             {
+                bool camera_updated = true;
+
+                if (arm == ARM_LARM_INDEX)
+                {
+                    camera_updated = g_camera_sky[arm].sequence != pd13_left_camera_sequence ||
+                                     g_camera_sky[arm].accepted != pd13_left_camera_accepted;
+                }
+                if (g_camera_sky[arm].valid == 0U || !isfinite(g_camera_sky[arm].yaw_deg))
+                    camera_updated = false;
+                if (!camera_updated)
+                    continue;
                 yaw_deg = g_camera_sky[arm].yaw_deg;
-                if (!isfinite(yaw_deg))
-                    yaw_deg = 0.0f;
                 while (yaw_deg < 0.0f)
                     yaw_deg += 360.0f;
                 while (yaw_deg >= 360.0f)
@@ -735,15 +771,26 @@ static void Final_ProcessPD13(void)
                     yaw_deg -= 360.0f;
                 pd14_yaw_target[arm] = yaw_deg;
                 (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, yaw_deg);
+                pd13_yaw_update_mask |= (uint8_t)(1U << arm);
             }
+            pd13_yaw_start_tick = HAL_GetTick();
             pd13_first_prepare_stage = 2U;
         }
         return;
     }
     if (pd13_first_prepare_stage == 2U)
     {
-        if (fabsf(arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target[ARM_LARM_INDEX]) <= ARM_REACH_TOLERANCE_DEG &&
-            fabsf(arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target[ARM_RARM_INDEX]) <= ARM_REACH_TOLERANCE_DEG)
+        bool yaw_reached = true;
+        for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+        {
+            if ((pd13_yaw_update_mask & (uint8_t)(1U << arm)) != 0U &&
+                fabsf(arm_feedback_angle[arm][ARM_JOINT_ROTATION] - pd14_yaw_target[arm]) > ARM_REACH_TOLERANCE_DEG)
+            {
+                yaw_reached = false;
+                break;
+            }
+        }
+        if (yaw_reached || (uint32_t)(HAL_GetTick() - pd13_yaw_start_tick) >= 2000U)
         {
             Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd13[ARM_LARM_INDEX],
                                               Jarm_pose_pd13[ARM_RARM_INDEX]);
@@ -759,7 +806,8 @@ static void Final_ProcessPD13(void)
             pd13_flow = PD13_FLOW_PREPARE;
         break;
     case PD13_FLOW_PREPARE:
-        Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX], final_pd13_zero_pose[ARM_RARM_INDEX]);
+        Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX],
+                                          final_pd13_zero_pose[ARM_RARM_INDEX]);
         if (Final_DualArmPoseReached(final_pd13_zero_pose[ARM_LARM_INDEX], final_pd13_zero_pose[ARM_RARM_INDEX]))
         {
             path_name = TO_NEAR_L1_PRIVATE_SKY_BLOCK;
@@ -813,7 +861,8 @@ static void Final_ProcessPD13(void)
         }
         break;
     case PD13_FLOW_PREPARE2:
-        Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX], final_pd13_zero_pose[ARM_RARM_INDEX]);
+        Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX],
+                                          final_pd13_zero_pose[ARM_RARM_INDEX]);
         if (Final_DualArmPoseReached(final_pd13_zero_pose[ARM_LARM_INDEX], final_pd13_zero_pose[ARM_RARM_INDEX]))
         {
             path_name = TO_NEAR_L1_PUBLIC_SKY_BLOCK;
@@ -1160,13 +1209,20 @@ static void Final_ProcessPD10_1Mode(void)
         case PD10_1_FLOW_WAIT_SECOND:
             if (pd10_pressed)
             {
-                suction_target[ucup][2U] = 78.0f;
                 gpio_pd3 = 1U;
-                pd10_wait_deadline = HAL_GetTick() + 100U;
+                pd10_wait_deadline = HAL_GetTick() + 200U;
                 pd10_1_flow = PD10_1_FLOW_WAIT_SECOND2;
             }
             break;
         case PD10_1_FLOW_WAIT_SECOND2:
+            if ((int32_t)(HAL_GetTick() - pd10_wait_deadline) >= 0)
+            {
+                suction_target[ucup][2U] = 78.0f;
+                pd10_wait_deadline = HAL_GetTick() + 500U;
+                pd10_1_flow = PD10_1_FLOW_WAIT_SECOND3;
+            }
+            break;
+        case PD10_1_FLOW_WAIT_SECOND3:
             if ((int32_t)(HAL_GetTick() - pd10_wait_deadline) >= 0)
             {
                 pd10_1_stage = PD10_1_SECOND_PRESS;
@@ -1208,7 +1264,7 @@ static void Final_ProcessPD10_1Mode(void)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
                 final_pe0_hold = 1U;
-                pd10_1_wait_deadline = HAL_GetTick() + 1850U;
+                pd10_1_wait_deadline = HAL_GetTick() + 1750U;
                 pd10_1_flow = PD10_1_FLOW_PATH4;
             }
             break;
@@ -1326,14 +1382,21 @@ static void Final_ProcessPD11_1Mode(void)
         case PD11_1_FLOW_WAIT_SECOND:
             if (pd11_pressed)
             {
-                suction_target[ucup][2U] = 78.0f;
                 gpio_pd3 = 1U;
-                pd11_wait_deadline = HAL_GetTick() + 100U;
+                pd11_1_wait_deadline = HAL_GetTick() + 200U;
                 pd11_1_flow = PD11_1_FLOW_WAIT_SECOND2;
             }
             break;
         case PD11_1_FLOW_WAIT_SECOND2:
-            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+            {
+                suction_target[ucup][2U] = 78.0f;
+                pd11_1_wait_deadline = HAL_GetTick() + 500U;
+                pd11_1_flow = PD11_1_FLOW_WAIT_SECOND3;
+            }
+            break;
+        case PD11_1_FLOW_WAIT_SECOND3:
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
                 pd11_1_stage = PD11_1_SECOND_PRESS;
                 suction_target[dcup][2U] = 600.0f;
@@ -1374,7 +1437,7 @@ static void Final_ProcessPD11_1Mode(void)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
                 final_pe0_hold = 1U;
-                pd11_1_wait_deadline = HAL_GetTick() + 1850U;
+                pd11_1_wait_deadline = HAL_GetTick() + 1750U;
                 pd11_1_flow = PD11_1_FLOW_PATH4;
             }
             break;
@@ -1742,6 +1805,9 @@ static void Final_AutoStep(void)
             pd13_new_pd4_stage[1] = 0U;
             pd13_flow = PD13_FLOW_IDLE;
             pd13_first_prepare_stage = 1U;
+            pd13_left_camera_sequence = g_camera_sky[ARM_LARM_INDEX].sequence;
+            pd13_left_camera_accepted = g_camera_sky[ARM_LARM_INDEX].accepted;
+            pd13_yaw_update_mask = 0U;
             Arm_AutoExitIK(ARM_LARM_INDEX);
             Arm_AutoExitIK(ARM_RARM_INDEX);
             Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pa8[ARM_LARM_INDEX],
@@ -1752,6 +1818,7 @@ static void Final_AutoStep(void)
         {
 
             pd13_flow = PD13_FLOW_PREPARE;
+            pd13_stage = PD13_FIRST_PRESS;
             active_key = AUTO_KEY_PD13;
         }
     }
@@ -1855,6 +1922,9 @@ static void Final_AutoStep(void)
         else if (pd4_pose_stage[pose_arm] == 4U && (uint32_t)(HAL_GetTick() - pd4_pose_start_tick[pose_arm]) >= 500U)
         {
             Arm_ApplySinglePosePreserveRotation(pose_arm, arm_pose_pd14[pose_arm]);
+            if (pose_arm == ARM_RARM_INDEX)
+                (void)Arm_ApplyJointTargetDegrees(ARM_RARM_INDEX, ARM_JOINT_ROTATION,
+                                                  final_pd13_zero_pose[ARM_RARM_INDEX][ARM_JOINT_ROTATION]);
             pd4_pose_stage[pose_arm] = 2U;
             pd4_pose_start_tick[pose_arm] = HAL_GetTick();
         }
