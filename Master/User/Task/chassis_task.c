@@ -255,6 +255,14 @@ void auto_path(send_to_chassis_t *status)
                 chassis_status.path_flag = RUN_ROLL;
             }
             break;
+        case QIU_BACK: // 放完球后返回
+            auto_path_follow(status, QIU_BACK);
+            chassis_status.target_yaw = 1.57f;
+            if(br_path[QIU_BACK].nearest_index >=1 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
+            break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
             chassis_status.path_flag = STOP_ROLL;
