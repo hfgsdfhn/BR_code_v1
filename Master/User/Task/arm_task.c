@@ -329,44 +329,13 @@ void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
     osMutexRelease(br_mutex);
 }
 
-void Arm_ApplyDualPoseMIT(const volatile float left_pose[ARM_JOINT_COUNT],
-                          const volatile float right_pose[ARM_JOINT_COUNT])
-{
-    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t arm = 0U; arm < 2U; ++arm)
-    {
-        const volatile float *pose = arm == ARM_LARM_INDEX ? left_pose : right_pose;
-        for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-        {
-            arm_mode[arm][joint] = ARM_MODE_MIT;
-            arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, pose[joint]);
-            br_mit_tau[arm][joint] = 0.0f;
-        }
-    }
-    osMutexRelease(br_mutex);
-}
-
-void Arm_ApplySinglePoseMIT(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
-{
-    if (arm >= 2U || pose == NULL || br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-    {
-        arm_mode[arm][joint] = ARM_MODE_MIT;
-        arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, pose[joint]);
-        br_mit_tau[arm][joint] = 0.0f;
-    }
-    osMutexRelease(br_mutex);
-}
-
 void Arm_ApplySingleShoulderPose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
 {
     if (arm >= 2U || pose == NULL || br_mutex == NULL)
         return;
     osMutexAcquire(br_mutex, osWaitForever);
+    arm_mode[arm][ARM_JOINT_SHOULDER] = ARM_MODE_MIT;
+    br_mit_tau[arm][ARM_JOINT_SHOULDER] = 0.0f;
     arm_target[arm][ARM_JOINT_SHOULDER] = Upper_ClampJointTarget(arm, ARM_JOINT_SHOULDER, pose[ARM_JOINT_SHOULDER]);
     osMutexRelease(br_mutex);
 }
@@ -379,7 +348,11 @@ void Arm_ApplySinglePoseExceptShoulder(uint8_t arm, const volatile float pose[AR
     for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
     {
         if (joint != ARM_JOINT_SHOULDER)
+        {
+            arm_mode[arm][joint] = ARM_MODE_MIT;
+            br_mit_tau[arm][joint] = 0.0f;
             arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, pose[joint]);
+        }
     }
     osMutexRelease(br_mutex);
 }
