@@ -115,6 +115,8 @@ typedef enum
     PD10_1_FLOW_HOLD1,
     PD10_1_FLOW_PATH2, /* 路径执行阶段 */
     PD10_1_FLOW_PATH3, /* 路径执行阶段 */
+    PD10_1_FLOW_PATH4,
+    PD10_1_FLOW_PATH5,
     PD10_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
     PD10_1_FLOW_CATCH2_WAIT2,
     PD10_1_FLOW_CATCH2_WAIT3,
@@ -136,6 +138,8 @@ typedef enum
     PD11_1_FLOW_HOLD1,
     PD11_1_FLOW_PATH2, /* 路径执行阶段 */
     PD11_1_FLOW_PATH3, /* 路径执行阶段 */
+    PD11_1_FLOW_PATH4,
+    PD11_1_FLOW_PATH5,
     PD11_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
     PD11_1_FLOW_CATCH2_WAIT2,
     PD11_1_FLOW_CATCH2_WAIT3,
