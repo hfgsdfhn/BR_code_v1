@@ -92,11 +92,19 @@ bool PathFollow_Init(path_follow_t *follow,     // 路径跟踪结构体
     follow->normal_gain = normal_gain;
     follow->normal_speed_limit = normal_speed_limit;
     follow->finish_distance_m = finish_distance_m;
+    if (!PID_Init(&follow->endpoint_x_pid, normal_gain, 0.0f, 0.0f,
+                  normal_speed_limit, 0.0f) ||
+        !PID_Init(&follow->endpoint_y_pid, normal_gain, 0.0f, 0.0f,
+                  normal_speed_limit, 0.0f))
+    {
+        return false;
+    }
 
     PathFollow_Reset(follow);
 
     return true;
 }
+
 
 void PathFollow_Reset(path_follow_t *follow)
 {
@@ -106,8 +114,12 @@ void PathFollow_Reset(path_follow_t *follow)
         follow->finished = false;
         follow->start_yaw = 0.0f;
         follow->start_yaw_ok = 0U;
+        PID_Reset(&follow->endpoint_x_pid);
+        PID_Reset(&follow->endpoint_y_pid);
     }
 }
+
+
 
 bool PathFollow_Calc(path_follow_t *follow,
                      float x_m,
@@ -215,6 +227,18 @@ bool PathFollow_Calc(path_follow_t *follow,
                     follow->finish_distance_m)
     {
         follow->finished = true;
+        return true;
+    }
+    else if (follow->nearest_index == (follow->path_size - 1U))
+    {
+        speed->vx = PathFollow_Clamp(
+            PID_Calc(&follow->endpoint_x_pid,
+                     points[follow->path_size - 1U].x, x_m, 0.002f),
+            follow->normal_speed_limit);
+        speed->vy = PathFollow_Clamp(
+            PID_Calc(&follow->endpoint_y_pid,
+                     points[follow->path_size - 1U].y, y_m, 0.002f),
+            follow->normal_speed_limit);
         return true;
     }
     /* 距离保护 */
