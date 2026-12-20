@@ -121,9 +121,7 @@ typedef enum
     PD10_1_FLOW_CATCH4, /* 抓取动作阶段 */
     PD10_1_FLOW_CATCH5, /* 抓取动作阶段 */
     PD10_1_FLOW_MOTOR2, /* 电机动作阶段 */
-    PD10_1_FLOW_HOLD2, /* 枚举对应的流程状态 */
-    PD10_1_FLOW_RETURN_PREPARE, /* 流程准备阶段 */
-    PD10_1_FLOW_RETURN /* 返回初始位置阶段 */
+    PD10_1_FLOW_HOLD2 /* 枚举对应的流程状态 */
 } pd10_1_flow_e;
 
 typedef enum
