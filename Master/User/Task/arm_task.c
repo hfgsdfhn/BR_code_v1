@@ -235,6 +235,7 @@ void Arm_AutoEnterIK(uint8_t arm)
     if (arm >= 2U)
         return;
     Arm_SeedIKTargetFromFeedback(arm);
+    Upper_ClearArmIKHold(arm);
     Upper_SetArmIKEnabled(arm, true);
     arm_ik_vertical_enabled[arm] = 1U;
     for (uint8_t axis = 0U; axis < 3U; ++axis)
@@ -326,6 +327,85 @@ void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
         arm_target[ARM_RARM_INDEX][joint] = right_pose[joint];
     }
     osMutexRelease(br_mutex);
+}
+
+void Arm_ApplyDualPoseMIT(const volatile float left_pose[ARM_JOINT_COUNT],
+                          const volatile float right_pose[ARM_JOINT_COUNT])
+{
+    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t arm = 0U; arm < 2U; ++arm)
+    {
+        const volatile float *pose = arm == ARM_LARM_INDEX ? left_pose : right_pose;
+        for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        {
+            arm_mode[arm][joint] = ARM_MODE_MIT;
+            arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, pose[joint]);
+            br_mit_tau[arm][joint] = 0.0f;
+        }
+    }
+    osMutexRelease(br_mutex);
+}
+
+void Arm_ApplySinglePoseMIT(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
+{
+    if (arm >= 2U || pose == NULL || br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+    {
+        arm_mode[arm][joint] = ARM_MODE_MIT;
+        arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, pose[joint]);
+        br_mit_tau[arm][joint] = 0.0f;
+    }
+    osMutexRelease(br_mutex);
+}
+
+void Arm_ApplySingleShoulderPose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
+{
+    if (arm >= 2U || pose == NULL || br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    arm_target[arm][ARM_JOINT_SHOULDER] = Upper_ClampJointTarget(arm, ARM_JOINT_SHOULDER, pose[ARM_JOINT_SHOULDER]);
+    osMutexRelease(br_mutex);
+}
+
+void Arm_ApplySinglePoseExceptShoulder(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
+{
+    if (arm >= 2U || pose == NULL || br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+    {
+        if (joint != ARM_JOINT_SHOULDER)
+            arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, pose[joint]);
+    }
+    osMutexRelease(br_mutex);
+}
+
+void Arm_HandleAutoLowPa8Press(void)
+{
+    if (gpio_pd0 == gpio_pd11)
+    {
+        gpio_pd0 = 1U;
+        gpio_pd11 = 0U;
+        pa8_pulse_active = 0U;
+    }
+    else
+    {
+        gpio_pd0 ^= 1U;
+        gpio_pd11 ^= 1U;
+        if (gpio_pd11 != 0U)
+        {
+            pa8_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
+            pa8_pulse_active = 1U;
+        }
+        else
+        {
+            pa8_pulse_active = 0U;
+        }
+    }
 }
 
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
