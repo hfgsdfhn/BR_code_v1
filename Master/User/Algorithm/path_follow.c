@@ -235,7 +235,7 @@ bool PathFollow_Calc(path_follow_t *follow,
             PID_Calc(&follow->endpoint_x_pid,
                      points[follow->path_size - 1U].x, x_m, 0.002f),
             follow->normal_speed_limit);
-        speed->vy = PathFollow_Clamp(
+        speed->vy = -PathFollow_Clamp(
             PID_Calc(&follow->endpoint_y_pid,
                      points[follow->path_size - 1U].y, y_m, 0.002f),
             follow->normal_speed_limit);
