@@ -29,6 +29,8 @@ typedef struct
     float yaw_gain;
     float yaw_speed_limit;
     float finish_distance_m;
+    pid_t endpoint_x_pid;
+    pid_t endpoint_y_pid;
     bool finished;
     float start_yaw;
     uint8_t start_yaw_ok;
