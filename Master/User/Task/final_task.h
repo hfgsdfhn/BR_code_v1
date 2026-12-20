@@ -192,6 +192,6 @@ void Final_Task(void *argument);
 #define FINAL_PD13_POST_SHOULDER_LEAD_MS 400U /* 机械臂对应关节控制参数 */
 
 #define FINAL_ARM_POSE_TIMEOUT_MS 1000U /* 机械臂预设姿态关节角数组 */
-#define FINAL_LASER_STABLE_MS 1000U /* 激光连续高电平稳定时间 */
+#define FINAL_LASER_STABLE_MS 500U /* 激光连续高电平稳定时间 */
 
 #endif
