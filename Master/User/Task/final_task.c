@@ -84,11 +84,34 @@ static bool pa12_pressed; /* PA12 按键边沿触发状态 */
 static bool pd10_slope_active; /* PD10 斜坡动作是否正在执行 */
 static bool laser_rising; /* 激光信号是否产生上升沿 */
 static bool laser_stable_state; /* 经过滤波确认的激光稳定状态 */
-static float pd14_yaw_target;
+static float pd14_yaw_target[2];
+static bool camera_ik_follow_enabled; /* 相机坐标实时跟随 IK 状态 */
 
 
 
 static void Final_ResetOtherKeys(uint8_t key);
+
+static void Final_StopCameraIKFollow(void)
+{
+    if (!camera_ik_follow_enabled)
+        return;
+    Arm_AutoExitIK(ARM_RARM_INDEX);
+    camera_ik_follow_enabled = false;
+}
+
+static void Final_UpdateCameraIKTargets(void)
+{
+    if (!camera_ik_follow_enabled)
+        return;
+    if (g_camera_sky[ARM_RARM_INDEX].valid == 0U ||
+        !isfinite(g_camera_sky[ARM_RARM_INDEX].x_m) ||
+        !isfinite(g_camera_sky[ARM_RARM_INDEX].y_m) ||
+        !isfinite(g_camera_sky[ARM_RARM_INDEX].z_m))
+        return;
+    Upper_SetArmIKTarget(ARM_RARM_INDEX, g_camera_sky[ARM_RARM_INDEX].x_m,
+                         g_camera_sky[ARM_RARM_INDEX].y_m,
+                         g_camera_sky[ARM_RARM_INDEX].z_m);
+}
 
 static void Final_ResetAllAutoState(void)
 {
@@ -100,7 +123,8 @@ static void Final_ResetAllAutoState(void)
     pd15_stage = PD15_FIRST_PRESS;
     pd13_flow = PD13_FLOW_IDLE;
     pd14_flow = PD14_FLOW_IDLE;
-    pd14_yaw_target = 0.0f;
+    pd14_yaw_target[ARM_LARM_INDEX] = 0.0f;
+    pd14_yaw_target[ARM_RARM_INDEX] = 0.0f;
     pd11_flow = PD11_FLOW_IDLE;
     pd11_1_flow = PD11_1_FLOW_IDLE;
     pd10_1_flow = PD10_1_FLOW_IDLE;
@@ -789,23 +813,25 @@ static void Final_ProcessPD14(void)
             pd14_flow = PD14_FLOW_PATH;
         break;
     case PD14_FLOW_PATH:
-        yaw_deg = g_camera_sky.yaw_deg;
-        if (!isfinite(yaw_deg))
-            yaw_deg = 0.0f;
-        while (yaw_deg < 0.0f)
-            yaw_deg += 360.0f;
-        while (yaw_deg >= 360.0f)
-            yaw_deg -= 360.0f;
-        if (yaw_deg >= 280.0f)
-            yaw_deg -= 360.0f;
-        pd14_yaw_target = yaw_deg;
-        (void)Arm_ApplyJointTargetDegrees(ARM_LARM_INDEX, ARM_JOINT_ROTATION, pd14_yaw_target);
-        (void)Arm_ApplyJointTargetDegrees(ARM_RARM_INDEX, ARM_JOINT_ROTATION, pd14_yaw_target);
+        for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+        {
+            yaw_deg = g_camera_sky[arm].yaw_deg;
+            if (!isfinite(yaw_deg))
+                yaw_deg = 0.0f;
+            while (yaw_deg < 0.0f)
+                yaw_deg += 360.0f;
+            while (yaw_deg >= 360.0f)
+                yaw_deg -= 360.0f;
+            if (yaw_deg >= 280.0f)
+                yaw_deg -= 360.0f;
+            pd14_yaw_target[arm] = yaw_deg;
+            (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, pd14_yaw_target[arm]);
+        }
         pd14_flow = PD14_FLOW_PLACE;
         break;
     case PD14_FLOW_PLACE:
-        if (fabsf(arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target) <= ARM_REACH_TOLERANCE_DEG &&
-            fabsf(arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target) <= ARM_REACH_TOLERANCE_DEG)
+        if (fabsf(arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target[ARM_LARM_INDEX]) <= ARM_REACH_TOLERANCE_DEG &&
+            fabsf(arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target[ARM_RARM_INDEX]) <= ARM_REACH_TOLERANCE_DEG)
         {
             pd14_flow = PD14_FLOW_IDLE;
             active_key = AUTO_KEY_NONE;
@@ -964,9 +990,10 @@ static void Final_ProcessPA8(void)
 {
     if (pa8_pressed)
     {
-        final_auto_selected_arm = (final_auto_selected_arm == ARM_LARM_INDEX) ? ARM_RARM_INDEX : ARM_LARM_INDEX;
-        pa11_root_stage = 0U;
-        pa12_root_stage = 0U;
+        Arm_AutoEnterIK(ARM_RARM_INDEX);
+        Arm_AutoSetIKVertical(ARM_RARM_INDEX, true);
+        Upper_SetArmIKRotationBase(ARM_RARM_INDEX, 270.0f);
+        camera_ik_follow_enabled = true;
     }
     active_key = AUTO_KEY_NONE;
 }
@@ -1142,7 +1169,10 @@ static void Final_AutoStep(void)
     auto_mode = pc3_low_mode;
     pa6_high_mode = pc3_low_mode && !pa6_low_mode;
     if (!pa6_high_mode)
+    {
         Final_ProcessPD10_1Mode(false);
+        Final_StopCameraIKFollow();
+    }
     entering_auto_mode = previous_pc3_low_mode_valid &&
                          !previous_pc3_low_mode && auto_mode;
     leaving_auto_mode = previous_pc3_low_mode_valid &&
@@ -1220,7 +1250,8 @@ static void Final_AutoStep(void)
          pd15_pressed || pa8_pressed || pa11_pressed || pa12_pressed))
     {
         pd14_flow = PD14_FLOW_IDLE;
-        pd14_yaw_target = 0.0f;
+        pd14_yaw_target[ARM_LARM_INDEX] = 0.0f;
+        pd14_yaw_target[ARM_RARM_INDEX] = 0.0f;
         if (active_key == AUTO_KEY_PD14)
             active_key = AUTO_KEY_NONE;
     }
@@ -1306,7 +1337,7 @@ static void Final_AutoStep(void)
         Final_ResetOtherKeys(AUTO_KEY_PD15);
         active_key = AUTO_KEY_PD15;
     }
-    else if (pa8_pressed)
+    else if (pa8_pressed && pa6_high_mode)
     {
         active_key = AUTO_KEY_PA8;
     }
@@ -1362,6 +1393,9 @@ static void Final_AutoStep(void)
     default:
         break;
     }
+
+    if (pa6_high_mode)
+        Final_UpdateCameraIKTargets();
 
     final_auto_control_lock = active_key != AUTO_KEY_NONE ? 1U : 0U;
     for (uint8_t pose_arm = 0U; pose_arm < 2U; ++pose_arm)

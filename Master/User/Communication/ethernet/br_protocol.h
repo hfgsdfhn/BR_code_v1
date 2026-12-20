@@ -28,7 +28,8 @@
 #define BR_LINK_TEST_PAYLOAD    0U
 #define BR_JOINT_FEEDBACK_PAYLOAD 25U
 #define BR_POSE_PAYLOAD         24U
-#define BR_CAMERA_PAYLOAD       25U
+#define BR_SKY_PAYLOAD          26U
+#define BR_BLOCK_PAYLOAD        25U
 #define BR_POSE_FRAME_SIZE      (BR_FRAME_OVERHEAD + BR_POSE_PAYLOAD)   /* 38 */
 
 /* 收包缓冲 2048 字节，这里限一个帧上限 14+256：

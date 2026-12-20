@@ -37,6 +37,12 @@ static volatile bool arm_ik_hold_requested[2]; /* 功能使能或流程状态标
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
 
+static void Upper_ShoulderPositionToRootCm(const float shoulder_m[3], float root_cm[3])
+{
+    for (unsigned axis = 0U; axis < 3U; ++axis)
+        root_cm[axis] = shoulder_m[axis] * 100.0f + br_baselink_offset_cm[axis];
+}
+
 volatile uint8_t g_rs_recovery_motion_release = 0U; /* RS 电机恢复运动释放状态 */
 
 volatile uint8_t larm_manual_tau_enable = 0U; /* 左臂手动关节力矩控制使能 */
@@ -169,7 +175,7 @@ static bool Upper_HoldArmIK(unsigned arm, const float q[BR_ARM_DOF],
     {
         for (unsigned axis = 0U; axis < 3U; ++axis)
         {
-            const float position_cm = position_m[axis] * 100.0f; /* 按索引存储的 position_m 数据数组 */
+            const float position_cm = position_m[axis] * 100.0f + br_baselink_offset_cm[axis]; /* 根部电机坐标下的位置 */
             arm_end_target_world[arm][axis] = position_cm;
             arm_ik_last_valid_cm[arm][axis] = position_cm;
         }
@@ -203,7 +209,7 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
         candidate[axis] = requested[axis] + ARM_IK_JOG_SPEED_CM_S * dt * (float)direction;
         if (axis == 1U)
             candidate[axis] = fmaxf(candidate[axis], fminf(requested[axis], 0.0f));
-        target_m[axis] = candidate[axis] * 0.01f;
+        target_m[axis] = (candidate[axis] - br_baselink_offset_cm[axis]) * 0.01f;
     }
 
     float pitch = 0.0f;
@@ -236,7 +242,7 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
         else if (BR_ForwardKinematics(&br_gravity_models[arm], q, target_m))
         {
             for (unsigned axis = 0U; axis < 3U; ++axis)
-                candidate[axis] = target_m[axis] * 100.0f;
+                candidate[axis] = target_m[axis] * 100.0f + br_baselink_offset_cm[axis];
         }
         else
             return false;
@@ -767,9 +773,7 @@ void Upper_Service(uint32_t now) {
       arm_end_position_world[a][1] = 0.0f;
       arm_end_position_world[a][2] = 0.0f;
     } else {
-      arm_end_position_world[a][0] = end_position_m[0] * 100.0f;
-      arm_end_position_world[a][1] = end_position_m[1] * 100.0f;
-      arm_end_position_world[a][2] = end_position_m[2] * 100.0f;
+      Upper_ShoulderPositionToRootCm(end_position_m, (float *)arm_end_position_world[a]);
     }
     if (!upper_state.board[a].gravity_ready)
       memset(tau, 0, sizeof(tau));

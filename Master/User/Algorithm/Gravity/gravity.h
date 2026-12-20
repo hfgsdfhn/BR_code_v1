@@ -22,7 +22,7 @@ extern volatile float br_rarm_link_6_m;
 extern volatile float br_rarm_link_21_5_m;
 extern volatile float br_rarm_link_8_m;
 
-/* Baselink offset from Joint2, cm. Reserved for future coordinate transforms. */
+/* 根部电机坐标原点相对肩部转轴坐标原点的偏置，单位为厘米。 */
 extern volatile float br_baselink_offset_cm[3];
 
 bool BR_GravityEvaluate(const br_gravity_model_t *model,

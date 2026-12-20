@@ -121,7 +121,7 @@ br_result_t BR_Frame_Decode(const uint8_t *frame, uint32_t length, br_frame_t *o
         return BR_RESULT_ERR_MAGIC;
     }
     if ((frame[3] != BR_TYPE_SKY && frame[2] != BR_HDR_VERSION) ||
-        (frame[3] == BR_TYPE_SKY && frame[2] != 0x02U))
+        (frame[3] == BR_TYPE_SKY && frame[2] != 0x03U))
     {
         return BR_RESULT_ERR_VERSION;
     }
@@ -145,8 +145,10 @@ br_result_t BR_Frame_Decode(const uint8_t *frame, uint32_t length, br_frame_t *o
             expect_payload = BR_POSE_PAYLOAD;
             break;
         case BR_TYPE_SKY:
+            expect_payload = BR_SKY_PAYLOAD;
+            break;
         case BR_TYPE_BLOCK:
-            expect_payload = BR_CAMERA_PAYLOAD;
+            expect_payload = BR_BLOCK_PAYLOAD;
             break;
         default:
             return BR_RESULT_ERR_TYPE;
