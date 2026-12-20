@@ -11,6 +11,7 @@
 send_to_final_t g_final_state;
 volatile uint8_t pc3_low_mode;
 volatile uint8_t final_pe0_hold;
+volatile uint8_t final_pe1_hold;
 volatile uint8_t final_pe5_trigger;
 
 volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检测状态 */
@@ -1060,13 +1061,21 @@ static void Final_ProcessPD15(void)
             {
                 final_pe0_hold = 0U;
                 pd15_wait_deadline = HAL_GetTick() + 500U;
-                pd15_flow = PD15_FLOW_WAIT_BEFORE_PE5;
+                pd15_flow = PD15_FLOW_PE5;
             }
             break;
-        case PD15_FLOW_WAIT_BEFORE_PE5:
+        case PD15_FLOW_PE5:
             if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
             {
                 final_pe5_trigger = 1U;
+                pd15_wait_deadline = HAL_GetTick() + 500U;
+                pd15_flow = PD15_FLOW_BACK;
+            }
+            break;
+        case PD15_FLOW_BACK:
+            if ((int32_t)(HAL_GetTick() - pd15_wait_deadline) >= 0)
+            {
+                path_name = 1;
                 pd15_stage = PD15_FIRST_PRESS;
                 pd15_flow = PD15_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
@@ -1181,29 +1190,22 @@ static void Final_ProcessPD10_1Mode(void)
         case PD10_1_FLOW_HOLD1:
             if (Cup_Reached(5.0f, 575.0f, 95.0f, 103.0f))
             {
-                path_name = TO_NEAR_L1_PUBLIC_BIG_BLOCK;
+                path_name = GO_L2_NEAR;
                 pd10_1_flow = PD10_1_FLOW_PATH2;
             }
             break;
         case PD10_1_FLOW_PATH2:
-            if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_BIG_BLOCK)
+            if (g_final_state.is_path_finish == GO_L2_NEAR)
             {
                 set_target_position(313.0f,0.0f,9.6f);
                 pd10_1_wait_deadline = HAL_GetTick() + 1000U;
-                pd10_1_flow = PD10_1_FLOW_CATCH2;
+                pd10_1_flow = PD10_1_FLOW_PATH3;
             }
             break;
         case PD10_1_FLOW_PATH3:
             if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
             {
-                pd10_1_wait_deadline = HAL_GetTick() + 1500U;
-                pd10_1_flow = PD10_1_FLOW_CATCH2;
-            }
-            break;
-        case PD10_1_FLOW_CATCH2:
-            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
-            {
-                set_target_position(0.0f,0.0f,0.0f);
+                final_pe1_hold = 1U;
                 pd10_1_wait_deadline = HAL_GetTick() + 1000U;
                 pd10_1_flow = PD10_1_FLOW_CATCH2_WAIT;
             }
@@ -1211,12 +1213,46 @@ static void Final_ProcessPD10_1Mode(void)
         case PD10_1_FLOW_CATCH2_WAIT:
             if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
             {
-                path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
+                final_pe1_hold = 0U;
+                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
+                pd10_1_wait_deadline = HAL_GetTick() + 200U;
+                pd10_1_flow = PD10_1_FLOW_CATCH2_WAIT2;
+            }
+            break;
+        case PD10_1_FLOW_CATCH2_WAIT2:
+            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+            {
+                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
+                final_pe0_hold = 1U;
+                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
+                pd10_1_flow = PD10_1_FLOW_CATCH2;
+            }
+            break;
+        case PD10_1_FLOW_CATCH2:
+            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+            {
+                final_pe0_hold = 0U;
+                pd10_1_wait_deadline = HAL_GetTick() + 500U;
+                pd10_1_flow = PD10_1_FLOW_CATCH3_WAIT;
+            }
+            break;
+        case PD10_1_FLOW_CATCH3_WAIT:
+            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+            {
+                set_target_position(0.0f,0.0f,0.0f);
+                pd10_1_wait_deadline = HAL_GetTick() + 1000U;
+                pd10_1_flow = PD10_1_FLOW_CATCH3;
+            }
+            break;
+        case PD10_1_FLOW_CATCH3:
+            if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+            {
+                path_name = BACK_L2_NEAR;
                 pd10_1_flow = PD10_1_FLOW_RETURN;
             }
             break;
         case PD10_1_FLOW_RETURN:
-            if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
+            if (g_final_state.is_path_finish == BACK_L2_NEAR)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
                 pd10_1_stage = PD10_1_FIRST_PRESS;
@@ -1302,22 +1338,40 @@ static void Final_ProcessPD11_1Mode(void)
         case PD11_1_FLOW_HOLD1:
             if (Cup_Reached(5.0f, 575.0f, 95.0f, 103.0f))
             {
-                path_name = TO_NEAR_L1_PUBLIC_BIG_BLOCK;
+                path_name = GO_L2_FAR;
                 pd11_1_flow = PD11_1_FLOW_PATH2;
             }
             break;
         case PD11_1_FLOW_PATH2:
-            if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_BIG_BLOCK)
+            if (g_final_state.is_path_finish == GO_L2_FAR)
             {
                 set_target_position(313.0f,0.0f,9.6f);
                 pd11_1_wait_deadline = HAL_GetTick() + 1000U;
-                pd11_1_flow = PD11_1_FLOW_CATCH2;
+                pd11_1_flow = PD11_1_FLOW_PATH3;
             }
             break;
         case PD11_1_FLOW_PATH3:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-                pd11_1_wait_deadline = HAL_GetTick() + 1500U;
+
+                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
+                pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT;
+            }
+            break;
+        case PD11_1_FLOW_CATCH2_WAIT:
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+            {
+                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
+                pd11_1_wait_deadline = HAL_GetTick() + 200U;
+                pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT2;
+            }
+            break;
+        case PD11_1_FLOW_CATCH2_WAIT2:
+            if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+            {
+                gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
+                
+                pd11_1_wait_deadline = HAL_GetTick() + 1000U;
                 pd11_1_flow = PD11_1_FLOW_CATCH2;
             }
             break;
@@ -1326,18 +1380,18 @@ static void Final_ProcessPD11_1Mode(void)
             {
                 set_target_position(0.0f,0.0f,0.0f);
                 pd11_1_wait_deadline = HAL_GetTick() + 1000U;
-                pd11_1_flow = PD11_1_FLOW_CATCH2_WAIT;
+                pd11_1_flow = PD11_1_FLOW_CATCH3;
             }
             break;
-        case PD11_1_FLOW_CATCH2_WAIT:
+        case PD11_1_FLOW_CATCH3:
             if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
             {
-                path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
+                path_name = BACK_L2_FAR;
                 pd11_1_flow = PD11_1_FLOW_RETURN;
             }
             break;
         case PD11_1_FLOW_RETURN:
-            if (g_final_state.is_path_finish == BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF)
+            if (g_final_state.is_path_finish == BACK_L2_FAR)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
                 pd11_1_stage = PD11_1_FIRST_PRESS;

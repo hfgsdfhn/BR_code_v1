@@ -189,7 +189,8 @@ void key_to_chassis(send_to_chassis_t *send)
 
     pe0_pressed = (uint8_t)(((send->remote.key[1] & (1U << 7)) != 0U) ||
                             final_pe0_hold != 0U);
-    pe1_pressed = (uint8_t)((send->remote.key[1] & (1U << 6)) != 0U);
+    pe1_pressed = (uint8_t)(((send->remote.key[1] & (1U << 6)) != 0U) ||
+                            final_pe1_hold != 0U);
     if (pe0_pressed == pe1_pressed)
     {
         send->leg_wheel_speed = 0.0f;

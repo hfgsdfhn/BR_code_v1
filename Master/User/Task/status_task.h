@@ -10,6 +10,7 @@
 
 extern volatile uint8_t pc3_low_mode;
 extern volatile uint8_t final_pe0_hold;
+extern volatile uint8_t final_pe1_hold;
 extern volatile uint8_t final_pe5_trigger;
 
 #define GPIO_INPUT_COUNT 5 /* INPUT 引脚输出状态 */
