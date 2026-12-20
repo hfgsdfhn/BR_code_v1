@@ -99,7 +99,8 @@ typedef enum
     PD15_FLOW_WAIT_L2_DOWN, /* 等待下阶梯完成 */
     PD15_FLOW_WAIT_BEFORE_PE0, /* 等待后执行 PE0 */
     PD15_FLOW_PE0, /* 执行 PE0 */
-    PD15_FLOW_WAIT_BEFORE_PE5 /* 等待后执行 PE5 */
+    PD15_FLOW_PE5,
+    PD15_FLOW_BACK
 } pd15_flow_e;
 
 typedef enum
@@ -114,8 +115,12 @@ typedef enum
     PD10_1_FLOW_HOLD1,
     PD10_1_FLOW_PATH2, /* 路径执行阶段 */
     PD10_1_FLOW_PATH3, /* 路径执行阶段 */
-    PD10_1_FLOW_CATCH2, /* 抓取动作阶段 */
     PD10_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
+    PD10_1_FLOW_CATCH2_WAIT2,
+    PD10_1_FLOW_CATCH2_WAIT3,
+    PD10_1_FLOW_CATCH2, /* 抓取动作阶段 */
+    PD10_1_FLOW_CATCH3_WAIT,
+    PD10_1_FLOW_CATCH3, /* 抓取动作阶段 */
     PD10_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd10_1_flow_e;
 
@@ -131,8 +136,12 @@ typedef enum
     PD11_1_FLOW_HOLD1,
     PD11_1_FLOW_PATH2, /* 路径执行阶段 */
     PD11_1_FLOW_PATH3, /* 路径执行阶段 */
-    PD11_1_FLOW_CATCH2, /* 抓取动作阶段 */
     PD11_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
+    PD11_1_FLOW_CATCH2_WAIT2,
+    PD11_1_FLOW_CATCH2_WAIT3,
+    PD11_1_FLOW_CATCH2, /* 抓取动作阶段 */
+    PD11_1_FLOW_CATCH3_WAIT,
+    PD11_1_FLOW_CATCH3, /* 抓取动作阶段 */
     PD11_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd11_1_flow_e;
 
