@@ -23,6 +23,7 @@ typedef enum
     PD11_FLOW_MOTOR1, /* 电机动作阶段 */
     PD11_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
     PD11_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */
+    PD11_FLOW_WAIT_SECOND3, /* 等待条件满足阶段 */
     PD11_FLOW_WAIT_SECOND_CUP, /* 等待条件满足阶段 */
     PD11_FLOW_PATH2, /* 路径执行阶段 */
     PD11_FLOW_CATCH2, /* 抓取动作阶段 */
@@ -45,6 +46,7 @@ typedef enum
     PD12_FLOW_MOTOR1, /* 电机动作阶段 */
     PD12_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
     PD12_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */
+    PD12_FLOW_WAIT_SECOND3, /* 等待条件满足阶段 */
     PD12_FLOW_WAIT_SECOND_CUP, /* 等待条件满足阶段 */
     PD12_FLOW_PATH2, /* 路径执行阶段 */
     PD12_FLOW_CATCH2, /* 抓取动作阶段 */
@@ -111,6 +113,7 @@ typedef enum
     PD10_1_FLOW_CATCH1,
     PD10_1_FLOW_WAIT_SECOND,
     PD10_1_FLOW_WAIT_SECOND2,
+    PD10_1_FLOW_WAIT_SECOND3,
     PD10_1_FLOW_MOTOR1,
     PD10_1_FLOW_HOLD1,
     PD10_1_FLOW_PATH2, /* 路径执行阶段 */
@@ -134,6 +137,7 @@ typedef enum
     PD11_1_FLOW_CATCH1,
     PD11_1_FLOW_WAIT_SECOND,
     PD11_1_FLOW_WAIT_SECOND2,
+    PD11_1_FLOW_WAIT_SECOND3,
     PD11_1_FLOW_MOTOR1,
     PD11_1_FLOW_HOLD1,
     PD11_1_FLOW_PATH2, /* 路径执行阶段 */
