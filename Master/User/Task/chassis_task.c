@@ -285,11 +285,11 @@ bool duikuai(send_to_chassis_t *s)
 
     if (RIGTH_JIGUANG)
     {
-        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, 0.5f, 0.012f);
+        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, 0.1f, 0.025f);
     }
     else if (LEFT_JIGUANG)
     {
-        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, -0.5f, 0.012f);
+        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, -0.1f, 0.025f);
     }
     else
     {
