@@ -282,14 +282,16 @@ void auto_path(send_to_chassis_t *status)
 bool duikuai(send_to_chassis_t *s)
 {
     static float duikuai_command_vx = 0.0f;
-
-    if (RIGTH_JIGUANG)
+    static uint8_t state;
+    if (RIGTH_JIGUANG && state != LEFT_JIGUANG)
     {
-        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, 0.1f, 0.025f);
+        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, 0.2f, 0.025f);
+        state = RIGTH_JIGUANG;
     }
-    else if (LEFT_JIGUANG)
+    else if (LEFT_JIGUANG && state != RIGTH_JIGUANG)
     {
-        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, -0.1f, 0.025f);
+        duikuai_command_vx = T_Speed_Control(duikuai_command_vx, -0.2f, 0.025f);
+        state = LEFT_JIGUANG;
     }
     else
     {
