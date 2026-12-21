@@ -50,6 +50,7 @@ extern volatile uint8_t arm_ik_vertical_enabled[2]; /* 功能使能或流程状�
 extern volatile float arm_ik_a4_target_deg[2]; /* 左右机械臂IK姿态A4目标角，单位度 */
 void Upper_SetArmIKRotationBase(uint8_t arm, float degrees);
 void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable);
+void Upper_SetArmPD13ReturnTrajectory(uint8_t arm, bool enable);
 bool Upper_IsArmIKTargetReachable(uint8_t arm, const float target_cm[3]);
 extern volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参数 */
 extern upper_t upper_state; /* 与 upper_state 对应的控制或状态参数 */

@@ -466,7 +466,7 @@ bool J4310_OnFrame(j4310_t *motor,
     was_fault_active = motor->fault_active;
     motor->feedback.state = frame->data[0] >> 4U;
     raw_position_rad = motor->direction * J4310_UintToFloat(position, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
-    motor->feedback.position_rad = raw_position_rad;
+    motor->feedback.position_rad = motor->feedback.received ? raw_position_rad : J4310_NormalizeAngle(raw_position_rad);
     motor->position_tracking_valid = true;
     motor->last_raw_position_rad = raw_position_rad;
     motor->feedback.speed_rad_s = J4310_UintToFloat(speed, -J4310_SPEED_MAX, J4310_SPEED_MAX, 12U);

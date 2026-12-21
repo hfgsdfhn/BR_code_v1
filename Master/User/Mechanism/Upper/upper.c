@@ -39,6 +39,15 @@ static bool arm_ik_trajectory_bypass[2] = {true, true}; /* IK 控制下是否跳
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
 
+static float Upper_NormalizeRadians(float angle)
+{
+    const float pi = 3.14159265358979323846f;
+    angle = fmodf(angle + pi, 2.0f * pi);
+    if (angle < 0.0f)
+        angle += 2.0f * pi;
+    return angle - pi;
+}
+
 static void Upper_ShoulderPositionToRootCm(const float shoulder_m[3], float root_cm[3])
 {
     for (unsigned axis = 0U; axis < 3U; ++axis)
@@ -193,6 +202,11 @@ void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable)
         j4310_rarm.trajectory_time_s = j4310_time;
         rs05_rarm.trajectory_time_s = rs05_time;
     }
+}
+
+void Upper_SetArmPD13ReturnTrajectory(uint8_t arm, bool enable)
+{
+    Upper_SetArmPA8ReturnTrajectory(arm, enable);
 }
 
 bool Upper_IsArmIKTargetReachable(uint8_t arm, const float target_cm[3])
@@ -599,7 +613,7 @@ void Upper_OnFrame(upper_t *upper, const can_frame_t *frame)
     }
     if (M2006_OnFrame(&m2006_larm, frame))
     {
-        arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROOT] = m2006_larm.position_rad * ARM_RAD_TO_DEG * 14.0f / 45.0f;
+        arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROOT] = Upper_NormalizeRadians(m2006_larm.position_rad) * ARM_RAD_TO_DEG * 14.0f / 45.0f;
         telemetry(&upper->board[0], ARM_JOINT_ROOT, m2006_larm.position_rad, m2006_larm.speed_rad_s,
                   m2006_larm.current_raw * M2006_CURRENT_SCALE * BR_LEFT_ROOT_NM_PER_A, 0, 0, now);
         return;

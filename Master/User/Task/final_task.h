@@ -13,6 +13,16 @@ typedef enum { PD15_FIRST_PRESS = 0U /* PD15 按键 */ } pd15_stage_e;
 typedef enum { PD10_1_FIRST_PRESS = 0U /* 第一次 PD10 按键 */, PD10_1_SECOND_PRESS /* 第二次 PD10 按键 */ } pd10_1_stage_e;
 typedef enum { PD11_1_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_1_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_1_stage_e;
 typedef enum{ PA8_1_FIRST_PRESS = 0U } pa8_stage_e;
+typedef enum
+{
+    PD13_FIRST_FLOW_IDLE = 0U,
+    PD13_FIRST_FLOW_PATH1,
+    PD13_FIRST_FLOW_PREPARE1,
+    PD13_FIRST_FLOW_WAIT_SECOND,
+    PD13_FIRST_FLOW_WAIT_SECOND2,
+    PD13_FIRST_FLOW_MOTOR1,
+    PD13_FIRST_FLOW_PD14_WAIT
+} pd13_first_flow_e;
 
 typedef enum
 {

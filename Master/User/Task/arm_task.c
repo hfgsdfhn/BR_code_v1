@@ -483,6 +483,11 @@ static void Arm_EnableRemoteIK(void)
 {
     Upper_SetArmIKEnabled(0U, arm_enable != 0U);
     Upper_SetArmIKEnabled(1U, arm_enable != 0U);
+    if (arm_enable != 0U)
+    {
+        Upper_SetArmIKTrajectoryBypass(ARM_LARM_INDEX, true);
+        Upper_SetArmIKTrajectoryBypass(ARM_RARM_INDEX, true);
+    }
 }
 
 static bool Arm_DualPoseReached(const volatile float pose[2][ARM_JOINT_COUNT])
