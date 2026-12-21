@@ -59,6 +59,9 @@ static void W5500_BuildStatusFrame(uint8_t type, uint8_t arm_index,
 {
     uint16_t payload_length = (type == BR_TYPE_JOINT_FEEDBACK) ? BR_JOINT_FEEDBACK_PAYLOAD : 0U;
 
+    /* 002 载荷末尾四字节虽未定义，但必须明确填零，避免复用栈缓冲区中的旧数据。 */
+    (void)memset(frame, 0, W5500_JOINT_FRAME_SIZE);
+
     frame[0] = BR_HDR_MAGIC0;
     frame[1] = BR_HDR_MAGIC1;
     frame[2] = BR_HDR_VERSION;
@@ -294,8 +297,6 @@ void W5500_UdpTask(void *argument)
     uint16_t remote_port;
     uint32_t now_ms;
     uint32_t last_tx_ms = 0U;
-    uint32_t last_link_check_ms = 0U;
-    uint8_t phy_link_up = 0U;
 
     BR_PoseState_Init(osKernelGetTickCount());
 
@@ -330,13 +331,8 @@ void W5500_UdpTask(void *argument)
         /* 超时与频率统计不能挂在收包上：BR 停发时就靠这里把 valid 拉回 0。 */
         BR_PoseState_Poll(osKernelGetTickCount());
         now_ms = osKernelGetTickCount();
-        if ((uint32_t)(now_ms - last_link_check_ms) >= 100U)
-        {
-            phy_link_up = (wizphy_getphylink() == PHY_LINK_ON) ? 1U : 0U;
-            last_link_check_ms = now_ms;
-        }
         /* 发送限速为 20ms，避免占用接收轮询和高频中断调度。 */
-        if ((phy_link_up != 0U) && (W5500_UdpSocketEnsure() != 0U) &&
+        if ((W5500_UdpSocketEnsure() != 0U) &&
             ((uint32_t)(now_ms - last_tx_ms) >= W5500_UDP_TX_PERIOD_MS))
         {
             W5500_SendStatusFrames();

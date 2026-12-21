@@ -73,6 +73,7 @@ static uint32_t pd13_left_camera_sequence;
 static uint32_t pd13_left_camera_accepted;
 static uint32_t pd13_yaw_start_tick;
 static uint8_t pd13_yaw_update_mask;
+static bool pd13_yaw_fallback_done;
 static uint8_t pd4_pose_stage[2];
 static uint8_t pd4_pose_pending;
 static uint32_t pd4_pose_start_tick[2];
@@ -175,6 +176,7 @@ static void Final_ResetAllAutoState(void)
     pd13_left_camera_accepted = 0U;
     pd13_yaw_start_tick = 0U;
     pd13_yaw_update_mask = 0U;
+    pd13_yaw_fallback_done = false;
     pd4_pose_pending = 0U;
     pd4_pose_stage[0] = 0U;
     pd4_pose_stage[1] = 0U;
@@ -247,6 +249,7 @@ static void Final_ResetOtherKeys(uint8_t key)
     pd13_left_camera_accepted = 0U;
     pd13_yaw_start_tick = 0U;
     pd13_yaw_update_mask = 0U;
+    pd13_yaw_fallback_done = false;
     pd4_pose_pending = 0U;
     pd4_pose_stage[0] = 0U;
     pd4_pose_stage[1] = 0U;
@@ -774,6 +777,7 @@ static void Final_ProcessPD13(void)
                 pd13_yaw_update_mask |= (uint8_t)(1U << arm);
             }
             pd13_yaw_start_tick = HAL_GetTick();
+            pd13_yaw_fallback_done = false;
             pd13_first_prepare_stage = 2U;
         }
         return;
@@ -790,7 +794,36 @@ static void Final_ProcessPD13(void)
                 break;
             }
         }
-        if (yaw_reached || (uint32_t)(HAL_GetTick() - pd13_yaw_start_tick) >= 2000U)
+        if (!yaw_reached && !pd13_yaw_fallback_done &&
+            (uint32_t)(HAL_GetTick() - pd13_yaw_start_tick) >= 2000U)
+        {
+            bool fallback_applied = false;
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+            {
+                if ((pd13_yaw_update_mask & (uint8_t)(1U << arm)) == 0U &&
+                    g_camera_sky[arm].valid != 0U && isfinite(g_camera_sky[arm].yaw_deg))
+                {
+                    yaw_deg = g_camera_sky[arm].yaw_deg;
+                    while (yaw_deg < 0.0f)
+                        yaw_deg += 360.0f;
+                    while (yaw_deg >= 360.0f)
+                        yaw_deg -= 360.0f;
+                    if (yaw_deg >= 280.0f)
+                        yaw_deg -= 360.0f;
+                    pd14_yaw_target[arm] = yaw_deg;
+                    (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, yaw_deg);
+                    pd13_yaw_update_mask |= (uint8_t)(1U << arm);
+                    fallback_applied = true;
+                }
+            }
+            pd13_yaw_fallback_done = true;
+            if (fallback_applied)
+            {
+                pd13_yaw_start_tick = HAL_GetTick();
+                return;
+            }
+        }
+        if (yaw_reached || (pd13_yaw_fallback_done && pd13_yaw_update_mask == 0U))
         {
             Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd13[ARM_LARM_INDEX],
                                               Jarm_pose_pd13[ARM_RARM_INDEX]);
@@ -817,7 +850,8 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PATH:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_SKY_BLOCK)
         {
-            Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]);
+            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd15[ARM_LARM_INDEX],
+                                              Jarm_pose_pd15[ARM_RARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE;
         }
         break;
@@ -829,7 +863,6 @@ static void Final_ProcessPD13(void)
             {
                 gpio_pc10 = 0U;
                 pd13_valve_pulse_active = 0U;
-                Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX, final_pd13_zero_pose[ARM_RARM_INDEX]);
                 Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX],
                                                   final_pd13_zero_pose[ARM_RARM_INDEX]);
                 pd13_flow = PD13_FLOW_RETURN_ZERO;
@@ -846,7 +879,8 @@ static void Final_ProcessPD13(void)
                 pd13_valve_pulse_active = 1U;
             }
         }
-        else if (Final_SingleArmPoseReached(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]))
+        else if (Final_DualArmPoseReached(Jarm_pose_pd15[ARM_LARM_INDEX],
+                                          Jarm_pose_pd15[ARM_RARM_INDEX]))
         {
             pd13_place_wait_tick = HAL_GetTick();
             pd13_place_wait_active = 1U;
@@ -872,7 +906,8 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PATH2:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_SKY_BLOCK)
         {
-            Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]);
+            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd15[ARM_LARM_INDEX],
+                                              Jarm_pose_pd15[ARM_RARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE2;
         }
         break;
@@ -880,7 +915,8 @@ static void Final_ProcessPD13(void)
         if (pd13_post_valve_pulse_active == 0U && pd13_post_shoulder_lead_active == 0U)
         {
             if (pd13_post_place_delay_active == 0U &&
-                Final_SingleArmPoseReached(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]))
+                Final_DualArmPoseReached(Jarm_pose_pd15[ARM_LARM_INDEX],
+                                         Jarm_pose_pd15[ARM_RARM_INDEX]))
             {
                 pd13_post_place_delay_tick = HAL_GetTick();
                 pd13_post_place_delay_active = 1U;
@@ -896,6 +932,8 @@ static void Final_ProcessPD13(void)
 
                 (void)Arm_ApplyJointTargetDegrees(ARM_LARM_INDEX, ARM_JOINT_SHOULDER,
                                                   final_pd13_zero_pose[ARM_LARM_INDEX][ARM_JOINT_SHOULDER]);
+                (void)Arm_ApplyJointTargetDegrees(ARM_RARM_INDEX, ARM_JOINT_SHOULDER,
+                                                  final_pd13_zero_pose[ARM_RARM_INDEX][ARM_JOINT_SHOULDER]);
                 pd13_post_shoulder_lead_tick = HAL_GetTick();
                 pd13_post_shoulder_lead_active = 1U;
             }
@@ -910,12 +948,14 @@ static void Final_ProcessPD13(void)
             (int32_t)(HAL_GetTick() - pd13_post_shoulder_lead_tick) >= (int32_t)FINAL_PD13_POST_SHOULDER_LEAD_MS)
         {
             pd13_post_shoulder_lead_active = 0U;
-            Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX, final_pd13_zero_pose[ARM_LARM_INDEX]);
+            Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX],
+                                              final_pd13_zero_pose[ARM_RARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE3;
         }
         break;
     case PD13_FLOW_PLACE3:
-        if (Final_SingleArmPoseReached(ARM_LARM_INDEX, final_pd13_zero_pose[ARM_LARM_INDEX]))
+        if (Final_DualArmPoseReached(final_pd13_zero_pose[ARM_LARM_INDEX],
+                                     final_pd13_zero_pose[ARM_RARM_INDEX]))
         {
             Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
             Arm_ApplyDualPoseRotation(arm_pose_pd11[ARM_LARM_INDEX][ARM_JOINT_ROTATION],
