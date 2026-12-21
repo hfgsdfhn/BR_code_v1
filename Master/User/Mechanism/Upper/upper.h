@@ -47,7 +47,10 @@ extern volatile float arm_end_position_world[2][3]; /* 按左右机械臂索引�
 extern volatile float arm_end_target_world[2][3]; /* 按左右机械臂索引存储的根部电机坐标目标位置 */
 extern volatile uint8_t arm_ik_enable[2]; /* 功能使能或流程状态标志 */
 extern volatile uint8_t arm_ik_vertical_enabled[2]; /* 功能使能或流程状态标志 */
+extern volatile float arm_ik_a4_target_deg[2]; /* 左右机械臂IK姿态A4目标角，单位度 */
 void Upper_SetArmIKRotationBase(uint8_t arm, float degrees);
+void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable);
+bool Upper_IsArmIKTargetReachable(uint8_t arm, const float target_cm[3]);
 extern volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参数 */
 extern upper_t upper_state; /* 与 upper_state 对应的控制或状态参数 */
 extern Arm_Pos Arm_larm, Arm_rarm; /* 机械臂对应关节控制参数 */
@@ -89,6 +92,6 @@ bool apply_arm(uint8_t arm, uint8_t joint_index, float target_degrees);
 bool apply_cup(uint8_t cup, uint8_t index, float target_degrees);
 
 #define ARM_IK_JOG_SPEED_CM_S 30.0f /* 执行器速度参数 */
-#define ARM_IK_VERTICAL_PITCH_RAD (-90.0f * ARM_DEG_TO_RAD) /* 机械臂对应关节控制参数 */
+
 #define ARM_IK_PITCH_SPEED_RAD_S (30.0f * ARM_DEG_TO_RAD) /* 执行器速度参数 */
 #endif

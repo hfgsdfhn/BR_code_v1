@@ -30,6 +30,13 @@ static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂
 #define BR_J4310_TRAJECTORY_TIME_S 0.5f /* J4310 轨迹规划时间 */
 #define BR_RS05_TRAJECTORY_TIME_S 0.0f /* RS05 轨迹规划时间 */
 
+#define BR_PA8_RETURN_ROOT_M2006_TRAJECTORY_TIME_S 1.5f /* PA8回位根部M2006轨迹规划时间 */
+#define BR_PA8_RETURN_ROOT_RS01_TRAJECTORY_TIME_S 1.0f /* PA8回位根部RS01轨迹规划时间 */
+#define BR_PA8_RETURN_BIG_ARM_RS00_TRAJECTORY_TIME_S 2.0f /* PA8回位大臂RS00轨迹规划时间 */
+#define BR_PA8_RETURN_SMALL_ARM_RS00_TRAJECTORY_TIME_S 1.5f /* PA8回位小臂RS00轨迹规划时间 */
+#define BR_PA8_RETURN_J4310_TRAJECTORY_TIME_S 1.0f /* PA8回位J4310轨迹规划时间 */
+#define BR_PA8_RETURN_RS05_TRAJECTORY_TIME_S 0.0f /* PA8回位RS05轨迹规划时间 */
+
 #define BR_ROOT_RS01_KP 500.0f /* 根部 RS01 MIT KP 增益 */
 #define BR_ROOT_RS01_KD 5.0f /* 根部 RS01 MIT KD 增益 */
 #define BR_SHOULDER_KP 100.0f /* 肩部关节 MIT KP 增益 */

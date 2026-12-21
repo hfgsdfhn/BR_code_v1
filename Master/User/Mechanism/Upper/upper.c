@@ -25,6 +25,7 @@ volatile int16_t upper_larm_command_current; /* 机械臂对应关节控制参�
 volatile uint32_t upper_larm_command_tick; /* 动作定时基准或截止时间 */
 volatile uint8_t arm_ik_enable[2] = {0U, 0U}; /* 按左右机械臂索引存储的控制状态 */
 volatile uint8_t arm_ik_vertical_enabled[2]; /* 功能使能或流程状态标志 */
+volatile float arm_ik_a4_target_deg[2] = {258.0f, 258.0f}; /* 左右机械臂IK姿态A4目标角，单位度 */
 volatile float arm_ik_rotation_base_deg[2]; /* 机械臂对应关节控制参数 */
 volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参数 */
 static bool arm_ik_applied_prefer_small[2]; /* 机械臂对应关节控制参数 */
@@ -165,6 +166,52 @@ void Upper_SetArmIKRotationBase(uint8_t arm, float degrees)
         arm_ik_rotation_base_deg[arm] = degrees;
 }
 
+void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable)
+{
+    float root_m2006_time = enable ? BR_PA8_RETURN_ROOT_M2006_TRAJECTORY_TIME_S : BR_ROOT_M2006_TRAJECTORY_TIME_S;
+    float root_rs01_time = enable ? BR_PA8_RETURN_ROOT_RS01_TRAJECTORY_TIME_S : BR_ROOT_RS01_TRAJECTORY_TIME_S;
+    float big_rs00_time = enable ? BR_PA8_RETURN_BIG_ARM_RS00_TRAJECTORY_TIME_S : BR_BIG_ARM_RS00_TRAJECTORY_TIME_S;
+    float small_rs00_time = enable ? BR_PA8_RETURN_SMALL_ARM_RS00_TRAJECTORY_TIME_S : BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S;
+    float j4310_time = enable ? BR_PA8_RETURN_J4310_TRAJECTORY_TIME_S : BR_J4310_TRAJECTORY_TIME_S;
+    float rs05_time = enable ? BR_PA8_RETURN_RS05_TRAJECTORY_TIME_S : BR_RS05_TRAJECTORY_TIME_S;
+
+    if (arm > ARM_RARM_INDEX)
+        return;
+    if (arm == ARM_LARM_INDEX)
+    {
+        m2006_larm.trajectory_time_s = root_m2006_time;
+        rs00_larm[0].trajectory_time_s = big_rs00_time;
+        rs00_larm[1].trajectory_time_s = small_rs00_time;
+        j4310_larm.trajectory_time_s = j4310_time;
+        rs05_larm.trajectory_time_s = rs05_time;
+    }
+    else
+    {
+        rs01_rarm.trajectory_time_s = root_rs01_time;
+        rs00_rarm[0].trajectory_time_s = big_rs00_time;
+        rs00_rarm[1].trajectory_time_s = small_rs00_time;
+        j4310_rarm.trajectory_time_s = j4310_time;
+        rs05_rarm.trajectory_time_s = rs05_time;
+    }
+}
+
+bool Upper_IsArmIKTargetReachable(uint8_t arm, const float target_cm[3])
+{
+    float q[BR_ARM_DOF] = {0.0f};
+    float target_m[3];
+    float target_deg[BR_ARM_DOF] = {0.0f};
+
+    if (arm > ARM_RARM_INDEX || target_cm == NULL)
+        return false;
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        q[joint] = arm_feedback_angle[arm][joint] * ARM_DEG_TO_RAD;
+    for (uint8_t axis = 0U; axis < 3U; ++axis)
+        target_m[axis] = (target_cm[axis] - br_baselink_offset_cm[axis]) * 0.01f;
+    return BR_InverseKinematics(&br_gravity_models[arm], target_m, q, target_deg, true,
+                                arm_ik_a4_target_deg[arm] * ARM_DEG_TO_RAD,
+                                arm_ik_second_rs00_prefer_small[arm] != 0U);
+}
+
 void Upper_SetArmIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes)
 {
     if (arm < 2U)
@@ -231,11 +278,12 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
         arm_ik_tool_pitch_valid[arm] = false;
     else
     {
+        const float target_pitch = arm_ik_a4_target_deg[arm] * ARM_DEG_TO_RAD;
         const float start_pitch = arm_ik_tool_pitch_valid[arm] ? arm_ik_tool_pitch_rad[arm] /* 按左右机械臂索引存储的控制状态 */
                                 : BR_ArmToolPitchRad(&br_gravity_models[arm], q);
-        const float delta = remainderf(ARM_IK_VERTICAL_PITCH_RAD - start_pitch, 360.0f * ARM_DEG_TO_RAD);
+        const float delta = remainderf(target_pitch - start_pitch, 360.0f * ARM_DEG_TO_RAD);
         const float step = ARM_IK_PITCH_SPEED_RAD_S * dt;
-        pitch = fabsf(delta) <= step ? ARM_IK_VERTICAL_PITCH_RAD
+        pitch = fabsf(delta) <= step ? target_pitch
                                     : start_pitch + copysignf(step, delta);
         pitch_unchanged = arm_ik_tool_pitch_valid[arm] && pitch == start_pitch;
     }
@@ -634,7 +682,7 @@ static bool Upper_ArmTemperatureOverLimit(unsigned arm)
     {
         for (unsigned joint = 0U; joint < ARM_JOINT_COUNT; joint++)
         {
-            arm_mode[arm][joint] = ARM_MODE_MIT;
+            arm_mode[arm][joint] = (arm_enable != 0U) ? ARM_MODE_MIT : ARM_MODE_DAMPING;
             arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, arm_pose_pd11[arm][joint]);
         }
     }
@@ -760,7 +808,7 @@ void Upper_Service(uint32_t now) {
       if (feedback_valid && !startup_hold_latched[a][joint])
       {
         arm_target[a][joint] = 0.0f;
-        arm_mode[a][joint] = ARM_MODE_MIT;
+        arm_mode[a][joint] = (arm_enable != 0U) ? ARM_MODE_MIT : ARM_MODE_DAMPING;
         startup_hold_latched[a][joint] = true;
       }
     }

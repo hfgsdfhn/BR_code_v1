@@ -459,7 +459,7 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     if (recovering)
     {
         if (!m->continuous_valid)
-            m->continuous_position = m->single_position;
+            m->continuous_position = RS01_NormalizeAngle(m->single_position);
         m->continuous_valid = true;
         m->feedback_valid = true;
         m->feedback_recovery_pending = false;

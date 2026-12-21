@@ -16,7 +16,7 @@ volatile float br_mit_tau[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存
 volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT]; /* 按左右机械臂索引存储的控制状态 */
 volatile uint8_t arm_remote_select; /* 遥控器输入状态或当前选择对象 */
 volatile uint8_t arm_low_low_mode_enable; /* 功能使能或流程状态标志 */
-volatile uint8_t arm_enable = 0U; /* 机械臂总使能状态 */
+volatile uint8_t arm_enable = 1U; /* 机械臂总使能状态 */
 volatile uint8_t arm_debug_ik_success[2]; /* 运行调试诊断状态 */
 volatile uint8_t arm_debug_target_source[2]; /* 执行器目标位置或末端目标坐标 */
 volatile uint8_t arm_debug_online[2]; /* 运行调试诊断状态 */
@@ -30,7 +30,6 @@ static uint32_t xarm_pd13_elbow_deadline; /* 动作定时基准或截止时间 *
 static bool xarm_pd13_4_shoulder_pending; /* 功能使能或流程状态标志 */
 static uint32_t xarm_pd13_4_shoulder_deadline; /* 动作定时基准或截止时间 */
 static bool xarm_pd13_hold_before_final; /* 功能使能或流程状态标志 */
-static bool ik_reseed_after_pd11;
 
 volatile uint8_t arm_photo_triggered; /* 机械臂对应关节控制参数 */
 volatile uint32_t arm_photo_edge_count; /* 机械臂对应关节控制参数 */
@@ -159,7 +158,6 @@ void Arm_TaskInit(void)
     memset(br_joint_velocity, 0, sizeof(br_joint_velocity));
     memset(br_grip, 0, sizeof(br_grip));
     arm_remote_select = 0U;
-    arm_enable = 1U; /* 上电使能机械臂并发送零度目标 */
     arm_low_low_mode_enable = 0U;
     memset((void *)arm_joint_zero_calibration, 0, sizeof(arm_joint_zero_calibration));
     memset((void *)arm_zero_calibration_started, 0, sizeof(arm_zero_calibration_started));
@@ -176,7 +174,7 @@ void Arm_TaskInit(void)
     for (unsigned arm = 0; arm < 2U; arm++)
         for (unsigned joint = 0; joint < ARM_JOINT_COUNT; joint++)
             arm_mode[arm][joint] =
-                (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT) ? ARM_MODE_POSITION : ARM_MODE_MIT;
+                (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT) ? ((arm_enable != 0U) ? ARM_MODE_POSITION : ARM_MODE_DAMPING) : ((arm_enable != 0U) ? ARM_MODE_MIT : ARM_MODE_DAMPING);
 
     Arm_ResetSoftwareZeros();
 }
@@ -334,7 +332,7 @@ void Arm_ApplySingleShoulderPose(uint8_t arm, const volatile float pose[ARM_JOIN
     if (arm >= 2U || pose == NULL || br_mutex == NULL)
         return;
     osMutexAcquire(br_mutex, osWaitForever);
-    arm_mode[arm][ARM_JOINT_SHOULDER] = ARM_MODE_MIT;
+    arm_mode[arm][ARM_JOINT_SHOULDER] = (arm_enable != 0U) ? ARM_MODE_MIT : ARM_MODE_DAMPING;
     br_mit_tau[arm][ARM_JOINT_SHOULDER] = 0.0f;
     arm_target[arm][ARM_JOINT_SHOULDER] = Upper_ClampJointTarget(arm, ARM_JOINT_SHOULDER, pose[ARM_JOINT_SHOULDER]);
     osMutexRelease(br_mutex);
@@ -349,7 +347,7 @@ void Arm_ApplySinglePoseExceptShoulder(uint8_t arm, const volatile float pose[AR
     {
         if (joint != ARM_JOINT_SHOULDER)
         {
-            arm_mode[arm][joint] = ARM_MODE_MIT;
+            arm_mode[arm][joint] = (arm_enable != 0U) ? ARM_MODE_MIT : ARM_MODE_DAMPING;
             br_mit_tau[arm][joint] = 0.0f;
             arm_target[arm][joint] = Upper_ClampJointTarget(arm, (arm_joint_t)joint, pose[joint]);
         }
@@ -478,8 +476,8 @@ static void Arm_ClearArmTargets(void)
 static void Arm_DisableRemoteIK(void)
 {
     Upper_SetArmIKJog(0U, 0U, 0U);
-    Upper_SetArmIKEnabled(0U, false);
-    Upper_SetArmIKEnabled(1U, false);
+    Arm_AutoExitIK(ARM_LARM_INDEX);
+    Arm_AutoExitIK(ARM_RARM_INDEX);
 }
 static void Arm_EnableRemoteIK(void)
 {
@@ -842,15 +840,16 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         uint8_t arm = Arm_SelectedRemoteArm();
         if (pressed_keys & (1U << 0))
         {
+            const uint8_t previous_arm = arm;
+            Upper_RequestArmIKHold(previous_arm);
             arm_remote_select ^= 1U;
             arm = Arm_SelectedRemoteArm();
-            Upper_RequestArmIKHold(arm);
+            Upper_ClearArmIKHold(arm);
         }
         if (pressed_keys & (1U << 1))
         {
             Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
             Arm_DisableRemoteIK();
-            ik_reseed_after_pd11 = true;
             arm_low_low_mode_enable = 0U;
             gpio_pd5 = 0U;
             pd13_10_index = 0U;
@@ -1147,14 +1146,6 @@ void Arm_Task(void *argument)
         Arm_ServiceOutputPairs();
         Arm_UpdateDualPoseSequence();
         Arm_ServiceStagedPose();
-        if (ik_reseed_after_pd11 && Arm_DualPoseReached(arm_pose_pd11))
-        {
-            Arm_SeedIKTargetFromFeedback(ARM_LARM_INDEX);
-            Arm_SeedIKTargetFromFeedback(ARM_RARM_INDEX);
-            Arm_EnableRemoteIK();
-            arm_low_low_mode_enable = 1U;
-            ik_reseed_after_pd11 = false;
-        }
         Upper_Service(HAL_GetTick());
         Arm_StartPowerOnZeroing();
         Arm_LinkTxService(HAL_GetTick());
