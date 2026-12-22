@@ -18,8 +18,8 @@ volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 volatile float g_camera_sky_target_offset_cm[2][3] = {
-    {0.0f, 5.0f, -2.0f},
-    {-2.5f, 2.65f, -2.0f}
+    {0.0f, 5.0f, -3.0f},
+    {-2.5f, 2.65f, -3.0f}
 }; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
 volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 127.29f, 52.40f, 16.90f, 0.0f},
