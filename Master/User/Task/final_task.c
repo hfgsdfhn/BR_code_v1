@@ -111,6 +111,7 @@ static bool pd13_camera_target_valid[2];
 static float pd13_camera_target[2][3];
 static float pd13_camera_yaw_deg[2];
 static bool pd13_yaw_deferred[2];
+static bool pd13_rotation_ready[2];
 static uint8_t pd13_arm_return_stage[2];
 static uint32_t pd13_arm_return_deadline[2]; /* PD13 后续肩部提前动作开始时刻 */
 static bool pd10_pressed; /* PD10 按键边沿触发状态 */
@@ -249,6 +250,9 @@ static void Final_ResetAllAutoState(void)
         pa8_arm_return_stage[arm] = 0U;
         pa8_arm_return_deadline[arm] = 0U;
         pa8_camera_wait_deadline[arm] = 0U;
+        pd13_rotation_ready[arm] = false;
+        pd13_yaw_deferred[arm] = false;
+        pd13_camera_yaw_deg[arm] = 0.0f;
     }
     pa8_stage = PA8_FIRST_PRESS;
     pa8_1_flow = PA8_1_FLOW_IDLE;
@@ -847,6 +851,8 @@ static void Final_ProcessPD13(void)
                     pd13_target_deadline[arm] = 0U;
                     pd13_target_check_armed[arm] = false;
                     pd13_camera_target_valid[arm] = false;
+                    pd13_rotation_ready[arm] = false;
+                    pd13_yaw_deferred[arm] = false;
                     pd13_arm_return_stage[arm] = 0U;
                     pd13_arm_return_deadline[arm] = 0U;
                     pd13_camera_wait_deadline[arm] = HAL_GetTick() + 500U;
@@ -879,19 +885,11 @@ static void Final_ProcessPD13(void)
                         pd13_camera_target[arm][1] = g_camera_sky[arm].y_m + g_camera_sky_target_offset_cm[arm][1];
                         pd13_camera_target[arm][2] = g_camera_sky[arm].z_m + g_camera_sky_target_offset_cm[arm][2];
                         pd13_camera_yaw_deg[arm] = g_camera_sky[arm].yaw_deg;
-                        if (!Final_ChassisStopped() ||
-                            !Upper_IsArmIKTargetReachable(arm, pd13_camera_target[arm]))
-                        {
-                            pd13_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
-                            pd13_camera_sequence[arm] = g_camera_sky[arm].sequence;
-                            continue;
-                        }
-                        Arm_AutoEnterIK(arm);
-                        Arm_AutoSetIKVertical(arm, true);
-                        Upper_SetArmIKRotationBase(arm, arm_ik_a4_target_deg[arm]);
-                        Upper_SetArmIKTrajectoryBypass(arm, false);
-                        Upper_SetArmIKTarget(arm, pd13_camera_target[arm][0], pd13_camera_target[arm][1], pd13_camera_target[arm][2]);
-                        (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, pd13_camera_yaw_deg[arm]);
+                        if (pd13_camera_yaw_deg[arm] < 0.0f)
+                            pd13_camera_yaw_deg[arm] = 0.0f;
+                        else if (pd13_camera_yaw_deg[arm] > 360.0f)
+                            pd13_camera_yaw_deg[arm] = 360.0f;
+                        pd13_yaw_deferred[arm] = pd13_camera_yaw_deg[arm] > 270.0f;
                     }
                     else
                     {
@@ -899,7 +897,32 @@ static void Final_ProcessPD13(void)
                         pd13_camera_sequence[arm] = g_camera_sky[arm].sequence;
                         continue;
                     }
-                    pd13_target_deadline[arm] = HAL_GetTick() + 3000U;
+                    pd13_rotation_ready[arm] = false;
+                    if (!Final_ChassisStopped() ||
+                        !Upper_IsArmIKTargetReachable(arm, pd13_camera_target[arm]))
+                    {
+                        pd13_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                        pd13_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                        continue;
+                    }
+                    {
+                        const float rotation_target = pd13_yaw_deferred[arm] ? 0.0f : pd13_camera_yaw_deg[arm];
+                        (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, rotation_target);
+                        if (fabsf(arm_feedback_angle[arm][ARM_JOINT_ROTATION] - rotation_target) > ARM_REACH_TOLERANCE_DEG)
+                        {
+                            pd13_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                            pd13_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                            continue;
+                        }
+                        pd13_rotation_ready[arm] = true;
+                        Arm_AutoEnterIK(arm);
+                        Arm_AutoSetIKVertical(arm, true);
+                        Upper_SetArmIKRotationBase(arm,
+                                                   rotation_target + arm_feedback_angle[arm][ARM_JOINT_ROOT]);
+                        Upper_SetArmIKTrajectoryBypass(arm, false);
+                        Upper_SetArmIKTarget(arm, pd13_camera_target[arm][0], pd13_camera_target[arm][1], pd13_camera_target[arm][2]);
+                        pd13_target_deadline[arm] = HAL_GetTick() + 3000U;
+                    }
                 }
                 if (!pd13_target_check_armed[arm])
                 {
@@ -924,7 +947,13 @@ static void Final_ProcessPD13(void)
                 {
                     Arm_ApplySinglePoseExceptShoulder(arm, arm_pose_pd14[arm]);
                     Upper_SetArmPD13ReturnTrajectory(arm, false);
-                    pd13_arm_return_stage[arm] = 2U;
+                    if (pd13_yaw_deferred[arm])
+                        (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION,
+                                                          360.0f - pd13_camera_yaw_deg[arm]);
+                    if (Final_SingleArmPoseReached(arm, arm_pose_pd14[arm]))
+                    {
+                        pd13_arm_return_stage[arm] = 2U;
+                    }
                 }
             }
             if (both_finished)
@@ -1571,7 +1600,7 @@ static void Final_ProcessPA11(void)
         case PA11_FLOW_CATCH1:
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
                 path_name = DUI_KUAI_DADI;
-            pa11_flow = PA11_FLOW_WAIT_SECOND;
+                pa11_flow = PA11_FLOW_WAIT_SECOND;
             break;
         case PA11_FLOW_WAIT_SECOND:
             if (pa11_pressed)
