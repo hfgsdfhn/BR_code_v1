@@ -85,6 +85,9 @@ void chassis_init()
     PathFollow_Init(&br_path[GO_L2_FAR],&path_12,PATH_12_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[BACK_L2_NEAR],&path_13,PATH_13_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[BACK_L2_FAR],&path_14,PATH_14_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_N_Tian],&path_L2_N_Tian,L2_N_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_F_Tian],&path_L2_F_Tian,L2_F_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[TO_L2_Tian],&path_TO_L2_Tian,TO_L2_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[QIU_BACK],&path_15,PATH_15_SIZE, 0.05f,5.0f,1.2f,0.005f);
 }
 
