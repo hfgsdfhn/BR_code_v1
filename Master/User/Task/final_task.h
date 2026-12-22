@@ -254,7 +254,7 @@ void Final_Task(void *argument);
 
 #define FINAL_BLOCK_PULSE_MS  250U /* 放地块到对应区域时的吸盘吹气时间 */
 #define FINAL_SKY_VI_MS  50U /* 取天块视觉识别时间 */
-#define FINAL_PD13_VALVE_PULSE_MS  50U /* 放天块到塔上时吸盘吹气时间 */
+#define FINAL_PD13_VALVE_PULSE_MS  40U /* 放天块到塔上时吸盘吹气时间 */
 #define FINAL_LASER_STABLE_MS 500U /* 激光连续高电平稳定时间 */
 
 
