@@ -127,7 +127,7 @@ static float pa12_z_descent_start_z[2];
 static uint32_t pa12_z_descent_start_tick[2];
 static uint8_t pa12_arm_return_stage[2];
 static uint32_t pa12_arm_return_deadline[2];
-static uint8_t pa12_post_stage;
+static pa12_flow_e pa12_flow = PA12_FLOW_IDLE;
 static bool pd13_first_flow_active;
 static uint32_t pd13_first_deadline;
 static uint32_t pd13_camera_rx_ms[2];
@@ -2065,7 +2065,7 @@ static void Final_ProcessPA12(void)
             {
                 pa12_first_flow = PA12_FIRST_FLOW_IDLE;
                 pa12_first_flow_active = false;
-                pa12_post_stage = 1U;
+                pa12_flow = PA12_FLOW_PREPARE;
             }
             break;
         }        case PA12_FIRST_FLOW_WAIT_SECOND2:
@@ -2089,7 +2089,7 @@ static void Final_ProcessPA12(void)
                 Arm_ApplySinglePoseExceptShoulder(ARM_RARM_INDEX, arm_pose_pd14[ARM_RARM_INDEX]);
                 pa12_first_flow = PA12_FIRST_FLOW_IDLE;
                 pa12_first_flow_active = false;
-                pa12_post_stage = 1U;
+                pa12_flow = PA12_FLOW_PREPARE;
             }
             break;
         default:
@@ -2098,93 +2098,83 @@ static void Final_ProcessPA12(void)
         return;
     }
 
-    switch (pa12_post_stage)
+    switch (pa12_flow)
     {
-    case 1U:
-        path_name = TO_FIVE_COLOR_STONE_L2_PREP_POINT;
-        pa12_post_stage = 2U;
+    case PA12_FLOW_PREPARE:
+        path_name = TO_L2_Tian;
+        pa12_flow = PA12_FLOW_PATH;
         break;
-    case 2U:
-        if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_L2_PREP_POINT)
+    case PA12_FLOW_PATH:
+        if (g_final_state.is_path_finish == TO_L2_Tian)
         {
             path_name = SHANG_L2;
-            pa12_post_stage = 3U;
+            pa12_flow = PA12_FLOW_SHANG;
         }
         break;
-    case 3U:
+    case PA12_FLOW_SHANG:
         if (g_final_state.is_path_finish == SHANG_L2)
         {
-            path_name = TO_FIVE_COLOR_STONE_PLACE;
+            path_name = L2_N_Tian;
             Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]);
-            pa12_first_deadline = HAL_GetTick() + 3000U;
-            pa12_post_stage = 4U;
+            pa12_flow = PA12_FLOW_PLACE_LEFT;
         }
         break;
-    case 4U:
-        if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE &&
-            (Final_SingleArmPoseReached(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]) ||
-             (int32_t)(HAL_GetTick() - pa12_first_deadline) >= 0))
+    case PA12_FLOW_PLACE_LEFT:
+        if (g_final_state.is_path_finish == L2_N_Tian &&
+            (Final_SingleArmPoseReached(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX])))
         {
             gpio_pd11 = 1U;
             gpio_pd0 = 0U;
             pa12_first_deadline = HAL_GetTick() + FINAL_PD13_VALVE_PULSE_MS;
-            pa12_post_stage = 5U;
+            pa12_flow = PA12_FLOW_VALVE_LEFT;
         }
         break;
-    case 5U:
+    case PA12_FLOW_VALVE_LEFT:
         if ((int32_t)(HAL_GetTick() - pa12_first_deadline) >= 0)
         {
             gpio_pd11 = 0U;
             pa12_first_deadline = HAL_GetTick() + 200U;
-            pa12_post_stage = 6U;
+            pa12_flow = PA12_FLOW_RETURN_LEFT;
         }
         break;
-    case 6U:
+    case PA12_FLOW_RETURN_LEFT:
         if ((int32_t)(HAL_GetTick() - pa12_first_deadline) >= 0)
         {
             Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX, arm_pose_pd11[ARM_LARM_INDEX]);
-            path_name = TO_FIVE_COLOR_STONE_PLACE;
-            pa12_post_stage = 7U;
-        }
-        break;
-    case 7U:
-        if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE)
-        {
+            path_name = L2_F_Tian;
             Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]);
-            pa12_first_deadline = HAL_GetTick() + 3000U;
-            pa12_post_stage = 8U;
+            pa12_flow = PA12_FLOW_PLACE_RIGHT;
         }
         break;
-    case 8U:
-        if (g_final_state.is_path_finish == TO_FIVE_COLOR_STONE_PLACE &&
-            (Final_SingleArmPoseReached(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]) ||
-             (int32_t)(HAL_GetTick() - pa12_first_deadline) >= 0))
+    case PA12_FLOW_PLACE_RIGHT:
+        if (g_final_state.is_path_finish == L2_F_Tian &&
+            (Final_SingleArmPoseReached(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX])))
         {
             gpio_pc10 = 1U;
             gpio_pc11 = 0U;
             pa12_first_deadline = HAL_GetTick() + FINAL_PD13_VALVE_PULSE_MS;
-            pa12_post_stage = 9U;
+            pa12_flow = PA12_FLOW_VALVE_RIGHT;
         }
         break;
-    case 9U:
+    case PA12_FLOW_VALVE_RIGHT:
         if ((int32_t)(HAL_GetTick() - pa12_first_deadline) >= 0)
         {
             gpio_pc10 = 0U;
             pa12_first_deadline = HAL_GetTick() + 200U;
-            pa12_post_stage = 10U;
+            pa12_flow = PA12_FLOW_RETURN_RIGHT;
         }
         break;
-    case 10U:
+    case PA12_FLOW_RETURN_RIGHT:
         if ((int32_t)(HAL_GetTick() - pa12_first_deadline) >= 0)
         {
             Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX, arm_pose_pd11[ARM_RARM_INDEX]);
-            pa12_post_stage = 11U;
+            pa12_flow = PA12_FLOW_DONE;
         }
         break;
-    case 11U:
+    case PA12_FLOW_DONE:
         if (Final_SingleArmPoseReached(ARM_RARM_INDEX, arm_pose_pd11[ARM_RARM_INDEX]))
         {
-            pa12_post_stage = 0U;
+            pa12_flow = PA12_FLOW_IDLE;
             active_key = AUTO_KEY_NONE;
         }
         break;
@@ -2632,7 +2622,7 @@ static void Final_AutoStep(void)
         Final_ResetOtherKeys(AUTO_KEY_PA12);
         pa12_first_flow = PA12_FIRST_FLOW_IDLE;
         pa12_first_flow_active = true;
-        pa12_post_stage = 0U;
+        pa12_flow = PA12_FLOW_IDLE;
         for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
         {
             pa12_arm_return_stage[arm] = 0U;
@@ -2692,7 +2682,7 @@ static void Final_AutoStep(void)
     }
 
     if (!pa6_high_mode &&
-        (active_key == AUTO_KEY_PA12 && pa12_post_stage == 0U) ||
+        (active_key == AUTO_KEY_PA12 && pa12_flow == PA12_FLOW_IDLE) ||
         (pa6_high_mode && (active_key == AUTO_KEY_PD10 || active_key == AUTO_KEY_PD11)))
         active_key = AUTO_KEY_NONE;
 
