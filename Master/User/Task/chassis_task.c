@@ -257,7 +257,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case QIU_BACK: // 放完球后返回
             auto_path_follow(status, QIU_BACK);
-            chassis_status.target_yaw = -1.57f;
+            chassis_status.target_yaw = 1.57f;
             if(br_path[QIU_BACK].nearest_index >=1 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
@@ -282,7 +282,7 @@ void auto_path(send_to_chassis_t *status)
 bool duikuai(send_to_chassis_t *s)
 {
     static float duikuai_command_vx = 0.0f;
-    static uint8_t state;
+    static uint8_t state = 0;
     if (RIGTH_JIGUANG && state != 2)
     {
         duikuai_command_vx = T_Speed_Control(duikuai_command_vx, 0.2f, 0.025f);
@@ -296,6 +296,7 @@ bool duikuai(send_to_chassis_t *s)
     else
     {
         duikuai_command_vx = 0.0f;
+        state = 0;
         return true;   //对块完成
     }
 
