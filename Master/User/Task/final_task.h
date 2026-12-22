@@ -11,8 +11,9 @@ typedef enum { PD12_FIRST_PRESS = 0U /* 第一次 PD12 按键 */, PD12_SECOND_PR
 typedef enum { PD13_FIRST_PRESS = 0U /* 第一次 PD13 按键 */, PD13_SECOND_PRESS /* 第二次 PD13 按键 */ } pd13_stage_e;
 typedef enum { PD15_FIRST_PRESS = 0U /* PD15 按键 */ } pd15_stage_e;
 typedef enum { PD10_1_FIRST_PRESS = 0U /* 第一次 PD10 按键 */, PD10_1_SECOND_PRESS /* 第二次 PD10 按键 */ } pd10_1_stage_e;
+typedef enum { PA11_FIRST_PRESS = 0U, PA11_SECOND_PRESS } pa11_stage_e;
 typedef enum { PD11_1_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_1_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_1_stage_e;
-typedef enum{ PA8_1_FIRST_PRESS = 0U } pa8_stage_e;
+typedef enum { PA8_FIRST_PRESS = 0U, PA8_SECOND_PRESS } pa8_stage_e;
 typedef enum
 {
     PD13_FIRST_FLOW_IDLE = 0U,
@@ -163,6 +164,54 @@ typedef enum
     PD11_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd11_1_flow_e;
 
+
+typedef enum
+{
+    PA11_FLOW_IDLE = 0U,
+    PA11_FLOW_PATH1,
+    PA11_FLOW_PREPARE1,
+    PA11_FLOW_CATCH1,
+    PA11_FLOW_WAIT_SECOND,
+    PA11_FLOW_WAIT_SECOND2,
+    PA11_FLOW_WAIT_SECOND3,
+    PA11_FLOW_MOTOR1,
+    PA11_FLOW_HOLD1,
+    PA11_FLOW_PATH2,
+    PA11_FLOW_PATH3,
+    PA11_FLOW_PATH4,
+    PA11_FLOW_PATH5,
+    PA11_FLOW_CATCH2_WAIT,
+    PA11_FLOW_CATCH2_WAIT2,
+    PA11_FLOW_CATCH2_WAIT3,
+    PA11_FLOW_CATCH2,
+    PA11_FLOW_CATCH3_WAIT,
+    PA11_FLOW_CATCH3,
+    PA11_FLOW_RETURN
+} pa11_flow_e;
+
+typedef enum
+{
+    PA8_FLOW_IDLE = 0U,
+    PA8_FLOW_PATH1,
+    PA8_FLOW_PREPARE1,
+    PA8_FLOW_CATCH1,
+    PA8_FLOW_WAIT_SECOND,
+    PA8_FLOW_WAIT_SECOND2,
+    PA8_FLOW_WAIT_SECOND3,
+    PA8_FLOW_MOTOR1,
+    PA8_FLOW_HOLD1,
+    PA8_FLOW_PATH2,
+    PA8_FLOW_PATH3,
+    PA8_FLOW_PATH4,
+    PA8_FLOW_PATH5,
+    PA8_FLOW_CATCH2_WAIT,
+    PA8_FLOW_CATCH2_WAIT2,
+    PA8_FLOW_CATCH2_WAIT3,
+    PA8_FLOW_CATCH2,
+    PA8_FLOW_CATCH3_WAIT,
+    PA8_FLOW_CATCH3,
+    PA8_FLOW_RETURN
+} pa8_flow_e;
 typedef enum
 {
     PA8_1_FLOW_IDLE = 0U,
@@ -203,13 +252,10 @@ void Final_Task(void *argument);
 #define FINAL_PA12_ROOT_SECOND_DEG 270.0f /* 机械臂对应关节控制参数 */
 #define FINAL_PA12_ROOT_THIRD_DEG  90.0f /* 机械臂对应关节控制参数 */
 
-#define FINAL_PD13_VALVE_PULSE_MS  100U /* 夹持或吸盘控制状态 */
-
-#define FINAL_PD13_POST_VALVE_PULSE_MS  100U /* 夹持或吸盘控制状态 */
-#define FINAL_PD13_POST_PLACE_DELAY_MS  400U /* 动作定时基准或截止时间 */
-#define FINAL_PD13_POST_SHOULDER_LEAD_MS 400U /* 机械臂对应关节控制参数 */
-
-#define FINAL_ARM_POSE_TIMEOUT_MS 1000U /* 机械臂预设姿态关节角数组 */
+#define FINAL_BLOCK_PULSE_MS  250U /* 放地块到对应区域时的吸盘吹气时间 */
+#define FINAL_SKY_VI_MS  50U /* 取天块视觉识别时间 */
+#define FINAL_PD13_VALVE_PULSE_MS  50U /* 放天块到塔上时吸盘吹气时间 */
 #define FINAL_LASER_STABLE_MS 500U /* 激光连续高电平稳定时间 */
+
 
 #endif

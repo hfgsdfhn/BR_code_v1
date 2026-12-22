@@ -18,7 +18,7 @@
 #define BR_EL05_UCUP_ROTATION_TRAJECTORY_TIME_S 1.2f /* EL05 上杯机构旋转轨迹规划时间 */
 #define BR_EL05_UCUP_USE_QUINTIC 1U /* EL05 上杯机构 是否启用五次轨迹 */
 #define BR_EL05_UCUP_TRAJECTORY_MAX_ACCEL_RAD_S2 45.0f /* EL05 上杯机构 轨迹最大加速度 */
-#define BR_J4310_UCUP_TRAJECTORY_TIME_S 0.5f /* J4310 上杯机构 轨迹规划时间 */
+#define BR_J4310_UCUP_TRAJECTORY_TIME_S 1.0f /* J4310 上杯机构 轨迹规划时间 */
 #define BR_AUX_M3508_TRAJECTORY_TIME_S 0.7f /* 辅助 M3508 轨迹规划时间 */
 
 #define BR_M2006_SPEED_RAMP_ACCEL_RAD_S2 20.0f /* M2006 速度斜坡加速度 */
