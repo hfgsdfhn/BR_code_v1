@@ -68,6 +68,8 @@ typedef struct
     uint32_t trajectory_start_tick;
     uint32_t trajectory_duration_ms;
     volatile uint32_t last_feedback_tick;
+    volatile uint32_t debug_feedback_age_ms;
+    volatile uint32_t debug_feedback_count;
     volatile float position;
     volatile float single_position;
     volatile float velocity;

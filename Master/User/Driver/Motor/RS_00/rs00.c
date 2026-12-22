@@ -468,7 +468,7 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
 
     recovering = !m->feedback_valid;
 
-    m->continuous_position = m->single_position;
+    m->continuous_position = recovering ? RS00_NormalizeAngle(m->single_position) : m->single_position;
     m->continuous_valid = true;
     m->feedback_valid = true;
     m->feedback_recovery_pending = false;
@@ -490,6 +490,7 @@ bool RS00_OnFrame(rs00_t *m, const can_frame_t *f)
     m->offline_latched = false;
     m->feedback_recovery_pending = false;
     m->last_feedback_tick = HAL_GetTick();
+    m->debug_feedback_count++;
 
     return true;
 }
@@ -512,6 +513,7 @@ void RS00_Service(rs00_t *m)
     }
 
     now = HAL_GetTick();
+    m->debug_feedback_age_ms = (uint32_t)(now - m->last_feedback_tick);
 
     if ((uint32_t)(now - m->last_feedback_tick) > 50U)
     {
@@ -561,7 +563,7 @@ void RS00_Service(rs00_t *m)
             if (RS00_BuildSpecial(m, RS00_ENABLE))
                 m->reconnect_retry_tick = now;
         }
-        /* Wait for feedback to confirm enable before normal control. */
+        /* 等待反馈确认使能后再发送运控指令。 */
         return;
     }
     if (m->mode == RS_MODE_POSITION || m->mode == RS_MODE_SPEED || m->mode == RS_MODE_DAMPING || m->mode == RS_MODE_MIT)

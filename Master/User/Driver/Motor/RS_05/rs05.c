@@ -487,7 +487,7 @@ bool RS05_OnFrame(rs05_t *m, const can_frame_t *f)
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
 
     recovering = !m->feedback_valid;
-    m->continuous_position = m->single_position;
+    m->continuous_position = recovering ? RS05_NormalizeAngle(m->single_position) : m->single_position;
     m->continuous_valid = true;
     m->feedback_valid = true;
     m->feedback_recovery_pending = false;

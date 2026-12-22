@@ -18,8 +18,8 @@ volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 volatile float g_camera_sky_target_offset_cm[2][3] = {
-    {0.0f, 0.0f, -4.0f},
-    {0.0f, 1.0f, -4.0f}
+    {0.0f, 5.0f, -2.0f},
+    {-2.5f, 2.65f, -2.0f}
 }; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
 volatile float Jarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 127.29f, 52.40f, 16.90f, 0.0f},
@@ -30,6 +30,10 @@ volatile float Jarm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 140.0f, 104.0f, -25.
                                                     {0.0f, 140.0f, 104.0f, -25.0f, 0.0f}};
 volatile float Jarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 60.24f, 54.36f, 35.20f, 0.0f},
                                                     {0.0f, 46.32f, 47.31f, 24.49f, 0.0f}};
+volatile float Jarm_pose_1_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 30.00f, 10.00f, 0.00f, 0.0f},
+                                                       {0.0f, 30.00f, 10.00f, 0.00f, 0.0f},};
+volatile float Jarm_pose_1_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 30.00f, 10.00f, 0.00f, 0.0f},
+                                                       {0.0f, 30.00f, 10.00f, 0.00f, 0.0f},};
 volatile float Jarm_pose_1_pa8[2][ARM_JOINT_COUNT] = {{0.0f, 30.00f, 10.00f, 0.00f, 0.0f},
                                                       {0.0f, 30.00f, 10.00f, 0.00f, 0.0f},};
 
@@ -66,14 +70,14 @@ static uint32_t pd15_pose3_stage_tick; /* PD15 第三个机械臂姿态暂存时
 volatile uint8_t final_auto_selected_arm = ARM_LARM_INDEX; /* 自动流程当前选中的机械臂编号 */
 static uint8_t pa11_root_stage; /* PA11 根部关节往返动作阶段 */
 static uint8_t pa12_root_stage; /* PA12 根部关节往返动作阶段 */
-static uint8_t pd13_new_stage;
-static uint8_t pd13_new_pd4_stage[2];
-static uint8_t pd13_first_prepare_stage;
-static uint32_t pd13_left_camera_sequence;
-static uint32_t pd13_left_camera_accepted;
-static uint32_t pd13_yaw_start_tick;
-static uint8_t pd13_yaw_update_mask;
-static bool pd13_yaw_fallback_done;
+static uint8_t pd14_new_stage;
+static uint8_t pd14_new_pd4_stage[2];
+static uint8_t pd14_first_prepare_stage;
+static uint32_t pd14_left_camera_sequence;
+static uint32_t pd14_left_camera_accepted;
+static uint32_t pd14_yaw_start_tick;
+static uint8_t pd14_yaw_update_mask;
+static bool pd14_yaw_fallback_done;
 static uint8_t pd4_pose_stage[2];
 static uint8_t pd4_pose_pending;
 static uint32_t pd4_pose_start_tick[2];
@@ -86,7 +90,21 @@ static uint32_t pd13_post_place_delay_tick; /* PD13 后续放置延时开始时�
 static uint8_t pd13_post_valve_pulse_active; /* PD13 后续阀门脉冲输出是否正在进行 */
 static uint32_t pd13_post_valve_pulse_tick; /* PD13 后续阀门脉冲开始时刻 */
 static uint8_t pd13_post_shoulder_lead_active; /* PD13 后续肩部提前动作是否正在进行 */
-static uint32_t pd13_post_shoulder_lead_tick; /* PD13 后续肩部提前动作开始时刻 */
+static uint32_t pd13_post_shoulder_lead_tick;
+static pd13_first_flow_e pd13_first_flow = PD13_FIRST_FLOW_IDLE;
+static bool pd13_first_flow_active;
+static uint32_t pd13_first_deadline;
+static uint32_t pd13_camera_rx_ms[2];
+static uint32_t pd13_camera_sequence[2];
+static uint32_t pd13_camera_wait_deadline[2];
+static uint32_t pd13_target_deadline[2];
+static bool pd13_target_check_armed[2];
+static bool pd13_camera_target_valid[2];
+static float pd13_camera_target[2][3];
+static float pd13_camera_yaw_deg[2];
+static bool pd13_yaw_deferred[2];
+static uint8_t pd13_arm_return_stage[2];
+static uint32_t pd13_arm_return_deadline[2]; /* PD13 后续肩部提前动作开始时刻 */
 static bool pd10_pressed; /* PD10 按键边沿触发状态 */
 static bool pd11_pressed; /* PD11 按键边沿触发状态 */
 static bool pd12_pressed; /* PD12 按键边沿触发状态 */
@@ -100,17 +118,29 @@ static bool pd10_slope_active; /* PD10 斜坡动作是否正在执行 */
 static bool laser_rising; /* 激光信号是否产生上升沿 */
 static bool laser_stable_state; /* 经过滤波确认的激光稳定状态 */
 static float pd14_yaw_target[2];
+static float pd14_camera_yaw[2];
+static bool pd14_yaw_deferred[2];
 static bool camera_ik_follow_enabled; /* 相机坐标实时跟随 IK 状态 */
 static uint32_t pa8_flow_deadline; /* PA8 双臂预备后的等待截止时间 */
-static uint32_t pa8_target_deadline; /* PA8 末端目标等待截止时间 */
-static uint32_t pa8_camera_rx_ms; /* PA8 设置 IK 时的相机帧时间 */
-static uint32_t pa8_camera_sequence; /* PA8 设置 IK 时的相机帧序号 */
-static bool pa8_target_check_armed; /* PA8 等待一次新的末端反馈后再判断到位 */
+static uint32_t pa8_camera_rx_ms[2];
+static uint32_t pa8_camera_sequence[2];
+static uint32_t pa8_camera_wait_deadline[2];
+static uint32_t pa8_target_deadline[2];
+static bool pa8_target_check_armed[2];
 static pa8_stage_e pa8_stage = PA8_1_FIRST_PRESS;
 static pa8_1_flow_e pa8_1_flow = PA8_1_FLOW_IDLE;
-static bool pa8_camera_target_valid; /* PA8 保存的右臂相机目标是否有效 */
-static float pa8_camera_target[3]; /* PA8 保存的右臂相机目标坐标 */
-static float pa8_camera_yaw_deg; /* PA8 保存的右臂相机偏航角 */
+static bool pa8_camera_target_valid[2];
+static float pa8_camera_target[2][3];
+static float pa8_camera_yaw_deg[2];
+static uint8_t pa8_arm_return_stage[2];
+static uint32_t pa8_arm_return_deadline[2];
+
+static bool Final_ChassisStopped(void)
+{
+    return fabsf(common.current_speed.vx) < 0.01f &&
+           fabsf(common.current_speed.vy) < 0.01f &&
+           fabsf(common.current_speed.vw) < 0.01f;
+}
 
 
 
@@ -131,12 +161,12 @@ static void Final_UpdateCameraIKTargets(void)
 
     if (!camera_ik_follow_enabled)
         return;
-    if (!pa8_camera_target_valid)
+    if (!pa8_camera_target_valid[ARM_RARM_INDEX])
         return;
-    Upper_SetArmIKTarget(ARM_RARM_INDEX, pa8_camera_target[0],
-                         pa8_camera_target[1], pa8_camera_target[2]);
+    Upper_SetArmIKTarget(ARM_RARM_INDEX, pa8_camera_target[ARM_RARM_INDEX][0],
+                         pa8_camera_target[ARM_RARM_INDEX][1], pa8_camera_target[ARM_RARM_INDEX][2]);
 
-    yaw_deg = pa8_camera_yaw_deg;
+    yaw_deg = pa8_camera_yaw_deg[ARM_RARM_INDEX];
     if (!isfinite(yaw_deg))
         yaw_deg = 0.0f;
     while (yaw_deg < 0.0f)
@@ -160,6 +190,10 @@ static void Final_ResetAllAutoState(void)
     pd14_flow = PD14_FLOW_IDLE;
     pd14_yaw_target[ARM_LARM_INDEX] = 0.0f;
     pd14_yaw_target[ARM_RARM_INDEX] = 0.0f;
+    pd14_camera_yaw[ARM_LARM_INDEX] = 0.0f;
+    pd14_camera_yaw[ARM_RARM_INDEX] = 0.0f;
+    pd14_yaw_deferred[ARM_LARM_INDEX] = false;
+    pd14_yaw_deferred[ARM_RARM_INDEX] = false;
     pd11_flow = PD11_FLOW_IDLE;
     pd11_1_flow = PD11_1_FLOW_IDLE;
     pd10_1_flow = PD10_1_FLOW_IDLE;
@@ -168,15 +202,16 @@ static void Final_ResetAllAutoState(void)
     pd15_elbow_deadline = 0U;
     pd15_elbow_wait_active = 0U;
     pd13_stage = PD13_FIRST_PRESS;
-    pd13_new_stage = 0U;
-    pd13_new_pd4_stage[0] = 0U;
-    pd13_new_pd4_stage[1] = 0U;
-    pd13_first_prepare_stage = 0U;
-    pd13_left_camera_sequence = 0U;
-    pd13_left_camera_accepted = 0U;
-    pd13_yaw_start_tick = 0U;
-    pd13_yaw_update_mask = 0U;
-    pd13_yaw_fallback_done = false;
+    pd13_first_flow_active = false;
+    pd14_new_stage = 0U;
+    pd14_new_pd4_stage[0] = 0U;
+    pd14_new_pd4_stage[1] = 0U;
+    pd14_first_prepare_stage = 0U;
+    pd14_left_camera_sequence = 0U;
+    pd14_left_camera_accepted = 0U;
+    pd14_yaw_start_tick = 0U;
+    pd14_yaw_update_mask = 0U;
+    pd14_yaw_fallback_done = false;
     pd4_pose_pending = 0U;
     pd4_pose_stage[0] = 0U;
     pd4_pose_stage[1] = 0U;
@@ -189,14 +224,21 @@ static void Final_ResetAllAutoState(void)
     pa12_root_stage = 0U;
     active_key = AUTO_KEY_NONE;
     pa8_flow_deadline = 0U;
-    pa8_target_deadline = 0U;
+    for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+    {
+        pa8_target_deadline[arm] = 0U;
+        pa8_camera_target_valid[arm] = false;
+        pa8_camera_target[arm][0] = 0.0f;
+        pa8_camera_target[arm][1] = 0.0f;
+        pa8_camera_target[arm][2] = 0.0f;
+        pa8_camera_yaw_deg[arm] = 0.0f;
+        pa8_target_check_armed[arm] = false;
+        pa8_arm_return_stage[arm] = 0U;
+        pa8_arm_return_deadline[arm] = 0U;
+        pa8_camera_wait_deadline[arm] = 0U;
+    }
     pa8_stage = PA8_1_FIRST_PRESS;
     pa8_1_flow = PA8_1_FLOW_IDLE;
-    pa8_camera_target_valid = false;
-    pa8_camera_target[0] = 0.0f;
-    pa8_camera_target[1] = 0.0f;
-    pa8_camera_target[2] = 0.0f;
-    pa8_camera_yaw_deg = 0.0f;
     pd10_slope_active = false;
     pd10_pressed = false;
     pd11_pressed = false;
@@ -241,15 +283,15 @@ static void Final_ResetOtherKeys(uint8_t key)
     if (key != AUTO_KEY_PD13)
     {
         pd13_stage = PD13_FIRST_PRESS;
-    pd13_new_stage = 0U;
-    pd13_new_pd4_stage[0] = 0U;
-    pd13_new_pd4_stage[1] = 0U;
-    pd13_first_prepare_stage = 0U;
-    pd13_left_camera_sequence = 0U;
-    pd13_left_camera_accepted = 0U;
-    pd13_yaw_start_tick = 0U;
-    pd13_yaw_update_mask = 0U;
-    pd13_yaw_fallback_done = false;
+    pd14_new_stage = 0U;
+    pd14_new_pd4_stage[0] = 0U;
+    pd14_new_pd4_stage[1] = 0U;
+    pd14_first_prepare_stage = 0U;
+    pd14_left_camera_sequence = 0U;
+    pd14_left_camera_accepted = 0U;
+    pd14_yaw_start_tick = 0U;
+    pd14_yaw_update_mask = 0U;
+    pd14_yaw_fallback_done = false;
     pd4_pose_pending = 0U;
     pd4_pose_stage[0] = 0U;
     pd4_pose_stage[1] = 0U;
@@ -371,11 +413,11 @@ static bool Final_DualArmPoseReached(const volatile float left_pose[ARM_JOINT_CO
     return false;
 }
 
-static bool Final_RightArmIKTargetReached(void)
+static bool Final_ArmIKTargetReached(uint8_t arm)
 {
     for (uint8_t joint = ARM_JOINT_ROOT; joint < ARM_JOINT_COUNT; ++joint)
     {
-        float error = arm_feedback_angle[ARM_RARM_INDEX][joint] - arm_target[ARM_RARM_INDEX][joint];
+        float error = arm_feedback_angle[arm][joint] - arm_target[arm][joint];
         if (joint == ARM_JOINT_ROTATION)
         {
             while (error > 180.0f)
@@ -387,6 +429,11 @@ static bool Final_RightArmIKTargetReached(void)
             return false;
     }
     return true;
+}
+
+static bool Final_RightArmIKTargetReached(void)
+{
+    return Final_ArmIKTargetReached(ARM_RARM_INDEX);
 }
 
 
@@ -461,8 +508,8 @@ static void Final_ProcessPD11(void)
             break;
         case PD11_FLOW_CATCH1:
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
-            path_name = DUI_KUAI_DADI;
-            pd11_flow = PD11_FLOW_WAIT_SECOND;
+                path_name = DUI_KUAI_DADI;
+                pd11_flow = PD11_FLOW_WAIT_SECOND;
             break;
         case PD11_FLOW_WAIT_SECOND:
             if (pd11_pressed)
@@ -623,8 +670,8 @@ static void Final_ProcessPD12(void)
             break;
         case PD12_FLOW_CATCH1:
             if(fabsf(common.current_yaw - 1.57f) <= 0.05f)   
-            path_name = DUI_KUAI_DADI;
-            pd12_flow = PD12_FLOW_WAIT_SECOND;
+                path_name = DUI_KUAI_DADI;
+                pd12_flow = PD12_FLOW_WAIT_SECOND;
             break;
         case PD12_FLOW_WAIT_SECOND:
             if (pd12_pressed)
@@ -747,91 +794,162 @@ static void Final_ProcessPD13(void)
 {
     float yaw_deg;
 
-    if (pd13_first_prepare_stage == 1U)
+    if (pd13_first_flow_active)
     {
-        if (Final_DualArmPoseReached(Jarm_pose_1_pa8[ARM_LARM_INDEX],
-                                     Jarm_pose_1_pa8[ARM_RARM_INDEX]))
+        switch (pd13_first_flow)
         {
+        case PD13_FIRST_FLOW_IDLE:
+            if (pd13_pressed)
+            {
+                for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+                {
+                    Arm_AutoExitIK(arm);
+                    Upper_SetArmIKTrajectoryBypass(arm, true);
+                }
+                Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pd13[ARM_LARM_INDEX],
+                                                  Jarm_pose_1_pd13[ARM_RARM_INDEX]);
+                pd13_first_flow = PD13_FIRST_FLOW_PATH1;
+            }
+            break;
+        case PD13_FIRST_FLOW_PATH1:
+            if (Final_DualArmPoseReached(Jarm_pose_1_pd13[ARM_LARM_INDEX],
+                                         Jarm_pose_1_pd13[ARM_RARM_INDEX]))
+            {
+                pd13_first_deadline = HAL_GetTick() + 500U;
+                pd13_first_flow = PD13_FIRST_FLOW_PREPARE1;
+            }
+            break;
+        case PD13_FIRST_FLOW_PREPARE1:
+            if ((int32_t)(HAL_GetTick() - pd13_first_deadline) >= 0)
+            {
+                for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+                {
+                    pd13_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                    pd13_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                    pd13_target_deadline[arm] = 0U;
+                    pd13_target_check_armed[arm] = false;
+                    pd13_camera_target_valid[arm] = false;
+                    pd13_arm_return_stage[arm] = 0U;
+                    pd13_arm_return_deadline[arm] = 0U;
+                    pd13_camera_wait_deadline[arm] = HAL_GetTick() + 500U;
+                }
+                gpio_pc11 = 1U;
+                gpio_pd0 = 1U;
+                pd13_first_flow = PD13_FIRST_FLOW_WAIT_SECOND;
+            }
+            break;
+        case PD13_FIRST_FLOW_WAIT_SECOND:
+        {
+            bool both_finished = true;
             for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
             {
-                bool camera_updated = true;
-
-                if (arm == ARM_LARM_INDEX)
-                {
-                    camera_updated = g_camera_sky[arm].sequence != pd13_left_camera_sequence ||
-                                     g_camera_sky[arm].accepted != pd13_left_camera_accepted;
-                }
-                if (g_camera_sky[arm].valid == 0U || !isfinite(g_camera_sky[arm].yaw_deg))
-                    camera_updated = false;
-                if (!camera_updated)
+                if (pd13_arm_return_stage[arm] >= 2U)
                     continue;
-                yaw_deg = g_camera_sky[arm].yaw_deg;
-                while (yaw_deg < 0.0f)
-                    yaw_deg += 360.0f;
-                while (yaw_deg >= 360.0f)
-                    yaw_deg -= 360.0f;
-                if (yaw_deg >= 280.0f)
-                    yaw_deg -= 360.0f;
-                pd14_yaw_target[arm] = yaw_deg;
-                (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, yaw_deg);
-                pd13_yaw_update_mask |= (uint8_t)(1U << arm);
-            }
-            pd13_yaw_start_tick = HAL_GetTick();
-            pd13_yaw_fallback_done = false;
-            pd13_first_prepare_stage = 2U;
-        }
-        return;
-    }
-    if (pd13_first_prepare_stage == 2U)
-    {
-        bool yaw_reached = true;
-        for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
-        {
-            if ((pd13_yaw_update_mask & (uint8_t)(1U << arm)) != 0U &&
-                fabsf(arm_feedback_angle[arm][ARM_JOINT_ROTATION] - pd14_yaw_target[arm]) > ARM_REACH_TOLERANCE_DEG)
-            {
-                yaw_reached = false;
-                break;
-            }
-        }
-        if (!yaw_reached && !pd13_yaw_fallback_done &&
-            (uint32_t)(HAL_GetTick() - pd13_yaw_start_tick) >= 2000U)
-        {
-            bool fallback_applied = false;
-            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
-            {
-                if ((pd13_yaw_update_mask & (uint8_t)(1U << arm)) == 0U &&
-                    g_camera_sky[arm].valid != 0U && isfinite(g_camera_sky[arm].yaw_deg))
+                both_finished = false;
+                if (pd13_target_deadline[arm] == 0U)
                 {
-                    yaw_deg = g_camera_sky[arm].yaw_deg;
-                    while (yaw_deg < 0.0f)
-                        yaw_deg += 360.0f;
-                    while (yaw_deg >= 360.0f)
-                        yaw_deg -= 360.0f;
-                    if (yaw_deg >= 280.0f)
-                        yaw_deg -= 360.0f;
-                    pd14_yaw_target[arm] = yaw_deg;
-                    (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, yaw_deg);
-                    pd13_yaw_update_mask |= (uint8_t)(1U << arm);
-                    fallback_applied = true;
+                    if (g_camera_sky[arm].sequence == pd13_camera_sequence[arm] &&
+                        g_camera_sky[arm].last_rx_ms == pd13_camera_rx_ms[arm])
+                        continue;
+                    pd13_camera_target_valid[arm] = isfinite(g_camera_sky[arm].x_m) &&
+                                                   isfinite(g_camera_sky[arm].y_m) &&
+                                                   isfinite(g_camera_sky[arm].z_m) &&
+                                                   isfinite(g_camera_sky[arm].yaw_deg);
+                    if (pd13_camera_target_valid[arm])
+                    {
+                        pd13_camera_target[arm][0] = g_camera_sky[arm].x_m + g_camera_sky_target_offset_cm[arm][0];
+                        pd13_camera_target[arm][1] = g_camera_sky[arm].y_m + g_camera_sky_target_offset_cm[arm][1];
+                        pd13_camera_target[arm][2] = g_camera_sky[arm].z_m + g_camera_sky_target_offset_cm[arm][2];
+                        pd13_camera_yaw_deg[arm] = g_camera_sky[arm].yaw_deg;
+                        if (!Final_ChassisStopped() ||
+                            !Upper_IsArmIKTargetReachable(arm, pd13_camera_target[arm]))
+                        {
+                            pd13_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                            pd13_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                            continue;
+                        }
+                        Arm_AutoEnterIK(arm);
+                        Arm_AutoSetIKVertical(arm, true);
+                        Upper_SetArmIKRotationBase(arm, arm_ik_a4_target_deg[arm]);
+                        Upper_SetArmIKTrajectoryBypass(arm, false);
+                        Upper_SetArmIKTarget(arm, pd13_camera_target[arm][0], pd13_camera_target[arm][1], pd13_camera_target[arm][2]);
+                        (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, pd13_camera_yaw_deg[arm]);
+                    }
+                    else
+                    {
+                        pd13_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                        pd13_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                        continue;
+                    }
+                    pd13_target_deadline[arm] = HAL_GetTick() + 3000U;
+                }
+                if (!pd13_target_check_armed[arm])
+                {
+                    pd13_target_check_armed[arm] = true;
+                    continue;
+                }
+                if (pd13_camera_target_valid[arm] &&
+                    !Final_ArmIKTargetReached(arm) &&
+                    (int32_t)(HAL_GetTick() - pd13_target_deadline[arm]) < 0)
+                    continue;
+                if (pd13_arm_return_stage[arm] == 0U)
+                {
+                    Arm_AutoExitIK(arm);
+                    Upper_SetArmPD13ReturnTrajectory(arm, true);
+                    Upper_SetArmIKTrajectoryBypass(arm, false);
+                    Arm_ApplySingleShoulderPose(arm, arm_pose_pd14[arm]);
+                    pd13_arm_return_deadline[arm] = HAL_GetTick() + 200U;
+                    pd13_arm_return_stage[arm] = 1U;
+                }
+                else if (pd13_arm_return_stage[arm] == 1U &&
+                         (int32_t)(HAL_GetTick() - pd13_arm_return_deadline[arm]) >= 0)
+                {
+                    Arm_ApplySinglePoseExceptShoulder(arm, arm_pose_pd14[arm]);
+                    Upper_SetArmPD13ReturnTrajectory(arm, false);
+                    pd13_arm_return_stage[arm] = 2U;
                 }
             }
-            pd13_yaw_fallback_done = true;
-            if (fallback_applied)
+            if (both_finished)
             {
-                pd13_yaw_start_tick = HAL_GetTick();
-                return;
+                pd13_first_flow = PD13_FIRST_FLOW_IDLE;
+                pd13_first_flow_active = false;
+                pd13_stage = PD13_FIRST_PRESS;
+                pd13_flow = PD13_FLOW_PREPARE;
             }
-        }
-        if (yaw_reached || (pd13_yaw_fallback_done && pd13_yaw_update_mask == 0U))
-        {
-            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd13[ARM_LARM_INDEX],
-                                              Jarm_pose_pd13[ARM_RARM_INDEX]);
-            pd13_first_prepare_stage = 0U;
+            break;
+        }        case PD13_FIRST_FLOW_WAIT_SECOND2:
+            if ((int32_t)(HAL_GetTick() - pd13_first_deadline) >= 0)
+                pd13_first_flow = PD13_FIRST_FLOW_MOTOR1;
+            break;
+        case PD13_FIRST_FLOW_MOTOR1:
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+            {
+                Arm_AutoExitIK(arm);
+                Upper_SetArmIKTrajectoryBypass(arm, false);
+                Arm_ApplySingleShoulderPose(arm, arm_pose_pd14[arm]);
+            }
+            pd13_first_deadline = HAL_GetTick() + 200U;
+            pd13_first_flow = PD13_FIRST_FLOW_PD14_WAIT;
+            break;
+        case PD13_FIRST_FLOW_PD14_WAIT:
+            if ((int32_t)(HAL_GetTick() - pd13_first_deadline) >= 0)
+            {
+                Arm_ApplySinglePoseExceptShoulder(ARM_LARM_INDEX, arm_pose_pd14[ARM_LARM_INDEX]);
+                Arm_ApplySinglePoseExceptShoulder(ARM_RARM_INDEX, arm_pose_pd14[ARM_RARM_INDEX]);
+                pd13_first_flow = PD13_FIRST_FLOW_IDLE;
+                pd13_first_flow_active = false;
+                pd13_stage = PD13_FIRST_PRESS;
+                pd13_flow = PD13_FLOW_PREPARE;
+            }
+            break;
+        default:
+            break;
         }
         return;
     }
 
+    else
+    {
     switch (pd13_flow)
     {
     case PD13_FLOW_IDLE:
@@ -850,8 +968,8 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PATH:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_SKY_BLOCK)
         {
-            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd15[ARM_LARM_INDEX],
-                                              Jarm_pose_pd15[ARM_RARM_INDEX]);
+            Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX,
+                                                Jarm_pose_pd15[ARM_RARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE;
         }
         break;
@@ -863,8 +981,8 @@ static void Final_ProcessPD13(void)
             {
                 gpio_pc10 = 0U;
                 pd13_valve_pulse_active = 0U;
-                Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX],
-                                                  final_pd13_zero_pose[ARM_RARM_INDEX]);
+                Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX,
+                                                    arm_pose_pd14[ARM_RARM_INDEX]);
                 pd13_flow = PD13_FLOW_RETURN_ZERO;
             }
         }
@@ -879,17 +997,17 @@ static void Final_ProcessPD13(void)
                 pd13_valve_pulse_active = 1U;
             }
         }
-        else if (Final_DualArmPoseReached(Jarm_pose_pd15[ARM_LARM_INDEX],
-                                          Jarm_pose_pd15[ARM_RARM_INDEX]))
+        else if (Final_SingleArmPoseReached(ARM_RARM_INDEX,
+                                            Jarm_pose_pd15[ARM_RARM_INDEX]))
         {
             pd13_place_wait_tick = HAL_GetTick();
             pd13_place_wait_active = 1U;
         }
         break;
     case PD13_FLOW_RETURN_ZERO:
-        Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX],
-                                          final_pd13_zero_pose[ARM_RARM_INDEX]);
-        if (Final_DualArmPoseReached(final_pd13_zero_pose[ARM_LARM_INDEX], final_pd13_zero_pose[ARM_RARM_INDEX]))
+        Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX,
+                                            final_pd13_zero_pose[ARM_RARM_INDEX]);
+        if (Final_SingleArmPoseReached(ARM_RARM_INDEX, final_pd13_zero_pose[ARM_RARM_INDEX]))
         {
             pd13_flow = PD13_FLOW_PREPARE2;
         }
@@ -906,8 +1024,8 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PATH2:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_SKY_BLOCK)
         {
-            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd15[ARM_LARM_INDEX],
-                                              Jarm_pose_pd15[ARM_RARM_INDEX]);
+            Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX,
+                                                Jarm_pose_pd15[ARM_LARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE2;
         }
         break;
@@ -915,8 +1033,8 @@ static void Final_ProcessPD13(void)
         if (pd13_post_valve_pulse_active == 0U && pd13_post_shoulder_lead_active == 0U)
         {
             if (pd13_post_place_delay_active == 0U &&
-                Final_DualArmPoseReached(Jarm_pose_pd15[ARM_LARM_INDEX],
-                                         Jarm_pose_pd15[ARM_RARM_INDEX]))
+                Final_SingleArmPoseReached(ARM_LARM_INDEX,
+                                           Jarm_pose_pd15[ARM_LARM_INDEX]))
             {
                 pd13_post_place_delay_tick = HAL_GetTick();
                 pd13_post_place_delay_active = 1U;
@@ -948,14 +1066,13 @@ static void Final_ProcessPD13(void)
             (int32_t)(HAL_GetTick() - pd13_post_shoulder_lead_tick) >= (int32_t)FINAL_PD13_POST_SHOULDER_LEAD_MS)
         {
             pd13_post_shoulder_lead_active = 0U;
-            Arm_ApplyDualPosePreserveRotation(final_pd13_zero_pose[ARM_LARM_INDEX],
-                                              final_pd13_zero_pose[ARM_RARM_INDEX]);
+            Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX,
+                                                final_pd13_zero_pose[ARM_LARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE3;
         }
         break;
     case PD13_FLOW_PLACE3:
-        if (Final_DualArmPoseReached(final_pd13_zero_pose[ARM_LARM_INDEX],
-                                     final_pd13_zero_pose[ARM_RARM_INDEX]))
+        if (Final_SingleArmPoseReached(ARM_LARM_INDEX, final_pd13_zero_pose[ARM_LARM_INDEX]))
         {
             Arm_ApplyDualPose(arm_pose_pd11[ARM_LARM_INDEX], arm_pose_pd11[ARM_RARM_INDEX]);
             Arm_ApplyDualPoseRotation(arm_pose_pd11[ARM_LARM_INDEX][ARM_JOINT_ROTATION],
@@ -974,56 +1091,99 @@ static void Final_ProcessPD13(void)
     default:
         break;
     }
+    }
 }
 
 static void Final_ProcessPD14(void)
 {
     float yaw_deg;
-
-    switch (pd14_flow)
+    if (pd14_first_prepare_stage == 1U)
     {
-    case PD14_FLOW_IDLE:
-        if (pd14_pressed)
+        if (Final_DualArmPoseReached(Jarm_pose_1_pd14[ARM_LARM_INDEX],
+                                     Jarm_pose_1_pd14[ARM_RARM_INDEX]))
         {
-            Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pa8[ARM_LARM_INDEX],
-                                              Jarm_pose_1_pa8[ARM_RARM_INDEX]);
-            pd14_flow = PD14_FLOW_PREPARE;
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+            {
+                bool camera_updated = true;
+
+                if (arm == ARM_LARM_INDEX)
+                {
+                    camera_updated = g_camera_sky[arm].sequence != pd14_left_camera_sequence ||
+                                     g_camera_sky[arm].accepted != pd14_left_camera_accepted;
+                }
+                if (g_camera_sky[arm].valid == 0U || !isfinite(g_camera_sky[arm].yaw_deg))
+                    camera_updated = false;
+                if (!camera_updated)
+                    continue;
+                yaw_deg = g_camera_sky[arm].yaw_deg;
+                while (yaw_deg < 0.0f)
+                    yaw_deg += 360.0f;
+                while (yaw_deg >= 360.0f)
+                    yaw_deg -= 360.0f;
+                pd14_camera_yaw[arm] = yaw_deg;
+                pd14_yaw_deferred[arm] = yaw_deg > 270.0f;
+                pd14_yaw_target[arm] = pd14_yaw_deferred[arm] ? 0.0f : yaw_deg;
+                (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION,
+                                                  pd14_yaw_target[arm]);
+                pd14_yaw_update_mask |= (uint8_t)(1U << arm);
+            }
+            pd14_yaw_start_tick = HAL_GetTick();
+            pd14_yaw_fallback_done = false;
+            pd14_first_prepare_stage = 2U;
         }
-        break;
-    case PD14_FLOW_PREPARE:
-        if (Final_DualArmPoseReached(Jarm_pose_1_pa8[ARM_LARM_INDEX],
-                                     Jarm_pose_1_pa8[ARM_RARM_INDEX]))
-            pd14_flow = PD14_FLOW_PATH;
-        break;
-    case PD14_FLOW_PATH:
+        return;
+    }
+    if (pd14_first_prepare_stage == 2U)
+    {
+        bool yaw_reached = true;
         for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
         {
-            yaw_deg = g_camera_sky[arm].yaw_deg;
-            if (!isfinite(yaw_deg))
-                yaw_deg = 0.0f;
-            while (yaw_deg < 0.0f)
-                yaw_deg += 360.0f;
-            while (yaw_deg >= 360.0f)
-                yaw_deg -= 360.0f;
-            if (yaw_deg >= 280.0f)
-                yaw_deg -= 360.0f;
-            pd14_yaw_target[arm] = yaw_deg;
-            (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, pd14_yaw_target[arm]);
+            if ((pd14_yaw_update_mask & (uint8_t)(1U << arm)) != 0U &&
+                fabsf(arm_feedback_angle[arm][ARM_JOINT_ROTATION] - pd14_yaw_target[arm]) > ARM_REACH_TOLERANCE_DEG)
+            {
+                yaw_reached = false;
+                break;
+            }
         }
-        pd14_flow = PD14_FLOW_PLACE;
-        break;
-    case PD14_FLOW_PLACE:
-        if (fabsf(arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target[ARM_LARM_INDEX]) <= ARM_REACH_TOLERANCE_DEG &&
-            fabsf(arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROTATION] - pd14_yaw_target[ARM_RARM_INDEX]) <= ARM_REACH_TOLERANCE_DEG)
+        if (!yaw_reached && !pd14_yaw_fallback_done &&
+            (uint32_t)(HAL_GetTick() - pd14_yaw_start_tick) >= 2000U)
         {
-            pd14_flow = PD14_FLOW_IDLE;
-            active_key = AUTO_KEY_NONE;
+            bool fallback_applied = false;
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+            {
+                if ((pd14_yaw_update_mask & (uint8_t)(1U << arm)) == 0U &&
+                    g_camera_sky[arm].valid != 0U && isfinite(g_camera_sky[arm].yaw_deg))
+                {
+                    yaw_deg = g_camera_sky[arm].yaw_deg;
+                    while (yaw_deg < 0.0f)
+                        yaw_deg += 360.0f;
+                    while (yaw_deg >= 360.0f)
+                        yaw_deg -= 360.0f;
+                    pd14_camera_yaw[arm] = yaw_deg;
+                    pd14_yaw_deferred[arm] = yaw_deg > 270.0f;
+                    pd14_yaw_target[arm] = pd14_yaw_deferred[arm] ? 0.0f : yaw_deg;
+                    (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION,
+                                                      pd14_yaw_target[arm]);
+                    pd14_yaw_update_mask |= (uint8_t)(1U << arm);
+                    fallback_applied = true;
+                }
+            }
+            pd14_yaw_fallback_done = true;
+            if (fallback_applied)
+            {
+                pd14_yaw_start_tick = HAL_GetTick();
+                return;
+            }
         }
-        break;
-    default:
-        pd14_flow = PD14_FLOW_IDLE;
-        break;
+        if (yaw_reached || (pd14_yaw_fallback_done && pd14_yaw_update_mask == 0U))
+        {
+            Arm_ApplyDualPosePreserveRotation(Jarm_pose_pd13[ARM_LARM_INDEX],
+                                              Jarm_pose_pd13[ARM_RARM_INDEX]);
+            pd14_first_prepare_stage = 0U;
+        }
+        return;
     }
+
 }
 
 static void Final_ProcessPD15(void)
@@ -1244,7 +1404,7 @@ static void Final_ProcessPD10_1Mode(void)
         case PD10_1_FLOW_CATCH1:
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
                 path_name = DUI_KUAI_DADI;
-            pd10_1_flow = PD10_1_FLOW_WAIT_SECOND;
+                pd10_1_flow = PD10_1_FLOW_WAIT_SECOND;
             break;
         case PD10_1_FLOW_WAIT_SECOND:
             if (pd10_pressed)
@@ -1566,13 +1726,19 @@ static void Final_ProcessPA8_1Mode(void)
         case PA8_1_FLOW_IDLE:
             if (pa8_pressed)
             {
-                Final_StopCameraIKFollow();
-                Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX, Jarm_pose_1_pa8[ARM_RARM_INDEX]);
+                for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+                {
+                    Arm_AutoExitIK(arm);
+                    Upper_SetArmIKTrajectoryBypass(arm, true);
+                }
+                Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pa8[ARM_LARM_INDEX],
+                                                  Jarm_pose_1_pa8[ARM_RARM_INDEX]);
                 pa8_1_flow = PA8_1_FLOW_PATH1;
             }
             break;
         case PA8_1_FLOW_PATH1:
-            if (Final_SingleArmPoseReached(ARM_RARM_INDEX, Jarm_pose_1_pa8[ARM_RARM_INDEX]))
+            if (Final_DualArmPoseReached(Jarm_pose_1_pa8[ARM_LARM_INDEX],
+                                         Jarm_pose_1_pa8[ARM_RARM_INDEX]))
             {
                 pa8_flow_deadline = HAL_GetTick() + 500U;
                 pa8_1_flow = PA8_1_FLOW_PREPARE1;
@@ -1581,81 +1747,117 @@ static void Final_ProcessPA8_1Mode(void)
         case PA8_1_FLOW_PREPARE1:
             if ((int32_t)(HAL_GetTick() - pa8_flow_deadline) >= 0)
             {
-                pa8_camera_rx_ms = g_camera_sky[ARM_RARM_INDEX].last_rx_ms;
-                pa8_camera_sequence = g_camera_sky[ARM_RARM_INDEX].sequence;
-                pa8_target_deadline = 0U;
-                pa8_target_check_armed = false;
+                for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+                {
+                    pa8_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                    pa8_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                    pa8_target_deadline[arm] = 0U;
+                    pa8_target_check_armed[arm] = false;
+                    pa8_camera_target_valid[arm] = false;
+                    pa8_arm_return_stage[arm] = 0U;
+                    pa8_arm_return_deadline[arm] = 0U;
+                    pa8_camera_wait_deadline[arm] = HAL_GetTick() + 500U;
+                }
+                gpio_pc11 = 1U;
+                gpio_pd0 = 1U;
                 pa8_1_flow = PA8_1_FLOW_WAIT_SECOND;
             }
             break;
         case PA8_1_FLOW_WAIT_SECOND:
-            if (g_camera_sky[ARM_RARM_INDEX].sequence == pa8_camera_sequence &&
-                g_camera_sky[ARM_RARM_INDEX].last_rx_ms == pa8_camera_rx_ms)
-                break;
-            if (pa8_target_deadline == 0U)
+        {
+            bool both_finished = true;
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
             {
-                pa8_camera_target_valid = g_camera_sky[ARM_RARM_INDEX].valid != 0U &&
-                                          isfinite(g_camera_sky[ARM_RARM_INDEX].x_m) &&
-                                          isfinite(g_camera_sky[ARM_RARM_INDEX].y_m) &&
-                                          isfinite(g_camera_sky[ARM_RARM_INDEX].z_m) &&
-                                          isfinite(g_camera_sky[ARM_RARM_INDEX].yaw_deg);
-                if (pa8_camera_target_valid)
+                if (pa8_arm_return_stage[arm] >= 2U)
+                    continue;
+                both_finished = false;
+                if (pa8_target_deadline[arm] == 0U)
                 {
-                    pa8_camera_target[0] = g_camera_sky[ARM_RARM_INDEX].x_m + g_camera_sky_target_offset_cm[ARM_RARM_INDEX][0];
-                    pa8_camera_target[1] = g_camera_sky[ARM_RARM_INDEX].y_m + g_camera_sky_target_offset_cm[ARM_RARM_INDEX][1];
-                    pa8_camera_target[2] = g_camera_sky[ARM_RARM_INDEX].z_m + g_camera_sky_target_offset_cm[ARM_RARM_INDEX][2];
-                    pa8_camera_yaw_deg = g_camera_sky[ARM_RARM_INDEX].yaw_deg;
-                    Arm_AutoEnterIK(ARM_RARM_INDEX);
-                    Arm_AutoSetIKVertical(ARM_RARM_INDEX, true);
-                    Upper_SetArmIKRotationBase(ARM_RARM_INDEX, 270.0f);
-                    Upper_SetArmIKTrajectoryBypass(ARM_RARM_INDEX, false);
-                    gpio_pc11 = 1U;
-                    Upper_SetArmIKTarget(ARM_RARM_INDEX, pa8_camera_target[0], pa8_camera_target[1], pa8_camera_target[2]);
+                    if (g_camera_sky[arm].sequence == pa8_camera_sequence[arm] &&
+                        g_camera_sky[arm].last_rx_ms == pa8_camera_rx_ms[arm])
+                        continue;
+                    pa8_camera_target_valid[arm] = isfinite(g_camera_sky[arm].x_m) &&
+                                                   isfinite(g_camera_sky[arm].y_m) &&
+                                                   isfinite(g_camera_sky[arm].z_m) &&
+                                                   isfinite(g_camera_sky[arm].yaw_deg);
+                    if (pa8_camera_target_valid[arm])
                     {
-                        float yaw_deg = pa8_camera_yaw_deg;
-                        while (yaw_deg < 0.0f)
-                            yaw_deg += 360.0f;
-                        while (yaw_deg >= 360.0f)
-                            yaw_deg -= 360.0f;
-                        if (yaw_deg >= 280.0f)
-                            yaw_deg -= 360.0f;
-                        (void)Arm_ApplyJointTargetDegrees(ARM_RARM_INDEX, ARM_JOINT_ROTATION, yaw_deg);
+                        pa8_camera_target[arm][0] = g_camera_sky[arm].x_m + g_camera_sky_target_offset_cm[arm][0];
+                        pa8_camera_target[arm][1] = g_camera_sky[arm].y_m + g_camera_sky_target_offset_cm[arm][1];
+                        pa8_camera_target[arm][2] = g_camera_sky[arm].z_m + g_camera_sky_target_offset_cm[arm][2];
+                        pa8_camera_yaw_deg[arm] = g_camera_sky[arm].yaw_deg;
+                        if (!Final_ChassisStopped() ||
+                            !Upper_IsArmIKTargetReachable(arm, pa8_camera_target[arm]))
+                        {
+                            pa8_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                            pa8_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                            continue;
+                        }
+                        Arm_AutoEnterIK(arm);
+                        Arm_AutoSetIKVertical(arm, true);
+                        Upper_SetArmIKRotationBase(arm, arm_ik_a4_target_deg[arm]);
+                        Upper_SetArmIKTrajectoryBypass(arm, false);
+                        Upper_SetArmIKTarget(arm, pa8_camera_target[arm][0], pa8_camera_target[arm][1], pa8_camera_target[arm][2]);
+                        (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, pa8_camera_yaw_deg[arm]);
                     }
-                    camera_ik_follow_enabled = false;
-                    pa8_target_deadline = HAL_GetTick() + 3000U;
-                    pa8_target_check_armed = false;
+                    else
+                    {
+                        pa8_camera_rx_ms[arm] = g_camera_sky[arm].last_rx_ms;
+                        pa8_camera_sequence[arm] = g_camera_sky[arm].sequence;
+                        continue;
+                    }
+                    pa8_target_deadline[arm] = HAL_GetTick() + 3000U;
+                }
+                if (!pa8_target_check_armed[arm])
+                {
+                    pa8_target_check_armed[arm] = true;
+                    continue;
+                }
+                if (pa8_camera_target_valid[arm] &&
+                    !Final_ArmIKTargetReached(arm) &&
+                    (int32_t)(HAL_GetTick() - pa8_target_deadline[arm]) < 0)
+                    continue;
+                if (pa8_arm_return_stage[arm] == 0U)
+                {
+                    Arm_AutoExitIK(arm);
+                    Upper_SetArmPA8ReturnTrajectory(arm, true);
+                    Upper_SetArmIKTrajectoryBypass(arm, false);
+                    Arm_ApplySingleShoulderPose(arm, arm_pose_pd14[arm]);
+                    pa8_arm_return_deadline[arm] = HAL_GetTick() + 200U;
+                    pa8_arm_return_stage[arm] = 1U;
+                }
+                else if (pa8_arm_return_stage[arm] == 1U &&
+                         (int32_t)(HAL_GetTick() - pa8_arm_return_deadline[arm]) >= 0)
+                {
+                    Arm_ApplySinglePoseExceptShoulder(arm, arm_pose_pd14[arm]);
+                    Upper_SetArmPA8ReturnTrajectory(arm, false);
+                    pa8_arm_return_stage[arm] = 2U;
                 }
             }
-            if (!pa8_target_check_armed)
+            if (both_finished)
             {
-                pa8_target_check_armed = true;
-                break;
-            }
-            if (pa8_camera_target_valid && Final_RightArmIKTargetReached())
-            {
-                pa8_flow_deadline = HAL_GetTick() + 500U;
-                pa8_1_flow = PA8_1_FLOW_WAIT_SECOND2;
-            }
-            else if ((int32_t)(HAL_GetTick() - pa8_target_deadline) >= 0)
-            {
-                pa8_flow_deadline = HAL_GetTick() + 500U;
-                pa8_1_flow = PA8_1_FLOW_WAIT_SECOND2;
+                pa8_1_flow = PA8_1_FLOW_IDLE;
+                active_key = AUTO_KEY_NONE;
             }
             break;
-        case PA8_1_FLOW_WAIT_SECOND2:
+        }        case PA8_1_FLOW_WAIT_SECOND2:
             if ((int32_t)(HAL_GetTick() - pa8_flow_deadline) >= 0)
                 pa8_1_flow = PA8_1_FLOW_MOTOR1;
             break;
         case PA8_1_FLOW_MOTOR1:
-            Arm_AutoExitIK(ARM_RARM_INDEX);
-            Upper_SetArmIKTrajectoryBypass(ARM_RARM_INDEX, false);
-            Arm_ApplySingleShoulderPose(ARM_RARM_INDEX, arm_pose_pd14[ARM_RARM_INDEX]);
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+            {
+                Arm_AutoExitIK(arm);
+                Upper_SetArmIKTrajectoryBypass(arm, false);
+                Arm_ApplySingleShoulderPose(arm, arm_pose_pd14[arm]);
+            }
             pa8_flow_deadline = HAL_GetTick() + 200U;
             pa8_1_flow = PA8_1_FLOW_PD14_WAIT;
             break;
         case PA8_1_FLOW_PD14_WAIT:
             if ((int32_t)(HAL_GetTick() - pa8_flow_deadline) >= 0)
             {
+                Arm_ApplySinglePoseExceptShoulder(ARM_LARM_INDEX, arm_pose_pd14[ARM_LARM_INDEX]);
                 Arm_ApplySinglePoseExceptShoulder(ARM_RARM_INDEX, arm_pose_pd14[ARM_RARM_INDEX]);
                 pa8_1_flow = PA8_1_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
@@ -1666,6 +1868,43 @@ static void Final_ProcessPA8_1Mode(void)
         }
         break;
     default:
+        break;
+    }
+}
+
+static void Final_ProcessPA11_1Mode(void)
+{
+    static uint8_t pa11_1_stage;
+
+    switch (pa11_1_stage)
+    {
+    case 0U:
+        if (pa11_pressed)
+        {
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+            {
+                Arm_AutoExitIK(arm);
+                Upper_SetArmIKTrajectoryBypass(arm, true);
+            }
+            Arm_ApplyDualPosePreserveRotation(arm_pose_pd11[ARM_LARM_INDEX],
+                                              arm_pose_pd11[ARM_RARM_INDEX]);
+            pa11_1_stage = 1U;
+        }
+        break;
+    case 1U:
+        if (Final_DualArmPoseReached(arm_pose_pd11[ARM_LARM_INDEX],
+                                     arm_pose_pd11[ARM_RARM_INDEX]))
+        {
+            gpio_pc11 = 0U;
+            gpio_pd0 = 0U;
+            for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+                Upper_SetArmIKTrajectoryBypass(arm, false);
+            pa11_1_stage = 0U;
+            active_key = AUTO_KEY_NONE;
+        }
+        break;
+    default:
+        pa11_1_stage = 0U;
         break;
     }
 }
@@ -1783,6 +2022,10 @@ static void Final_AutoStep(void)
         pd14_flow = PD14_FLOW_IDLE;
         pd14_yaw_target[ARM_LARM_INDEX] = 0.0f;
         pd14_yaw_target[ARM_RARM_INDEX] = 0.0f;
+        pd14_camera_yaw[ARM_LARM_INDEX] = 0.0f;
+        pd14_camera_yaw[ARM_RARM_INDEX] = 0.0f;
+        pd14_yaw_deferred[ARM_LARM_INDEX] = false;
+        pd14_yaw_deferred[ARM_RARM_INDEX] = false;
         if (active_key == AUTO_KEY_PD14)
             active_key = AUTO_KEY_NONE;
     }
@@ -1836,37 +2079,36 @@ static void Final_AutoStep(void)
         if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD13)
             Final_ResetAllAutoState();
         Final_ResetOtherKeys(AUTO_KEY_PD13);
-        if (pd13_stage == PD13_FIRST_PRESS)
+        pd13_stage = PD13_SECOND_PRESS;
+        pd13_first_flow = PD13_FIRST_FLOW_IDLE;
+        pd13_first_flow_active = true;
+        pd13_flow = PD13_FLOW_IDLE;
+        for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
         {
-
-            pd13_stage = PD13_SECOND_PRESS;
-            pd13_new_stage = 5U;
-            pd13_new_pd4_stage[0] = 0U;
-            pd13_new_pd4_stage[1] = 0U;
-            pd13_flow = PD13_FLOW_IDLE;
-            pd13_first_prepare_stage = 1U;
-            pd13_left_camera_sequence = g_camera_sky[ARM_LARM_INDEX].sequence;
-            pd13_left_camera_accepted = g_camera_sky[ARM_LARM_INDEX].accepted;
-            pd13_yaw_update_mask = 0U;
-            Arm_AutoExitIK(ARM_LARM_INDEX);
-            Arm_AutoExitIK(ARM_RARM_INDEX);
-            Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pa8[ARM_LARM_INDEX],
-                                              Jarm_pose_1_pa8[ARM_RARM_INDEX]);
-            active_key = AUTO_KEY_NONE;
+            pd13_arm_return_stage[arm] = 0U;
+            pd13_arm_return_deadline[arm] = 0U;
+            pd13_target_deadline[arm] = 0U;
+            pd13_target_check_armed[arm] = false;
+            pd13_camera_target_valid[arm] = false;
         }
-        else
-        {
-
-            pd13_flow = PD13_FLOW_PREPARE;
-            pd13_stage = PD13_FIRST_PRESS;
-            active_key = AUTO_KEY_PD13;
-        }
+        active_key = AUTO_KEY_PD13;
     }
     else if (pd14_pressed && pa6_low_mode)
     {
         if (active_key != AUTO_KEY_NONE && active_key != AUTO_KEY_PD14)
             Final_ResetAllAutoState();
         Final_ResetOtherKeys(AUTO_KEY_PD14);
+        Arm_AutoExitIK(ARM_LARM_INDEX);
+        Arm_AutoExitIK(ARM_RARM_INDEX);
+        Arm_ApplyDualPosePreserveRotation(Jarm_pose_1_pd14[ARM_LARM_INDEX],
+                                          Jarm_pose_1_pd14[ARM_RARM_INDEX]);
+        pd14_new_stage = 5U;
+        pd14_first_prepare_stage = 1U;
+        pd14_left_camera_sequence = g_camera_sky[ARM_LARM_INDEX].sequence;
+        pd14_left_camera_accepted = g_camera_sky[ARM_LARM_INDEX].accepted;
+        pd14_yaw_update_mask = 0U;
+        pd14_yaw_deferred[ARM_LARM_INDEX] = false;
+        pd14_yaw_deferred[ARM_RARM_INDEX] = false;
         active_key = AUTO_KEY_PD14;
     }
     else if (pd15_pressed)
@@ -1917,12 +2159,10 @@ static void Final_AutoStep(void)
         Final_ProcessPD12();
         break;
     case AUTO_KEY_PD13:
+        Final_ProcessPD13();
         break;
     case AUTO_KEY_PD14:
-        if (pa6_low_mode)
-            Final_ProcessPD14();
-        else
-            Final_ResetAllAutoState();
+        Final_ProcessPD14();
         break;
     case AUTO_KEY_PD15:
         Final_ProcessPD15();
@@ -1934,7 +2174,10 @@ static void Final_AutoStep(void)
             Final_ProcessPA8();
         break;
     case AUTO_KEY_PA11:
-        Final_ProcessPA11();
+        if (pa6_high_mode)
+            Final_ProcessPA11_1Mode();
+        else
+            Final_ProcessPA11();
         break;
     case AUTO_KEY_PA12:
         Final_ProcessPA12();
@@ -1946,8 +2189,8 @@ static void Final_AutoStep(void)
     if (pa6_high_mode)
         Final_UpdateCameraIKTargets();
 
-    if (pd13_first_prepare_stage != 0U || active_key == AUTO_KEY_PD13)
-        Final_ProcessPD13();
+    if (pd14_first_prepare_stage != 0U || active_key == AUTO_KEY_PD14)
+        Final_ProcessPD14();
 
     final_auto_control_lock = active_key != AUTO_KEY_NONE ? 1U : 0U;
     for (uint8_t pose_arm = 0U; pose_arm < 2U; ++pose_arm)
@@ -1970,18 +2213,24 @@ static void Final_AutoStep(void)
         }
         else if (pd4_pose_stage[pose_arm] == 2U && Final_SingleArmPoseReached(pose_arm, arm_pose_pd14[pose_arm]))
         {
+            if (pd14_yaw_deferred[pose_arm])
+            {
+                (void)Arm_ApplyJointTargetDegrees(pose_arm, ARM_JOINT_ROTATION,
+                                                  pd14_camera_yaw[pose_arm] - 180.0f);
+                pd14_yaw_deferred[pose_arm] = false;
+            }
             pd4_pose_pending &= (uint8_t)~(1U << pose_arm);
             pd4_pose_stage[pose_arm] = 0U;
             pd4_pose_start_tick[pose_arm] = 0U;
         }
     }
 
-    if (pd13_new_stage >= 5U)
+    if (pd14_new_stage >= 5U)
     {
         const uint8_t jog_arm = (final_auto_selected_arm != ARM_LARM_INDEX) ? ARM_RARM_INDEX : ARM_LARM_INDEX;
         const bool pd4_edge = (pressed_keys[2] & (uint8_t)(1U << 1U)) != 0U;
         if (pd4_edge && (pd4_pose_pending & (uint8_t)(1U << jog_arm)) == 0U &&
-            pd13_new_pd4_stage[jog_arm] == 0U)
+            pd14_new_pd4_stage[jog_arm] == 0U)
         {
             Arm_AutoExitIK(ARM_LARM_INDEX);
             Arm_AutoExitIK(ARM_RARM_INDEX);
@@ -1994,7 +2243,7 @@ static void Final_AutoStep(void)
             {
                 pd4_pose_stage[arm] = 1U;
                 pd4_pose_start_tick[arm] = HAL_GetTick();
-                pd13_new_pd4_stage[arm] = 1U;
+                pd14_new_pd4_stage[arm] = 1U;
             }
         }
     }
@@ -2015,3 +2264,7 @@ void Final_Task(void *argument)
         osDelay(1U);
     }
 }
+
+
+
+
