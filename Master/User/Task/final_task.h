@@ -24,6 +24,16 @@ typedef enum
     PD13_FIRST_FLOW_MOTOR1,
     PD13_FIRST_FLOW_PD14_WAIT
 } pd13_first_flow_e;
+typedef enum
+{
+    PA12_FIRST_FLOW_IDLE = 0U,
+    PA12_FIRST_FLOW_PATH1,
+    PA12_FIRST_FLOW_PREPARE1,
+    PA12_FIRST_FLOW_WAIT_SECOND,
+    PA12_FIRST_FLOW_WAIT_SECOND2,
+    PA12_FIRST_FLOW_MOTOR1,
+    PA12_FIRST_FLOW_PD14_WAIT
+} pa12_first_flow_e;
 
 typedef enum
 {
@@ -235,6 +245,10 @@ extern send_to_final_t g_final_state; /* 与 g_final_state 对应的控制或状
 extern volatile uint8_t final_depth_block_detected; /* 与 final_depth_block_detected 对应的控制或状态参数 */
 extern volatile uint8_t final_chassis_approach_active; /* 功能使能或流程状态标志 */
 extern volatile float g_camera_sky_target_offset_cm[2][3]; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
+extern volatile float g_camera_sky_z_descent_speed_cm_s; /* 相机目标下降速度，单位厘米每秒 */
+extern volatile float g_camera_sky_z_descent_wait_ms; /* 相机目标下降等待时间，单位毫秒 */
+extern volatile float g_camera_sky_ik_timeout_ms; /* 相机目标IK到达超时时间，单位毫秒 */
+extern volatile float g_camera_sky_z_descent_cm; /* 相机目标下降距离，单位厘米 */
 
 extern volatile uint8_t final_auto_selected_arm; /* 机械臂对应关节控制参数 */
 
