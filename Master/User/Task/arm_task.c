@@ -41,16 +41,16 @@ static uint8_t pa12_pulse_active; /* 功能使能或流程状态标志 */
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 5.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 5.0f, 0.0f}};
-volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 140.0f, 104.0f, -25.0f, 0.0f},
-                                                    {0.0f, 140.0f, 104.0f, -25.0f, 0.0f}};
-volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 144.0f, 104.0f, -23.0f, 0.0f},
-                                                      {0.0f, 144.0f, 104.0f, -23.0f, 0.0f}};
+volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 127.29f, 52.40f, 16.90f, 0.0f},
+                                                    {0.0f, 139.95f, 105.18f, -19.94f, 0.0f}};
+volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 134.40f, 57.37f, 14.58f, 0.0f},
+                                                      {0.0f, 144.71f, 108.17f, -17.99f, 0.0f}};
 volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
 volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
-volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 60.24f, 54.36f, 35.20f, 0.0f},
-                                                    {0.0f, 46.32f, 47.31f, 24.49f, 0.0f}};
+volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 55.16f, 54.98f, 28.90f, 0.0f},
+                                                    {0.0f, 38.31f, 44.62f, 20.97f, 0.0f}};
 volatile float arm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 63.4f, 83.6f, 9.56f, 0.0f},
                                                     {0.0f, 63.4f, 83.6f, 9.56f, 0.0f}};
 volatile float xarm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
