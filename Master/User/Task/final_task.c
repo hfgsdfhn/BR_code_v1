@@ -593,12 +593,12 @@ static void Final_ProcessPD11(void)
         case PD11_FLOW_CATCH2_WAIT:
             if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
-                Cup_SetTarget(260.0f, 830.0f, 5.0f, 13.0f);
+                Cup_SetTarget(260.0f, 830.0f, 5.0f, 14.0f);
                 pd11_flow = PD11_FLOW_CATCH3;
             }
             break;
         case PD11_FLOW_CATCH3:
-            if (Cup_Reached(260.0f, 830.0f, 5.0f, 13.0f))
+            if (Cup_Reached(260.0f, 830.0f, 5.0f, 14.0f))
             {
                 suction_target[ucup][2U] = 0.0f;
                 suction_target[dcup][2U] = 0.0f;
@@ -632,7 +632,7 @@ static void Final_ProcessPD11(void)
             if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
             {
                 gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
-                Cup_SetTarget(5.0f, 125.0f, 5.0f, 13.0f);
+                Cup_SetTarget(5.0f, 125.0f, 5.0f, 14.0f);
                 pd11_wait_deadline = HAL_GetTick() + 1000U;
                 path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
                 pd11_flow = PD11_FLOW_RETURN;
