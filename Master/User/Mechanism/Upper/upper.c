@@ -36,6 +36,7 @@ static float arm_ik_last_valid_cm[2][3]; /* 按左右机械臂索引存储的控
 static bool arm_ik_has_valid_target[2]; /* 执行器目标位置或末端目标坐标 */
 static volatile bool arm_ik_hold_requested[2]; /* 功能使能或流程状态标志 */
 static bool arm_ik_trajectory_bypass[2] = {true, true}; /* IK 控制下是否跳过五次多项式规划 */
+static bool arm_ik_fixed_target[2]; /* 是否锁定一次性IK关节目标 */
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
 
@@ -175,6 +176,15 @@ void Upper_SetArmIKRotationBase(uint8_t arm, float degrees)
         arm_ik_rotation_base_deg[arm] = degrees;
 }
 
+void Upper_SetArmIKFixedTarget(uint8_t arm, bool enable)
+{
+    if (arm >= 2U)
+        return;
+    arm_ik_fixed_target[arm] = enable;
+    if (!enable)
+        arm_ik_hold_requested[arm] = false;
+}
+
 void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable)
 {
     float root_m2006_time = enable ? BR_PA8_RETURN_ROOT_M2006_TRAJECTORY_TIME_S : BR_ROOT_M2006_TRAJECTORY_TIME_S;
@@ -268,6 +278,8 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
 {
     float requested[3], candidate[3], target_m[3], target_deg[BR_ARM_DOF]; /* target_deg 目标值 */
     uint32_t primask = __get_PRIMASK();
+    if (arm_ik_fixed_target[arm] && arm_ik_has_valid_target[arm])
+        return true;
     __disable_irq();
     const unsigned axes = (arm_ik_jog >> (8U * arm)) & 0x3FU;
     const bool vertical = arm_ik_vertical_enabled[arm] != 0U; /* 按左右机械臂索引存储的控制状态 */
@@ -297,8 +309,9 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
                                 : BR_ArmToolPitchRad(&br_gravity_models[arm], q);
         const float delta = remainderf(target_pitch - start_pitch, 360.0f * ARM_DEG_TO_RAD);
         const float step = ARM_IK_PITCH_SPEED_RAD_S * dt;
-        pitch = fabsf(delta) <= step ? target_pitch
-                                    : start_pitch + copysignf(step, delta);
+        pitch = arm_ik_fixed_target[arm] ? target_pitch :
+                (fabsf(delta) <= step ? target_pitch
+                                      : start_pitch + copysignf(step, delta));
         pitch_unchanged = arm_ik_tool_pitch_valid[arm] && pitch == start_pitch;
     }
 
@@ -351,6 +364,8 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
                 arm_ik_tool_pitch_rad[arm] = pitch;
                 arm_ik_tool_pitch_valid[arm] = true;
             }
+            if (arm_ik_fixed_target[arm])
+                arm_ik_has_valid_target[arm] = true;
         }
     }
     __set_PRIMASK(primask);
