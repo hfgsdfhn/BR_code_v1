@@ -194,8 +194,9 @@ void auto_path(send_to_chassis_t *status)
             }
             if(l2_up_flag ==0 && is_l2_up ==1 && !is_leg_out())
             {
+                chassis_status.is_path_finish = SHANG_L2;
+                path_name = PATH_STATE_NO;
                 is_l2_up = 0;
-              chassis_status.is_path_finish = SHANG_L2;
             }
             break;
         case TO_FIVE_COLOR_STONE_PLACE: // 去五色石放置区
