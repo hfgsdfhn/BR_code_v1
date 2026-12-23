@@ -194,6 +194,7 @@ void auto_path(send_to_chassis_t *status)
             }
             if(l2_up_flag ==0 && is_l2_up ==1 && !is_leg_out())
             {
+                is_l2_up = 0;
               chassis_status.is_path_finish = SHANG_L2;
             }
             break;
