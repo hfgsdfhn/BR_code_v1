@@ -1,4 +1,4 @@
-
+﻿
 #ifndef MY_MAIN_H
 #define MY_MAIN_H /* 与 MY_MAIN_H 对应的控制或状态参数 */
 
@@ -62,3 +62,4 @@ extern volatile uint8_t g_whole_yaw_manual; /* 底盘目标或当前航向角 */
 extern volatile uint8_t g_rs_recovery_motion_release; /* 与 g_rs_recovery_motion_release 对应的控制或状态参数 */
 
 #endif
+
