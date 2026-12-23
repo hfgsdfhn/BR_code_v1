@@ -288,7 +288,7 @@ static void l2_leg_auto_up()
 {
     if(l2_up_flag == 1 && FRONT_LEG_SENSOR == 0 && BEHIND_WHEEL_SENSOR == 0)
     {
-        set_target_position(313.0f, 2.0f, 9.6f);  //全抬起来
+        set_target_position(313.0f,2.0f, 9.6f);  //全抬起来
         l2_up_flag = 2;
     }
     else if(l2_up_flag == 2 && FRONT_LEG_SENSOR == 0 && BEHIND_WHEEL_SENSOR == 1)
@@ -312,7 +312,7 @@ static void l2_leg_auto_down()
     }
     if(l2_down_flag == 2 && FRONT_WHEEL_SENSOR == 1)
     {
-        set_target_position(313.0f, 2.0f, 9.6f);
+        set_target_position(313.0f,2.0f, 9.6f);
         l2_down_flag = 0;
     }
 }
