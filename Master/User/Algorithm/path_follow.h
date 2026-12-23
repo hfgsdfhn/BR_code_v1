@@ -6,7 +6,7 @@
 #include "chassis.h"
 #include <stdint.h>
 
-#define br_path_count 22
+#define br_path_count 24
 
 typedef struct
 {
@@ -60,6 +60,8 @@ typedef enum
     L2_F_Tian,
     TO_L2_Tian,
     QIU_BACK,
+    L2_OPP_R,
+    L2_OPP_L,
     PATH_STATE_NO,
 }path_name_e;
 

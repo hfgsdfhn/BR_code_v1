@@ -48,7 +48,7 @@ typedef struct
     float x;
     float y;
     float z;
-}chassis_walk_t;
+}chassis_pos_t;
 
 
 typedef struct send_to_chassis_t send_to_chassis_t;

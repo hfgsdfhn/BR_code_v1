@@ -42,9 +42,15 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
         {
             feedback_motor_speed[i] = g_chassis_motors[i].feedback.speed;
         }
-
+        if ((HAL_GetTick() - can_flag) > 100U)
+        {
+            /* 主控CAN通信超时，清零控制目标使底盘停止 */
+            chassis_target_speed = (chassis_speed_t){0};
+            chassis_target_force = (chassis_force_t){0};
+        }
         if (target_mode == 0U)
         {
+
             /* ---- 速度模式 ---- */
             Chassis_InverseKinematics(&chassis_target_speed, target_motor_speed);
             for (uint8_t i = 0U; i < 4U; ++i)

@@ -166,6 +166,7 @@ const PathPoint path_1[] =
     {4.338136f, 3.093445f, -0.351849f, 0.088f, 14.793971f, 0.405279f},
     {4.420000f, 3.100000f, -0.079904f, 0.0876f, 14.876096f, 0.000000f},
 };
+
 //去近的L1公共区放大地块（1）
 const PathPoint path_2[] = 
 {
@@ -234,6 +235,7 @@ const PathPoint path_2[] =
     {3.100008f, 4.952439f, -1.571464f, 1.57f, 3.099419f, 0.337854f},
     {3.100000f, 5.000000f, -1.570955f, 1.57f, 3.146980f, 0.000000f},
 };
+
 //去近的私有区放大地块（1）
 const PathPoint path_3[] = 
 {
@@ -270,6 +272,7 @@ const PathPoint path_3[] =
     {3.110523f, 3.341977f, 3.100852f, -0.511f, 1.499893f, 0.284854f},
     {3.070000f, 3.340000f, 3.092834f, -0.598f, 1.540464f, 0.000000f},
 };
+
 //去近的L1私有区放天空块（1）
 const PathPoint path_4[] = 
 {
@@ -816,6 +819,16 @@ const PathPoint path_TO_L2_Tian[] =
     {5.495000f, 3.470000f, -0.607529f, 0.472f, 1.580858f, 0.000000f},
 };
 
+// 二层对位右侧路径，待填写实际路径点
+const PathPoint path_L2_OPP_R[] =
+{
+};
+
+// 二层对位左侧路径，待填写实际路径点
+const PathPoint path_L2_OPP_L[] =
+{
+};
+
 #define PATH_1_SIZE (sizeof(path_1) / sizeof(path_1[0]))
 #define PATH_2_SIZE (sizeof(path_2) / sizeof(path_2[0]))
 #define PATH_3_SIZE (sizeof(path_3) / sizeof(path_3[0]))
@@ -834,5 +847,7 @@ const PathPoint path_TO_L2_Tian[] =
 #define L2_N_TIAN_SIZE (sizeof(path_L2_N_Tian) / sizeof(path_L2_N_Tian[0]))
 #define L2_F_TIAN_SIZE (sizeof(path_L2_F_Tian) / sizeof(path_L2_F_Tian[0]))
 #define TO_L2_TIAN_SIZE (sizeof(path_TO_L2_Tian) / sizeof(path_TO_L2_Tian[0]))
+#define L2_OPP_R_SIZE (sizeof(path_L2_OPP_R) / sizeof(path_L2_OPP_R[0]))
+#define L2_OPP_L_SIZE (sizeof(path_L2_OPP_L) / sizeof(path_L2_OPP_L[0]))
 
 
