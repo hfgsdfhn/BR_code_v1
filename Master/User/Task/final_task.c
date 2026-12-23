@@ -18,7 +18,7 @@ volatile uint8_t final_depth_block_detected = 1U; /* 最终流程深度障碍检
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 volatile float g_camera_sky_target_offset_cm[2][3] = {
-    {0.0f, 5.0f, 1.0f},
+    {0.0f, 6.0f, 1.0f},
     {-2.5f, 2.65f, 1.0f}
 }; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
@@ -1589,7 +1589,7 @@ static void Final_ProcessPA8(void)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
                 final_pe0_hold = 1U;
-                pa8_wait_deadline = HAL_GetTick() + 1750U;
+                pa8_wait_deadline = HAL_GetTick() + 1850U;
                 pa8_flow = PA8_FLOW_PATH4;
             }
             break;
@@ -1762,7 +1762,7 @@ static void Final_ProcessPA11(void)
             {
                 Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
                 final_pe0_hold = 1U;
-                pa11_wait_deadline = HAL_GetTick() + 1650U;
+                pa11_wait_deadline = HAL_GetTick() + 1750U;
                 pa11_flow = PA11_FLOW_PATH4;
             }
             break;
@@ -2116,13 +2116,18 @@ static void Final_ProcessPA12(void)
         if (g_final_state.is_path_finish == SHANG_L2)
         {
             path_name = L2_N_Tian;
-            Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]);
             pa12_flow = PA12_FLOW_PLACE_LEFT;
         }
         break;
     case PA12_FLOW_PLACE_LEFT:
-        if (g_final_state.is_path_finish == L2_N_Tian &&
-            (Final_SingleArmPoseReached(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX])))
+        if (g_final_state.is_path_finish == L2_N_Tian)
+        {
+            Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]);
+            pa12_flow = PA12_FLOW_PLACE_LEFT2;
+        }
+        break;
+    case PA12_FLOW_PLACE_LEFT2:
+        if (Final_SingleArmPoseReached(ARM_LARM_INDEX, Jarm_pose_pd15[ARM_LARM_INDEX]))
         {
             gpio_pd11 = 1U;
             gpio_pd0 = 0U;
@@ -2143,13 +2148,18 @@ static void Final_ProcessPA12(void)
         {
             Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX, arm_pose_pd11[ARM_LARM_INDEX]);
             path_name = L2_F_Tian;
-            Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]);
             pa12_flow = PA12_FLOW_PLACE_RIGHT;
         }
         break;
     case PA12_FLOW_PLACE_RIGHT:
-        if (g_final_state.is_path_finish == L2_F_Tian &&
-            (Final_SingleArmPoseReached(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX])))
+        if (g_final_state.is_path_finish == L2_F_Tian)
+        {
+            Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]);
+            pa12_flow = PA12_FLOW_PLACE_RIGHT2;
+        }
+        break;
+    case PA12_FLOW_PLACE_RIGHT2:
+        if (Final_SingleArmPoseReached(ARM_RARM_INDEX, Jarm_pose_pd15[ARM_RARM_INDEX]))
         {
             gpio_pc10 = 1U;
             gpio_pc11 = 0U;
