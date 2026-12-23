@@ -2682,7 +2682,7 @@ static void Final_AutoStep(void)
     }
 
     if (!pa6_high_mode &&
-        (active_key == AUTO_KEY_PA12 && pa12_flow == PA12_FLOW_IDLE) ||
+        (active_key == AUTO_KEY_PA12 && !pa12_first_flow_active && pa12_flow == PA12_FLOW_IDLE) ||
         (pa6_high_mode && (active_key == AUTO_KEY_PD10 || active_key == AUTO_KEY_PD11)))
         active_key = AUTO_KEY_NONE;
 

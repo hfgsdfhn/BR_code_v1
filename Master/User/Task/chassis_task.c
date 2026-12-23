@@ -242,7 +242,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case L2_N_Tian:
             auto_path_follow(status, L2_N_Tian);
-            chassis_status.target_yaw = 0.0f;
+            chassis_status.target_yaw = 3.14f;
             if(br_path[L2_N_Tian].nearest_index >=1 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
@@ -250,7 +250,7 @@ void auto_path(send_to_chassis_t *status)
             break;
         case L2_F_Tian:
             auto_path_follow(status, L2_F_Tian);
-            chassis_status.target_yaw = 3.14f;
+            chassis_status.target_yaw = 0.0f;
             if(br_path[L2_F_Tian].nearest_index >=1 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
             {
                 chassis_status.path_flag = RUN_ROLL;
