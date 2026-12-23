@@ -1579,7 +1579,7 @@ static void Final_ProcessPA8(void)
         case PA8_FLOW_PATH2:
             if (g_final_state.is_path_finish == GO_L2_NEAR)
             {
-                set_target_position(313.0f,0.0f,9.6f);
+                set_target_position(313.0f,2.0f,9.6f);
                 pa8_wait_deadline = HAL_GetTick() + 1000U;
                 pa8_flow = PA8_FLOW_PATH3;
             }
@@ -1752,7 +1752,7 @@ static void Final_ProcessPA11(void)
         case PA11_FLOW_PATH2:
             if (g_final_state.is_path_finish == GO_L2_FAR)
             {
-                set_target_position(313.0f,0.0f,9.6f);
+                set_target_position(313.0f,2.0f,9.6f);
                 pa11_wait_deadline = HAL_GetTick() + 1000U;
                 pa11_flow = PA11_FLOW_PATH3;
             }
@@ -1826,7 +1826,8 @@ static void Final_ProcessPA11(void)
         case PA11_FLOW_RETURN:
             if (g_final_state.is_path_finish == BACK_L2_FAR)
             {
-                Cup_SetTarget(5.0f, 545.0f, 95.0f, 103.0f);
+                Cup_SetTarget(5.0f, 125.0f, 95.0f, 14.0f);
+                suction_target[ucup][2U] = -90.0f;
                 pa11_stage = PA11_FIRST_PRESS;
                 pa11_flow = PA11_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;
