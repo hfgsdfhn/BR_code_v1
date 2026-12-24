@@ -1,5 +1,6 @@
 #include "ethernet.h"
 #include "br_protocol.h"
+#include "status_task.h"
 #include "spi.h"
 #include "wizchip_conf.h"
 #include "socket.h"
@@ -31,6 +32,7 @@
 #define W5500_UDP_TX_PERIOD_MS 20U
 #define W5500_REMOTE_IP       192U, 168U, 7U, 10U
 #define W5500_REMOTE_PORT     5000U
+#define W5500_STATUS_PORT     5002U
 #define W5500_JOINT_FRAME_SIZE 39U
 
 static uint8_t s_udp_receive_buffer[2048];
@@ -49,7 +51,7 @@ static void W5500_WriteU32BE(uint8_t *dst, uint32_t value)
 static void W5500_WriteFloat32BE(uint8_t *dst, float value)
 {
     uint32_t raw;
-    (void)memcpy(&raw, &value, sizeof(raw));
+    memcpy(&raw, &value, sizeof(raw));
     W5500_WriteU32BE(dst, raw);
 }
 
@@ -60,7 +62,7 @@ static void W5500_BuildStatusFrame(uint8_t type, uint8_t arm_index,
     uint16_t payload_length = (type == BR_TYPE_JOINT_FEEDBACK) ? BR_JOINT_FEEDBACK_PAYLOAD : 0U;
 
     /* 002 载荷末尾四字节虽未定义，但必须明确填零，避免复用栈缓冲区中的旧数据。 */
-    (void)memset(frame, 0, W5500_JOINT_FRAME_SIZE);
+    memset(frame, 0, W5500_JOINT_FRAME_SIZE);
 
     frame[0] = BR_HDR_MAGIC0;
     frame[1] = BR_HDR_MAGIC1;
@@ -85,23 +87,74 @@ static void W5500_BuildStatusFrame(uint8_t type, uint8_t arm_index,
     *frame_length = (uint16_t)(BR_FRAME_OVERHEAD + payload_length);
 }
 
+/* 按协议偏移写入，避免结构体对齐和枚举宽度影响上位机解析。 */
+static void W5500_BuildCommonFrame(const status_common_t *s, uint32_t sequence, uint8_t *frame)
+{
+    frame[0] = BR_HDR_MAGIC0;
+    frame[1] = BR_HDR_MAGIC1;
+    frame[2] = BR_HDR_VERSION;
+    frame[3] = BR_TYPE_STATUS_COMMON;
+    W5500_WriteU32BE(&frame[4], sequence);
+    frame[8] = 0U;
+    frame[9] = BR_STATUS_COMMON_PAYLOAD;
+
+    W5500_WriteFloat32BE(&frame[10], s->dt35_right);
+    W5500_WriteFloat32BE(&frame[14], s->dt35_front);
+    frame[18] = (uint8_t)((uint16_t)s->remote.joy_x >> 8U);
+    frame[19] = (uint8_t)s->remote.joy_x;
+    frame[20] = (uint8_t)((uint16_t)s->remote.joy_y >> 8U);
+    frame[21] = (uint8_t)s->remote.joy_y;
+    frame[22] = s->remote.shoulder_left;
+    frame[23] = s->remote.shoulder_right;
+    frame[24] = s->remote.switch_state;
+    memcpy(&frame[25], s->remote.key, 3U);
+    W5500_WriteU32BE(&frame[28], s->remote.last_update_tick);
+    frame[32] = s->remote.online;
+    W5500_WriteFloat32BE(&frame[33], s->target_speed.vx);
+    W5500_WriteFloat32BE(&frame[37], s->target_speed.vy);
+    W5500_WriteFloat32BE(&frame[41], s->target_speed.vw);
+    W5500_WriteFloat32BE(&frame[45], s->current_speed.vx);
+    W5500_WriteFloat32BE(&frame[49], s->current_speed.vy);
+    W5500_WriteFloat32BE(&frame[53], s->current_speed.vw);
+    W5500_WriteFloat32BE(&frame[57], s->pos.x);
+    W5500_WriteFloat32BE(&frame[61], s->pos.y);
+    W5500_WriteFloat32BE(&frame[65], s->pos.z);
+    frame[69] = (uint8_t)s->chassis_status.path_flag;
+    frame[70] = (uint8_t)s->chassis_status.is_path_finish;
+    W5500_WriteFloat32BE(&frame[71], s->chassis_status.target_yaw);
+    W5500_WriteFloat32BE(&frame[75], s->target_yaw);
+    W5500_WriteFloat32BE(&frame[79], s->current_yaw);
+    W5500_WriteFloat32BE(&frame[83], s->stp23l_up_distance_cm);
+    W5500_WriteFloat32BE(&frame[87], s->stp23l_down_distance_cm);
+    W5500_WriteU32BE(&frame[91], s->sequence);
+    W5500_WriteU32BE(&frame[95], BR_Crc32(frame, 95U));
+}
+
 static void W5500_SendStatusFrames(void)
 {
     static uint8_t destination_ip[4] = {W5500_REMOTE_IP};
-    uint8_t frame[W5500_JOINT_FRAME_SIZE];
+    static uint32_t status_tx_sequence;
+    status_common_t snapshot;
+    uint8_t frame[BR_STATUS_COMMON_FRAME_SIZE];
     uint16_t frame_length;
 
     W5500_BuildStatusFrame(BR_TYPE_LINK_TEST, 0U, ++s_udp_tx_sequence,
                            frame, &frame_length);
-    (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
+    sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
 
     W5500_BuildStatusFrame(BR_TYPE_JOINT_FEEDBACK, ARM_LARM_INDEX,
                            ++s_udp_tx_sequence, frame, &frame_length);
-    (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
+    sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
 
     W5500_BuildStatusFrame(BR_TYPE_JOINT_FEEDBACK, ARM_RARM_INDEX,
                            ++s_udp_tx_sequence, frame, &frame_length);
-    (void)sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
+    sendto(W5500_UDP_SOCKET, frame, frame_length, destination_ip, W5500_REMOTE_PORT);
+
+    if (Status_GetSnapshot(&snapshot))
+    {
+        W5500_BuildCommonFrame(&snapshot, ++status_tx_sequence, frame);
+        sendto(W5500_UDP_SOCKET, frame, BR_STATUS_COMMON_FRAME_SIZE, destination_ip, W5500_STATUS_PORT);
+    }
 }
 
 /* SPI 片选控制 */

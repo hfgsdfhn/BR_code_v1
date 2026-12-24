@@ -1,4 +1,6 @@
 #include "status_task.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -36,6 +38,20 @@ volatile uint8_t gpio_pc8 = 0U; /* PC8 引脚输出状态 */
 static uint32_t status_sequence; /* 通信或动作状态序号，用于检测消息新旧和流程推进 */
 static bool planned_yaw_initialized; /* 底盘规划航向角初始化状态 */
 
+static status_common_t status_snapshot;
+static uint8_t snapshot_ready;
+
+/* 只在复制时保护快照，网口组帧和发送不占用临界区。 */
+uint8_t Status_GetSnapshot(status_common_t *snapshot)
+{
+    uint8_t ready;
+    taskENTER_CRITICAL();
+    ready = snapshot_ready;
+    *snapshot = status_snapshot;
+    taskEXIT_CRITICAL();
+    return ready;
+}
+
 status_common_t common = {
     .chassis_status = {
         .path_flag = STOP_ROLL,
@@ -43,9 +59,7 @@ status_common_t common = {
         .target_yaw = 0.0f
     }
 };
-chassis_walk_t chassis_walk = {
-    .x = 0.35f, .y = 0.35f
-};
+
 
 uint8_t gpio_pa8_flag; /* PA8 引脚输出状态 */
 uint8_t gpio_pc8_flag; /* PC8 引脚输出状态 */
@@ -114,10 +128,10 @@ void Queue_Init(void)
 
 void motor_to_world_speed(DJI_Board *real, status_common_t * common)
 {
-    float w0 = real->wheel_speed_mps[0]; /* 按索引存储的 wheel_speed_mps 数据数组 */
-    float w1 = real->wheel_speed_mps[1]; /* 按索引存储的 wheel_speed_mps 数据数组 */
-    float w2 = -real->wheel_speed_mps[2]; /* 按索引存储的 wheel_speed_mps 数据数组 */
-    float w3 = -real->wheel_speed_mps[3]; /* 按索引存储的 wheel_speed_mps 数据数组 */
+    float w0 = real->wheel_speed_mps[0]; 
+    float w1 = real->wheel_speed_mps[1]; 
+    float w2 = -real->wheel_speed_mps[2];
+    float w3 = -real->wheel_speed_mps[3];
 
     common->current_speed.vx = (w0 + w1 + w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
@@ -132,11 +146,9 @@ static void Status_ReadAll(void)
     common.dt35_right = 0.0f;
     common.dt35_front = 0.0f;
     common.current_speed = (chassis_speed_t){0};
-    common.chassis_walk.x = chassis_walk.x;
-    common.chassis_walk.y = chassis_walk.y;
-    common.leida.x = g_br_pose.x_mm / 1000.0f;
-    common.leida.y = -g_br_pose.y_mm /1000.0f;
-    common.leida.z = g_br_pose.z_mm /1000.0f;
+    common.pos.x = g_br_pose.x_mm / 1000.0f;
+    common.pos.y = -g_br_pose.y_mm /1000.0f;
+    common.pos.z = g_br_pose.z_mm /1000.0f;
     common.stp23l_up_distance_cm = 0.0f;
     common.stp23l_down_distance_cm = 0.0f;
     common.sequence = 0U;
@@ -172,9 +184,8 @@ void Send_to_Chassis(void)
     chassis.target_speed = common.target_speed;
     chassis.target_yaw = common.target_yaw;
     chassis.current_yaw = g_imu.euler.yaw / CHASSIS_RAD_TO_DEG;
-    chassis.chassis_walk = common.chassis_walk;
     chassis.current_speed = common.current_speed;
-    chassis.leida = common.leida;
+    chassis.pos = common.pos;
     key_to_chassis(&chassis);
     joy_to_mps(&chassis);
     receive_chassis(&chassis);
@@ -317,6 +328,10 @@ void Status_Task(void *argument)
         Send_to_Cup();
         Send_to_Final();
         Status_ApplyGpio();
+        taskENTER_CRITICAL();
+        status_snapshot = common;
+        snapshot_ready = 1U;
+        taskEXIT_CRITICAL();
         tick += 2U;
         osDelayUntil(tick);
     }

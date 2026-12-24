@@ -5,6 +5,8 @@
 
 extern CAN_HandleTypeDef hcan1;
 
+volatile uint32_t can_flag = 0;
+
 static HAL_StatusTypeDef Can_Transmit(CAN_HandleTypeDef *hcan, uint8_t header,
                                       uint32_t id, const uint8_t *data,
                                       uint8_t length);
@@ -120,4 +122,5 @@ void Chassis_rx(CAN_RxHeaderTypeDef *header, uint8_t data[8])
     chassis_target_speed.vx = (float)raw_vx / 1000.0f;
     chassis_target_speed.vy = (float)raw_vy / 1000.0f;
     chassis_target_speed.vw = (float)raw_w / 1000.0f;
+    can_flag = HAL_GetTick();
 }

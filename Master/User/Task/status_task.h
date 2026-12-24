@@ -22,8 +22,7 @@ typedef struct
     remote_t remote; /* 遥控器输入数据 */
     chassis_speed_t target_speed; /* 底盘目标速度 */
     chassis_speed_t current_speed; /* 底盘当前速度 */
-    chassis_walk_t chassis_walk; /* 对应任务消息数据 */
-    chassis_walk_t leida; /* 结构体字段运行参数 */
+    chassis_pos_t pos; /* 结构体字段运行参数 */
     chassis_to_status_t chassis_status; /* 对应任务消息数据 */
     float target_yaw; /* 底盘目标或当前航向角 */
     float current_yaw; /* 底盘目标或当前航向角 */
@@ -32,15 +31,16 @@ typedef struct
     uint32_t sequence; /* 消息序号，用于检测更新 */
 } status_common_t;
 
+uint8_t Status_GetSnapshot(status_common_t *snapshot);
+
 struct send_to_chassis_t
 {
     float dt35_right; /* 测距传感器对应方向距离 */
     float dt35_front; /* 测距传感器对应方向距离 */
     remote_t remote; /* 遥控器输入数据 */
     chassis_speed_t target_speed; /* 底盘目标速度 */
-    chassis_walk_t chassis_walk; /* 对应任务消息数据 */
-    chassis_walk_t leida; /* 结构体字段运行参数 */
     chassis_speed_t current_speed; /* 底盘当前速度 */
+    chassis_pos_t pos; /* 结构体字段运行参数 */
     float leg_wheel_speed; /* 底盘支腿动作状态 */
     float target_yaw; /* 底盘目标或当前航向角 */
     float current_yaw; /* 底盘目标或当前航向角 */

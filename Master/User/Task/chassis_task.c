@@ -3,7 +3,8 @@
 #include "guangdian.h"                                                                                                                                                                                                                                              
 #include "chassis.h"                                                                                                                                                                                                                                                
 #include "path_follow.h"                                                                                                                                                                                                                                                
-#include "math.h"                                                                                                                                                                                                                                               
+#include "math.h"                     
+#include "br_protocol.h"                                                                                                                                                                                                                          
 #include "board_can.h"                                                                                                                                                                                                                                              
 #include "mins_imu.h"                                                                                                                                                                                                                                               
 #include "fdcan.h"                                                                                                                                                                                                                                              
@@ -42,9 +43,6 @@ void Chassis_Task_(void *argument)
         {
             if (PC3 != 0U)
             {
-                /* 自动路径正在输出平移速度时由 auto_path() 接管，摇杆不参与；
-                   自动路径没有输出平移速度（无路径、路径已完成或未吸附到路径）时，
-                   保留摇杆速度，由摇杆控制底盘。 */
                 float joystick_vx = status.target_speed.vx;
                 float joystick_vy = status.target_speed.vy;
 
@@ -61,16 +59,16 @@ void Chassis_Task_(void *argument)
             leg_task(&status.target_speed, &status.leg_wheel_speed);
             M2006_wheel_ctrl(status.leg_wheel_speed);
 
-            if(status.chassis_emmergency_stop == 0)
+            if(status.chassis_emmergency_stop == 1 || g_br_pose.valid ==0)
+            {
+                chassis_speed_t stop = { .vx = 0.0f, .vy = 0.0f, .vw = 0.0f };
+                Chassis_SendSpeed(&hfdcan1, &stop);
+            }
+            else
             {
                 World_Change(&status);
                 if (PA0 && dt35_data.left_distance/1000.0f <= 0.5f)    status.target_speed.vy = -PID_Calc(&dt35_pid, 0.2f, dt35_data.left_distance/1000.0f,0.002f);
                 Chassis_SendSpeed(&hfdcan1, &status.target_speed);
-            }
-            else 
-            {
-                chassis_speed_t stop = { .vx = 0.0f, .vy = 0.0f, .vw = 0.0f };
-                Chassis_SendSpeed(&hfdcan1, &stop);
             }
             chassis_data_ = status;
             if (osMessageQueuePut(ChassisToStatus_QueueHandle, &chassis_status, 0U, 1U) == osOK)
@@ -95,7 +93,7 @@ void World_Change(send_to_chassis_t *send )
 
 static void auto_path_follow(send_to_chassis_t *status, path_name_e path)
 {
-    PathFollow_Calc(&br_path[path], status->leida.x, status->leida.y,
+    PathFollow_Calc(&br_path[path], status->pos.x, status->pos.y,
                     &status->target_speed);
     
     if (br_path[path].finished && fabsf(PathFollow_WrapPi((status->current_yaw) - PathFollow_WrapPi(chassis_status.target_yaw))) < 0.05f)
@@ -274,6 +272,14 @@ void auto_path(send_to_chassis_t *status)
                 chassis_status.path_flag = RUN_ROLL;
             }
             break;
+        case L2_OPP_R: // 二层右侧对位路径
+            auto_path_follow(status, L2_OPP_R);
+            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[L2_OPP_R]);
+            break;
+        case L2_OPP_L: // 二层左侧对位路径
+            auto_path_follow(status, L2_OPP_L);
+            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[L2_OPP_L]);
+            break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
             chassis_status.path_flag = STOP_ROLL;
@@ -317,7 +323,7 @@ bool duikuai(send_to_chassis_t *s)
 
 bool M2006_Auto_Move(send_to_chassis_t *status,float target, float *ctrl)
 {
-     *ctrl = PID_Calc(&M2006_pid,target,status->leida.y,0.002f);
-    if(fabsf(status->leida.y - target) <= 0.01) return 1;
+     *ctrl = PID_Calc(&M2006_pid,target,status->pos.y,0.002f);
+    if(fabsf(status->pos.y - target) <= 0.01) return 1;
     else return 0;
 }

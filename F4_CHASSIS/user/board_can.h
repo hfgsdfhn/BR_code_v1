@@ -40,6 +40,8 @@ extern uint8_t dji_lift_mode;
 extern uint8_t dji_action_mode;
 extern float dji_target_speed;
 
+extern volatile uint32_t can_flag;
+
 /* 底盘CAN接收 */
 void Chassis_rx(CAN_RxHeaderTypeDef *header, uint8_t data[8]);
 
