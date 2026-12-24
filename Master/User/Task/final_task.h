@@ -12,7 +12,6 @@ typedef enum { PD13_FIRST_PRESS = 0U /* 第一次 PD13 按键 */, PD13_SECOND_PR
 typedef enum { PD15_FIRST_PRESS = 0U /* PD15 按键 */ } pd15_stage_e;
 typedef enum { PD10_1_FIRST_PRESS = 0U /* 第一次 PD10 按键 */, PD10_1_SECOND_PRESS /* 第二次 PD10 按键 */ } pd10_1_stage_e;
 typedef enum { PA11_FIRST_PRESS = 0U, PA11_SECOND_PRESS } pa11_stage_e;
-typedef enum { PD11_1_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_1_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_1_stage_e;
 typedef enum { PA8_FIRST_PRESS = 0U, PA8_SECOND_PRESS } pa8_stage_e;
 typedef enum
 {
@@ -24,22 +23,6 @@ typedef enum
     FINAL_FIRST_FLOW_MOTOR1,
     FINAL_FIRST_FLOW_PD14_WAIT
 } final_first_flow_e;
-typedef final_first_flow_e pd13_first_flow_e;
-typedef final_first_flow_e pa12_first_flow_e;
-#define PD13_FIRST_FLOW_IDLE FINAL_FIRST_FLOW_IDLE
-#define PD13_FIRST_FLOW_PATH1 FINAL_FIRST_FLOW_PATH1
-#define PD13_FIRST_FLOW_PREPARE1 FINAL_FIRST_FLOW_PREPARE1
-#define PD13_FIRST_FLOW_WAIT_SECOND FINAL_FIRST_FLOW_WAIT_SECOND
-#define PD13_FIRST_FLOW_WAIT_SECOND2 FINAL_FIRST_FLOW_WAIT_SECOND2
-#define PD13_FIRST_FLOW_MOTOR1 FINAL_FIRST_FLOW_MOTOR1
-#define PD13_FIRST_FLOW_PD14_WAIT FINAL_FIRST_FLOW_PD14_WAIT
-#define PA12_FIRST_FLOW_IDLE FINAL_FIRST_FLOW_IDLE
-#define PA12_FIRST_FLOW_PATH1 FINAL_FIRST_FLOW_PATH1
-#define PA12_FIRST_FLOW_PREPARE1 FINAL_FIRST_FLOW_PREPARE1
-#define PA12_FIRST_FLOW_WAIT_SECOND FINAL_FIRST_FLOW_WAIT_SECOND
-#define PA12_FIRST_FLOW_WAIT_SECOND2 FINAL_FIRST_FLOW_WAIT_SECOND2
-#define PA12_FIRST_FLOW_MOTOR1 FINAL_FIRST_FLOW_MOTOR1
-#define PA12_FIRST_FLOW_PD14_WAIT FINAL_FIRST_FLOW_PD14_WAIT
 
 
 typedef enum
@@ -270,7 +253,6 @@ extern osThreadId_t SuctionCup_TaskHandle; /* 夹持或吸盘控制状态 */
 extern osThreadId_t Arm_TaskHandle; /* 机械臂对应关节控制参数 */
 extern osThreadId_t Chassis_TaskHandle; /* 与 Chassis_TaskHandle 对应的控制或状态参数 */
 extern send_to_final_t g_final_state; /* 与 g_final_state 对应的控制或状态参数 */
-extern volatile uint8_t final_depth_block_detected; /* 与 final_depth_block_detected 对应的控制或状态参数 */
 extern volatile uint8_t final_chassis_approach_active; /* 功能使能或流程状态标志 */
 extern volatile float g_camera_sky_target_offset_cm[2][3]; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 extern volatile float g_camera_sky_z_descent_speed_cm_s; /* 相机目标下降速度，单位厘米每秒 */
@@ -288,16 +270,11 @@ void Final_Task(void *argument);
 #define final_pd13_zero_pose arm_pose_pd14
 
 #define FINAL_ROOT_ROTATE_JOINT    ARM_JOINT_ROTATION /* 机械臂对应关节控制参数 */
-#define FINAL_PA11_ROOT_FIRST_DEG  180.0f /* 机械臂对应关节控制参数 */
-#define FINAL_PA11_ROOT_SECOND_DEG 0.0f /* 机械臂对应关节控制参数 */
-#define FINAL_PA12_ROOT_FIRST_DEG  90.0f /* 机械臂对应关节控制参数 */
-#define FINAL_PA12_ROOT_SECOND_DEG 270.0f /* 机械臂对应关节控制参数 */
-#define FINAL_PA12_ROOT_THIRD_DEG  90.0f /* 机械臂对应关节控制参数 */
 
-#define FINAL_BLOCK_PULSE_MS  250U /* 放地块到对应区域时的吸盘吹气时间 */
 #define FINAL_SKY_VI_MS  50U /* 取天块视觉识别时间 */
-#define FINAL_PD13_VALVE_PULSE_MS  40U /* 放天块到塔上时吸盘吹气时间 */
 #define FINAL_LASER_STABLE_MS 500U /* 激光连续高电平稳定时间 */
+#define FINAL_BLOCK_PULSE_MS  250U /* 放地块到对应区域时的吸盘吹气时间 */
+#define FINAL_PD13_VALVE_PULSE_MS  40U /* 放天块到塔上时吸盘吹气时间 */
 
 
 #endif
