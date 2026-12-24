@@ -1134,6 +1134,13 @@ void SuctionCup_Service(void)
         suction_target[dcup][2U] = M3508_STARTUP_HOLD_DEG;
     m3508_zero_complete_previous = m3508_dcup[0].startup_zero_complete;
 
+    if (cup_act_step == 1U && pd13_prepare_pending &&
+        Cup_Reached(5.0f, 125.0f, 99.0f, 94.0f))
+    {
+        pd13_prepare_pending = false;
+        pd13_prepare_done = true;
+    }
+
     if (drive_allowed && cup_act_step == 1U &&
         !pd13_prepare_pending)
     {
