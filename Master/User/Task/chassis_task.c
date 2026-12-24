@@ -1,16 +1,16 @@
 ﻿#include "chassis_task.h"
-#include "status_task.h"                                                                                                                                                                                                                                                
-#include "guangdian.h"                                                                                                                                                                                                                                              
+#include "status_task.h"                            
+#include "guangdian.h"                      
 #include "chassis.h"                                                                                                                                                                                                                                                
-#include "path_follow.h"                                                                                                                                                                                                                                                
-#include "math.h"                     
+#include "path_follow.h"                                                                                                                                                                                                                                                                                                                                                                                                                               
+#include "math.h"                                                                                                                                                                                                                                                                                                                   
 #include "br_protocol.h"                                                                                                                                                                                                                          
-#include "board_can.h"                                                                                                                                                                                                                                              
-#include "mins_imu.h"                                                                                                                                                                                                                                               
-#include "fdcan.h"                                                                                                                                                                                                                                              
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    
+#include "board_can.h"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+#include "mins_imu.h"                                                                                                                                                                                                                                                                     
+#include "fdcan.h"                                                                                                                                                                                                                                                                  
+
 send_to_chassis_t chassis_data_;                                                                                                                                                                                                                                                
-chassis_to_status_t chassis_status;                                                                                                                                                                                                                                             
+chassis_to_status_t chassis_status;                                                                                                                                                                                                                                                               
 static uint8_t is_l2_up;
 static uint8_t is_l2_down;
 uint8_t dji_flag = 1;   //调试用                                                                                                                                                                                                                                                
@@ -18,10 +18,10 @@ uint8_t dji_flag = 1;   //调试用
 osMessageQueueId_t ChassisToStatus_QueueHandle;
 
 osStatus_t Chassis_StatusQueueInit(void)
-{
+{                   
     if (ChassisToStatus_QueueHandle == NULL)
-    {
-        ChassisToStatus_QueueHandle = osMessageQueueNew(1,sizeof(chassis_to_status_t), NULL);
+    {                           
+        ChassisToStatus_QueueHandle = osMessageQueueNew(1,sizeof(chassis_to_status_t), NULL);           
     }
     return (ChassisToStatus_QueueHandle != NULL) ? osOK : osError;
 }
@@ -59,7 +59,7 @@ void Chassis_Task_(void *argument)
             leg_task(&status.target_speed, &status.leg_wheel_speed);
             M2006_wheel_ctrl(status.leg_wheel_speed);
 
-            if(status.chassis_emmergency_stop == 1 || g_br_pose.valid ==0)
+            if(status.chassis_emmergency_stop == 1 || (g_br_pose.valid ==0 && !PC3))
             {
                 chassis_speed_t stop = { .vx = 0.0f, .vy = 0.0f, .vw = 0.0f };
                 Chassis_SendSpeed(&hfdcan1, &stop);
