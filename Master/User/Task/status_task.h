@@ -28,6 +28,7 @@ typedef struct
     float current_yaw; /* 底盘目标或当前航向角 */
     float stp23l_up_distance_cm; /* STP-23L 升降距离参数 */
     float stp23l_down_distance_cm; /* STP-23L 升降距离参数 */
+    uint8_t upper_load;
     uint32_t sequence; /* 消息序号，用于检测更新 */
 } status_common_t;
 

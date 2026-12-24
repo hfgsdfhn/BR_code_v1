@@ -41,7 +41,7 @@ void Chassis_Task_(void *argument)
         send_to_chassis_t status;
         if (osMessageQueueGet(Chassis_QueueHandle, &status, NULL, 0U) == osOK)
         {
-            if (PC3 != 0U)
+            if (PC3)
             {
                 float joystick_vx = status.target_speed.vx;
                 float joystick_vy = status.target_speed.vy;
@@ -59,7 +59,7 @@ void Chassis_Task_(void *argument)
             leg_task(&status.target_speed, &status.leg_wheel_speed);
             M2006_wheel_ctrl(status.leg_wheel_speed);
 
-            if(status.chassis_emmergency_stop == 1 || (g_br_pose.valid ==0 && !PC3))
+            if(status.chassis_emmergency_stop == 1 || (g_br_pose.valid ==0 && PC3))
             {
                 chassis_speed_t stop = { .vx = 0.0f, .vy = 0.0f, .vw = 0.0f };
                 Chassis_SendSpeed(&hfdcan1, &stop);

@@ -127,7 +127,8 @@ static void W5500_BuildCommonFrame(const status_common_t *s, uint32_t sequence, 
     W5500_WriteFloat32BE(&frame[83], s->stp23l_up_distance_cm);
     W5500_WriteFloat32BE(&frame[87], s->stp23l_down_distance_cm);
     W5500_WriteU32BE(&frame[91], s->sequence);
-    W5500_WriteU32BE(&frame[95], BR_Crc32(frame, 95U));
+    frame[95] = s->upper_load;
+    W5500_WriteU32BE(&frame[96], BR_Crc32(frame, 96U));
 }
 
 static void W5500_SendStatusFrames(void)
