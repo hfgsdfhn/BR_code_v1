@@ -1,4 +1,4 @@
-﻿#include "upper.h"
+#include "upper.h"
 #include "cup_config.h"
 #include "cup_task.h"
 #include "arm_task.h"
@@ -696,7 +696,23 @@ static bool Upper_ArmTemperatureOverLimit(unsigned arm)
            j4310->feedback.mos_temperature > ARM_OVERTEMP_TRIP_TEMPERATURE_C ||
            j4310->feedback.rotor_temperature > ARM_OVERTEMP_TRIP_TEMPERATURE_C ||
            (arm == ARM_RARM_INDEX && rs01->temperature_c > ARM_OVERTEMP_TRIP_TEMPERATURE_C);
-}static void Upper_ApplyRecoveryState(unsigned arm, bool active)
+}
+
+static void Upper_SyncArmEnableMode(bool enabled)
+{
+    for (unsigned arm = 0U; arm < 2U; ++arm)
+    {
+        for (unsigned joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        {
+            if (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT)
+                arm_mode[arm][joint] = enabled ? ARM_MODE_POSITION : ARM_MODE_DAMPING;
+            else
+                arm_mode[arm][joint] = enabled ? ARM_MODE_MIT : ARM_MODE_DAMPING;
+        }
+    }
+}
+
+static void Upper_ApplyRecoveryState(unsigned arm, bool active)
 {
     rs00_t *rs00 = arm == ARM_LARM_INDEX ? rs00_larm : rs00_rarm;
     rs05_t *rs05 = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
@@ -776,6 +792,8 @@ static void apply_arm_motor(void *motor, unsigned arm, arm_joint_t joint, float 
     }
 }
 void Upper_Service(uint32_t now) {
+  static bool previous_control_requested;
+  static bool control_request_initialized;
   Upper_ApplyTrajectoryTimes();
   float dt =
       last_service_tick == 0U ? 0.002f : (now - last_service_tick) * 0.001f;
@@ -801,6 +819,12 @@ void Upper_Service(uint32_t now) {
       Upper_ZeroCalibrationRequest(a, zero_joint);
   {
     bool control_requested = arm_enable != 0U;
+    if (!control_request_initialized || previous_control_requested != control_requested)
+    {
+      Upper_SyncArmEnableMode(control_requested);
+      previous_control_requested = control_requested;
+      control_request_initialized = true;
+    }
     for (a = 0U; a < 2U; a++) {
     bool root_enabled = control_requested &&
                          arm_joint_zero_calibration[a][ARM_JOINT_ROOT] == 0U;
