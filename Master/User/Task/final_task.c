@@ -1021,7 +1021,7 @@ static void Final_ProcessPD11(void)
             }
             break;
         case PD11_FLOW_RETURN:
-            if ((int32_t)(HAL_GetTick() - pd11_wait_deadline) >= 0)
+            if ((int32_t)(HAL_GetTick	 - pd11_wait_deadline) >= 0)
             {
                 Cup_SetTarget(5.0f, 545.0f, 99.0f, 94.0f);
                 pd11_stage = PD11_FIRST_PRESS;

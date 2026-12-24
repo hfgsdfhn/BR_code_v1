@@ -75,6 +75,7 @@ extern volatile float stp23l_down_distance_cm; /* 杯体机构执行器控制参
 
 void UStp23lRx(const uint8_t *data, uint16_t size);
 void DStp23lRx(const uint8_t *data, uint16_t size);
+bool Cup_ServiceStp23lDistance(void);
 
 void Cup_ResetAction(void);
 extern volatile uint8_t stp23l_state; /* 杯体机构执行器控制参数 */
