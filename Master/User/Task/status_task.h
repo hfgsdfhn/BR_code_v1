@@ -31,6 +31,8 @@ typedef struct
     uint32_t sequence; /* 消息序号，用于检测更新 */
 } status_common_t;
 
+uint8_t Status_GetSnapshot(status_common_t *snapshot);
+
 struct send_to_chassis_t
 {
     float dt35_right; /* 测距传感器对应方向距离 */

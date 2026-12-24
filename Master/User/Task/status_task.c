@@ -1,4 +1,6 @@
 #include "status_task.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "bsp_can.h"
 #include "mins_imu.h"
 #include "board_can.h"
@@ -35,6 +37,20 @@ volatile uint8_t gpio_pc8 = 0U; /* PC8 引脚输出状态 */
 
 static uint32_t status_sequence; /* 通信或动作状态序号，用于检测消息新旧和流程推进 */
 static bool planned_yaw_initialized; /* 底盘规划航向角初始化状态 */
+
+static status_common_t status_snapshot;
+static uint8_t snapshot_ready;
+
+/* 只在复制时保护快照，网口组帧和发送不占用临界区。 */
+uint8_t Status_GetSnapshot(status_common_t *snapshot)
+{
+    uint8_t ready;
+    taskENTER_CRITICAL();
+    ready = snapshot_ready;
+    *snapshot = status_snapshot;
+    taskEXIT_CRITICAL();
+    return ready;
+}
 
 status_common_t common = {
     .chassis_status = {
@@ -112,10 +128,10 @@ void Queue_Init(void)
 
 void motor_to_world_speed(DJI_Board *real, status_common_t * common)
 {
-    float w0 = real->wheel_speed_mps[0]; /* 按索引存储的 wheel_speed_mps 数据数组 */
-    float w1 = real->wheel_speed_mps[1]; /* 按索引存储的 wheel_speed_mps 数据数组 */
-    float w2 = -real->wheel_speed_mps[2]; /* 按索引存储的 wheel_speed_mps 数据数组 */
-    float w3 = -real->wheel_speed_mps[3]; /* 按索引存储的 wheel_speed_mps 数据数组 */
+    float w0 = real->wheel_speed_mps[0]; 
+    float w1 = real->wheel_speed_mps[1]; 
+    float w2 = -real->wheel_speed_mps[2];
+    float w3 = -real->wheel_speed_mps[3];
 
     common->current_speed.vx = (w0 + w1 + w2 + w3) / (4.0f) * 1.414f;
     common->current_speed.vy = -(w0 - w1 - w2 + w3) / (4.0f) * 1.414f;
@@ -312,6 +328,10 @@ void Status_Task(void *argument)
         Send_to_Cup();
         Send_to_Final();
         Status_ApplyGpio();
+        taskENTER_CRITICAL();
+        status_snapshot = common;
+        snapshot_ready = 1U;
+        taskEXIT_CRITICAL();
         tick += 2U;
         osDelayUntil(tick);
     }
