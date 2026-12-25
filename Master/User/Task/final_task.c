@@ -530,38 +530,26 @@ static void Final_ProcessPAFirstPress(bool pressed, uint32_t flow, uint32_t *dea
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
             {
                 path_name = DUI_KUAI_DADI;
-                stp23l_state = 0U;
                 *next_flow = 4U;
             }
             break;
         case 4U:
-            if (g_final_state.is_path_finish == DUI_KUAI_DADI)
-            {
-                stp23l_state = 0U;
-                *next_flow = 5U;
-            }
-            break;
-        case 5U:
-            if (Cup_ServiceStp23lDistance())
-                *next_flow = 6U;
-            break;
-        case 6U:
             if (pressed)
             {
                 gpio_pd3 = 1U;
                 *deadline = HAL_GetTick() + 200U;
-                *next_flow = 7U;
+                *next_flow = 5U;
             }
             break;
-        case 7U:
+        case 5U:
             if ((int32_t)(HAL_GetTick() - *deadline) >= 0)
             {
                 suction_target[ucup][2U] = 78.0f;
                 *deadline = HAL_GetTick() + 500U;
-                *next_flow = 8U;
+                *next_flow = 6U;
             }
             break;
-        case 8U:
+        case 6U:
             if ((int32_t)(HAL_GetTick() - *deadline) >= 0)
             {
                 suction_target[dcup][2U] = 600.0f;
@@ -935,19 +923,8 @@ static void Final_ProcessPD11(void)
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
             {
                 path_name = DUI_KUAI_DADI;
-                pd11_flow = PD11_FLOW_WAIT_DUI;
-            }
-            break;
-        case PD11_FLOW_WAIT_DUI:
-            if (g_final_state.is_path_finish == DUI_KUAI_DADI)
-            {
-                stp23l_state = 0U;
-                pd11_flow = PD11_FLOW_STP23L;
-            }
-            break;
-        case PD11_FLOW_STP23L:
-            if (Cup_ServiceStp23lDistance())
                 pd11_flow = PD11_FLOW_WAIT_SECOND;
+            }
             break;
         case PD11_FLOW_WAIT_SECOND:
             if (pd11_pressed)
@@ -1101,19 +1078,8 @@ static void Final_ProcessPD12(void)
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
             {
                 path_name = DUI_KUAI_DADI;
-                pd12_flow = PD12_FLOW_WAIT_DUI;
-            }
-            break;
-        case PD12_FLOW_WAIT_DUI:
-            if (g_final_state.is_path_finish == DUI_KUAI_DADI)
-            {
-                stp23l_state = 0U;
-                pd12_flow = PD12_FLOW_STP23L;
-            }
-            break;
-        case PD12_FLOW_STP23L:
-            if (Cup_ServiceStp23lDistance())
                 pd12_flow = PD12_FLOW_WAIT_SECOND;
+            }
             break;
         case PD12_FLOW_WAIT_SECOND:
             if (pd12_pressed)
