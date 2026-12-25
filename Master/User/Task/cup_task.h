@@ -79,6 +79,10 @@ bool Cup_ServiceStp23lDistance(void);
 
 void Cup_ResetAction(void);
 extern volatile uint8_t stp23l_state; /* 杯体机构执行器控制参数 */
+extern volatile uint8_t cup_act_step; /* 杯体机构执行器控制参数 */
+extern volatile bool cup_drive_allowed; /* 杯体机构驱动是否允许 */
+extern volatile bool pd13_prepare_done; /* 功能使能或流程状态标志 */
+extern volatile bool pd13_prepare_pending; /* 功能使能或流程状态标志 */
 extern bool stp23l_started[2]; /* 功能使能或流程状态标志 */
 extern bool stp23l_done[2]; /* 功能使能或流程状态标志 */
 void Cup_ServiceLFirstCatchStp23l(void);

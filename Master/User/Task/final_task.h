@@ -31,6 +31,8 @@ typedef enum
     PD11_FLOW_PATH1, /* 路径执行阶段 */
     PD11_FLOW_PREPARE1, /* 流程准备阶段 */
     PD11_FLOW_CATCH1, /* 抓取动作阶段 */
+    PD11_FLOW_WAIT_DUI, /* 等待堆块路径完成 */
+    PD11_FLOW_STP23L, /* 执行 STP23L 流程 */
     PD11_FLOW_MOTOR1, /* 电机动作阶段 */
     PD11_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
     PD11_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */
@@ -54,6 +56,8 @@ typedef enum
     PD12_FLOW_PATH1, /* 路径执行阶段 */
     PD12_FLOW_PREPARE1, /* 流程准备阶段 */
     PD12_FLOW_CATCH1, /* 抓取动作阶段 */
+    PD12_FLOW_WAIT_DUI, /* 等待堆块路径完成 */
+    PD12_FLOW_STP23L, /* 执行 STP23L 流程 */
     PD12_FLOW_MOTOR1, /* 电机动作阶段 */
     PD12_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
     PD12_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */

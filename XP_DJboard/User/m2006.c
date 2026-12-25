@@ -18,6 +18,33 @@ static uint16_t M2006_ReadU16(const uint8_t *data)
     return ((uint16_t)data[0] << 8U) | data[1];
 }
 
+static int32_t M2006_ResolveEncoderDelta(int32_t raw_delta,
+                                         int16_t speed_rpm,
+                                         int16_t previous_speed_rpm,
+                                         uint32_t elapsed_ms)
+{
+    float expected;
+    int32_t wraps;
+
+    if ((elapsed_ms > 0U) && (elapsed_ms <= M2006_ENCODER_MAX_FRAME_GAP_MS))
+    {
+        expected = ((float)speed_rpm + (float)previous_speed_rpm) * 0.5f *
+                   (M2006_ENCODER_COUNT / 60.0f) * ((float)elapsed_ms / 1000.0f);
+        wraps = (int32_t)lroundf((expected - (float)raw_delta) / M2006_ENCODER_COUNT);
+        if (wraps > M2006_ENCODER_MAX_WRAPS)
+            wraps = M2006_ENCODER_MAX_WRAPS;
+        else if (wraps < -M2006_ENCODER_MAX_WRAPS)
+            wraps = -M2006_ENCODER_MAX_WRAPS;
+        return raw_delta + wraps * (int32_t)M2006_ENCODER_COUNT;
+    }
+
+    if (raw_delta > 4096)
+        raw_delta -= (int32_t)M2006_ENCODER_COUNT;
+    else if (raw_delta < -4096)
+        raw_delta += (int32_t)M2006_ENCODER_COUNT;
+    return raw_delta;
+}
+
 static float M2006_Abs(float value)
 {
     return (value < 0.0f) ? -value : value;
@@ -234,6 +261,7 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     int32_t difference;
     bool first_feedback;
     bool feedback_needs_reanchor;
+    uint32_t elapsed_ms;
 
     if (motor == NULL || frame == NULL || frame->hcan != motor->hcan ||
         frame->id_type != CAN_ID_STD || (frame->id != (0x200U + motor->id)) ||
@@ -251,14 +279,18 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     motor->temperature_c = frame->data[6];
     motor->feedback_age_cycles = 0U;
 
+    elapsed_ms = frame->timestamp_ms - motor->last_feedback_timestamp_ms;
+    if (motor->received && elapsed_ms > M2006_ENCODER_MAX_FRAME_GAP_MS)
+        feedback_needs_reanchor = true;
     difference = (int32_t)motor->encoder - motor->last_encoder;
-    if (difference > 4096)
+    difference = M2006_ResolveEncoderDelta(difference, motor->speed_rpm,
+                                           motor->last_speed_rpm, elapsed_ms);
+
+    /* 反馈中断期间无法知道转子实际走过的角度，恢复反馈时重新锚定当前编码器值。 */
+    if (feedback_needs_reanchor)
     {
-        difference -= 8192;
-    }
-    else if (difference < -4096)
-    {
-        difference += 8192;
+        motor->last_encoder = motor->encoder;
+        difference = 0;
     }
 
     if (!motor->received)
@@ -287,6 +319,8 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
         }
     }
     motor->last_encoder = motor->encoder;
+    motor->last_speed_rpm = motor->speed_rpm;
+    motor->last_feedback_timestamp_ms = frame->timestamp_ms;
     motor->position_rad = motor->direction * (float)motor->total_encoder * TWO_PI /
                           (M2006_ENCODER_COUNT * M2006_REDUCTION_RATIO);
     motor->speed_rad_s =

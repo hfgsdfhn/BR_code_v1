@@ -332,8 +332,15 @@ bool M2006_OnFrame(m2006_t *motor,
     difference = M2006_ResolveEncoderDelta(difference, motor->speed_rpm, motor->last_speed_rpm, dt_s);
     if ((difference > 4096) || (difference < -4096))
     {
-        /* 这一帧的真实位移超过半圈，旧算法在这里会静默丢/多累加一圈。 */
+        /* 这一帧的真实位移超过半圈，记录一次可能的编码器别名事件。 */
         motor->encoder_alias_events++;
+    }
+
+    /* 断线期间无法知道转子实际走过的角度，恢复反馈时重新锚定当前编码器值。 */
+    if (feedback_needs_reanchor)
+    {
+        motor->last_encoder = motor->encoder;
+        difference = 0;
     }
 
     if (!motor->received)

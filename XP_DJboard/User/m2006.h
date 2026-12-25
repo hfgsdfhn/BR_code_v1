@@ -26,6 +26,8 @@
 #define M2006_ZERO_STABLE_FRAMES 20U       /* 10 consecutive feedback frames with unchanged encoder */
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_ZERO_MAX_SPEED_RPM 30
+#define M2006_ENCODER_MAX_WRAPS 10
+#define M2006_ENCODER_MAX_FRAME_GAP_MS 50U
 #define RPM_TO_RAD_S 0.10471975512f
 #define TWO_PI 6.28318530718f
 
@@ -49,9 +51,11 @@ typedef struct
     uint16_t encoder;
     uint16_t last_encoder;
     int32_t total_encoder;
+    uint32_t last_feedback_timestamp_ms;
     float output_ratio;
     float max_output_angle_deg; /* Zero disables the post-calibration travel limit. */
     int16_t speed_rpm;
+    int16_t last_speed_rpm;
     int16_t current_raw;
     uint8_t temperature_c; /* Motor temperature reported in feedback byte 6. */
     float position_rad;
