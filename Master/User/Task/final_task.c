@@ -1185,7 +1185,7 @@ static void Final_ProcessPD12(void)
         case PD12_FLOW_RETURN2:
             if ((int32_t)(HAL_GetTick() - pd12_wait_deadline) >= 0)
             {
-                Cup_SetTarget(10.0f, 10.0f, 99.0f, 94.0f);
+                Cup_SetTarget(10.0f, 125.0f, 99.0f, 94.0f);
                 pd12_stage = PD12_FIRST_PRESS;
                 pd12_flow = PD12_FLOW_IDLE;
                 active_key = AUTO_KEY_NONE;

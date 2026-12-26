@@ -47,10 +47,10 @@ static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂
 #define BR_WRIST_KD 1.5f /* 腕部关节 MIT KD 增益 */
 #define BR_ROTATION_KP 50.0f /* 旋转关节 MIT KP 增益 */
 #define BR_ROTATION_KD 5.0f /* 旋转关节 MIT KD 增益 */
-#define BR_ROOT_M2006_POSITION_KP 70.247779608f /* 根部 M2006 位置环 KP 增益 */
-#define BR_ROOT_M2006_POSITION_KI 50.359877560f /* 根部 M2006 位置环 KI 增益 */
+#define BR_ROOT_M2006_POSITION_KP 80.247779608f /* 根部 M2006 位置环 KP 增益 */
+#define BR_ROOT_M2006_POSITION_KI 100.359877560f /* 根部 M2006 位置环 KI 增益 */
 #define BR_ROOT_M2006_POSITION_KD 0.0f /* 根部 M2006 位置环 KD 增益 */
-#define BR_ROOT_M2006_SPEED_KP 3.0f /* 根部 M2006 速度环 KP 增益 */
+#define BR_ROOT_M2006_SPEED_KP 2.5f /* 根部 M2006 速度环 KP 增益 */
 #define BR_ROOT_M2006_SPEED_KI 5.0f /* 根部 M2006 速度环 KI 增益 */
 #define BR_ROOT_M2006_SPEED_KD 0.00f /* 根部 M2006 速度环 KD 增益 */
 

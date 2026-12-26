@@ -621,10 +621,10 @@ void Upper_OnFrame(upper_t *upper, const can_frame_t *frame)
         rs00_t *rs00 = a == 0U ? rs00_larm : rs00_rarm;
         rs05_t *rs05 = a == 0U ? &rs05_larm : &rs05_rarm;
         j4310_t *j4310 = a == 0U ? &j4310_larm : &j4310_rarm;
-        if (RS00_OnFrame(&rs00[0], frame)) { arm_feedback_angle[a][ARM_JOINT_SHOULDER] = rs00[0].position * ARM_RAD_TO_DEG * 20.0f / 36.0f; telemetry(&upper->board[a], ARM_JOINT_SHOULDER, rs00[0].position, rs00[0].velocity, rs00[0].torque, rs00[0].temperature_c, rs00[0].fault, now); return; }
-        if (RS00_OnFrame(&rs00[1], frame)) { arm_feedback_angle[a][ARM_JOINT_ELBOW] = rs00[1].position * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ELBOW, rs00[1].position, rs00[1].velocity, rs00[1].torque, rs00[1].temperature_c, rs00[1].fault, now); return; }
-        if (J4310_OnFrame(j4310, frame)) { arm_feedback_angle[a][ARM_JOINT_WRIST] = j4310->feedback.position_rad * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_WRIST, j4310->feedback.position_rad, j4310->feedback.speed_rad_s, j4310->feedback.torque_nm, j4310->feedback.mos_temperature, j4310->feedback.state, now); return; }
-        if (RS05_OnFrame(rs05, frame)) { arm_feedback_angle[a][ARM_JOINT_ROTATION] = rs05->position * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ROTATION, rs05->position, rs05->velocity, rs05->torque, rs05->temperature_c, rs05->fault, now); return; }
+        if (RS00_OnFrame(&rs00[0], frame)) { arm_feedback_angle[a][ARM_JOINT_SHOULDER] = Upper_NormalizeRadians(rs00[0].position) * ARM_RAD_TO_DEG * 20.0f / 36.0f; telemetry(&upper->board[a], ARM_JOINT_SHOULDER, rs00[0].position, rs00[0].velocity, rs00[0].torque, rs00[0].temperature_c, rs00[0].fault, now); return; }
+        if (RS00_OnFrame(&rs00[1], frame)) { arm_feedback_angle[a][ARM_JOINT_ELBOW] = Upper_NormalizeRadians(rs00[1].position) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ELBOW, rs00[1].position, rs00[1].velocity, rs00[1].torque, rs00[1].temperature_c, rs00[1].fault, now); return; }
+        if (J4310_OnFrame(j4310, frame)) { arm_feedback_angle[a][ARM_JOINT_WRIST] = Upper_NormalizeRadians(j4310->feedback.position_rad) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_WRIST, j4310->feedback.position_rad, j4310->feedback.speed_rad_s, j4310->feedback.torque_nm, j4310->feedback.mos_temperature, j4310->feedback.state, now); return; }
+        if (RS05_OnFrame(rs05, frame)) { arm_feedback_angle[a][ARM_JOINT_ROTATION] = Upper_NormalizeRadians(rs05->position) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ROTATION, rs05->position, rs05->velocity, rs05->torque, rs05->temperature_c, rs05->fault, now); return; }
     }
     if (M2006_OnFrame(&m2006_larm, frame))
     {
@@ -945,7 +945,13 @@ void Upper_Service(uint32_t now) {
     else apply_arm_motor(&rs00[0], a, ARM_JOINT_SHOULDER, tau[1]);
     if (!elbow_enabled) RS00_SetTargetBasic(&rs00[1], RS_MODE_DAMPING, 0);
     else apply_arm_motor(&rs00[1], a, ARM_JOINT_ELBOW, tau[2]);
-    if (!wrist_enabled) J4310_SetTargetBasic(j4310, J4310_MODE_DAMPING, 0);
+    if (!wrist_enabled)
+    {
+      /* 禁用机械臂时清除上电保持请求，避免 J4310_Service 将阻尼重新改回 MIT。 */
+      j4310->startup_hold_pending = false;
+      j4310->startup_hold_active = false;
+      J4310_SetTargetBasic(j4310, J4310_MODE_DAMPING, 0);
+    }
     else apply_arm_motor(j4310, a, ARM_JOINT_WRIST, tau[3]);
     if (!rotation_enabled) RS05_SetTargetBasic(rs05, RS_MODE_DAMPING, 0);
     else apply_arm_motor(rs05, a, ARM_JOINT_ROTATION, tau[4]);
