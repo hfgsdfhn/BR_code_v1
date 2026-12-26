@@ -107,6 +107,7 @@ void M2006_StartSoftwareZeroCalibration(m2006_t *motor)
     motor->startup_feedback_stable_frames = 0U;
     motor->zero_stable_frames = 0U;
     motor->startup_zero_speed_sent = false;
+    motor->startup_zero_control_active = false;
     motor->mode = M2006_MODE_STOP;
     motor->target_speed_rad_s = M2006_STARTUP_ZERO_SPEED_RAD_S;
     motor->speed_reference_valid = false;
@@ -311,16 +312,9 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
     }
     if (!first_feedback && motor->startup_zero_calibrating && !motor->startup_zero_speed_sent)
     {
-        if (motor->encoder == motor->last_encoder)
-        {
-            if (motor->startup_feedback_stable_frames < M2006_ZERO_STABLE_FRAMES)
-                motor->startup_feedback_stable_frames++;
-        }
-        else
-        {
-            motor->startup_feedback_stable_frames = 0U;
-        }
-        if (motor->startup_feedback_stable_frames >= M2006_ZERO_STABLE_FRAMES)
+        if (motor->startup_feedback_stable_frames < M2006_ZERO_STARTUP_STABLE_FRAMES)
+            motor->startup_feedback_stable_frames++;
+        if (motor->startup_feedback_stable_frames >= M2006_ZERO_STARTUP_STABLE_FRAMES)
         {
             motor->startup_zero_speed_sent = true;
             motor->zero_stable_frames = 0U;
@@ -329,7 +323,7 @@ bool M2006_OnFrame(m2006_t *motor, const can_frame_t *frame)
             motor->speed_reference_valid = false;
         }
     }
-    else if (motor->startup_zero_calibrating && motor->startup_zero_speed_sent)
+    else if (motor->startup_zero_calibrating && motor->startup_zero_control_active)
     {
         if (motor->encoder == motor->last_encoder)
         {
@@ -616,6 +610,8 @@ int16_t M2006_Calc(m2006_t *motor, float dt_s)
     {
         if (!motor->startup_zero_speed_sent)
             return 0;
+
+        motor->startup_zero_control_active = true;
 
 
         if (motor->zero_stable_frames >= M2006_ZERO_STABLE_FRAMES)

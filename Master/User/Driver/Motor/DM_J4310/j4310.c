@@ -306,7 +306,7 @@ HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
     motor->motor_id = motor_id;
     motor->master_id = master_id;
     motor->direction = (direction < 0) ? -1 : 1;
-    motor->mode = (motor_id == 6U) ? J4310_MODE_MIT : ((arm_enable != 0U) ? J4310_MODE_MIT : J4310_MODE_DAMPING);
+    motor->mode = (arm_enable != 0U) ? J4310_MODE_MIT : J4310_MODE_DAMPING;
     motor->startup_hold_pending = true;
     {
         can_frame_t frame;
@@ -511,7 +511,8 @@ bool J4310_OnFrame(j4310_t *motor,
     {
         J4310_RequestEnable(motor);
     }
-    if (motor->startup_hold_pending && (motor->feedback.state == J4310_STATE_ENABLED))
+    if (motor->startup_hold_pending && (motor->feedback.state == J4310_STATE_ENABLED) &&
+        motor->mode != J4310_MODE_DAMPING)
     {
         /* 上吸盘上电后保持 MIT，并从当前反馈位置规划到 0 度启动位置。 */
         motor->mode = J4310_MODE_MIT;
@@ -815,8 +816,14 @@ void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now)
         motor->feedback.age_cycles++;
     if (motor->feedback.received && motor->feedback.age_cycles > J4310_FEEDBACK_TIMEOUT_CYCLES)
         J4310_RequestEnable(motor);
+    if (motor->mode == J4310_MODE_DAMPING)
+    {
+        motor->startup_hold_pending = false;
+        motor->startup_hold_active = false;
+    }
     if (motor->feedback.received && motor->feedback.state == J4310_STATE_ENABLED &&
-        motor->startup_hold_pending && motor->set_zero_position_request == 0U)
+        motor->startup_hold_pending && motor->set_zero_position_request == 0U &&
+        motor->mode != J4310_MODE_DAMPING)
     {
         motor->mode = J4310_MODE_MIT;
         motor->target_position_rad = J4310_StartupPositionRad(motor);

@@ -345,6 +345,7 @@ static bool SuctionCup_PositionControlAllowed(void)
     {
         if (!pc3_low_mode)
         {
+            /* 自动切换到手动时用当前反馈同步目标，避免机构产生跳变。 */
             for (side = 0U; side < 2U; ++side)
             {
                 for (axis = 0U; axis < 3U; ++axis)
@@ -1121,6 +1122,14 @@ void SuctionCup_Service(void)
     unsigned i;
     volatile bool position_control_allowed;
     volatile bool motors_enabled;
+    static bool previous_service_pc3_low_mode;
+    static bool previous_service_pc3_valid;
+    bool entering_manual_mode;
+
+    entering_manual_mode = previous_service_pc3_valid &&
+                           previous_service_pc3_low_mode && !pc3_low_mode;
+    previous_service_pc3_low_mode = pc3_low_mode;
+    previous_service_pc3_valid = true;
 
     motors_enabled = suction_enable != 0U;
     position_control_allowed = SuctionCup_PositionControlAllowed();
@@ -1168,7 +1177,8 @@ void SuctionCup_Service(void)
         {
             static uint8_t previous_rs05_control_parameter;
 
-            if ((rs05_ucup_control_parameter == 2U) &&
+            if (!entering_manual_mode &&
+                (rs05_ucup_control_parameter == 2U) &&
                 (previous_rs05_control_parameter != 2U))
             {
                 RS05_StartMechanicalZeroCalibration(&rs05_ucup);

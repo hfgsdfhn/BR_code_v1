@@ -25,7 +25,7 @@ volatile int16_t upper_larm_command_current; /* 机械臂对应关节控制参�
 volatile uint32_t upper_larm_command_tick; /* 动作定时基准或截止时间 */
 volatile uint8_t arm_ik_enable[2] = {0U, 0U}; /* 按左右机械臂索引存储的控制状态 */
 volatile uint8_t arm_ik_vertical_enabled[2]; /* 功能使能或流程状态标志 */
-volatile float arm_ik_a4_target_deg[2] = {260.0f, 258.0f}; /* 左右机械臂IK姿态A4目标角，单位度 */
+volatile float arm_ik_a4_target_deg[2] = {260.0f, 251.0f}; /* 左右机械臂IK姿态A4目标角，单位度 */
 volatile float arm_ik_rotation_base_deg[2]; /* 机械臂对应关节控制参数 */
 volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参数 */
 static bool arm_ik_applied_prefer_small[2]; /* 机械臂对应关节控制参数 */
@@ -35,7 +35,7 @@ static volatile uint16_t arm_ik_jog; /* 机械臂对应关节控制参数 */
 static float arm_ik_last_valid_cm[2][3]; /* 按左右机械臂索引存储的控制状态 */
 static bool arm_ik_has_valid_target[2]; /* 执行器目标位置或末端目标坐标 */
 static volatile bool arm_ik_hold_requested[2]; /* 功能使能或流程状态标志 */
-static bool arm_ik_trajectory_bypass[2] = {true, true}; /* IK 控制下是否跳过五次多项式规划 */
+static bool arm_ik_trajectory_bypass[2] = {false, false}; /* IK 控制下是否跳过五次多项式规划 */
 static bool arm_ik_fixed_target[2]; /* 是否锁定一次性IK关节目标 */
 upper_t upper_state;
 Arm_Pos Arm_larm, Arm_rarm;
