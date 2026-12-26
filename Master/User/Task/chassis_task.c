@@ -288,6 +288,22 @@ void auto_path(send_to_chassis_t *status)
                 chassis_status.path_flag = RUN_ROLL;
             }
             break;
+        case L2_OPP_R_BACK: // 二层右侧对位返回路径
+            auto_path_follow(status, L2_OPP_R_BACK);
+            chassis_status.target_yaw = 1.57f;
+            if(br_path[L2_OPP_R_BACK].nearest_index >=4 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
+            break;
+        case L2_OPP_L_BACK: // 二层左侧对位返回路径
+            auto_path_follow(status, L2_OPP_L_BACK);
+            chassis_status.target_yaw = 1.57f;
+            if(br_path[L2_OPP_L_BACK].nearest_index >=4 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
+            break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
             chassis_status.path_flag = STOP_ROLL;

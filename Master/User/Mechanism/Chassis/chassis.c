@@ -91,6 +91,8 @@ void chassis_init()
     PathFollow_Init(&br_path[QIU_BACK],&path_15,PATH_15_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[L2_OPP_R],&path_L2_OPP_R,L2_OPP_R_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[L2_OPP_L],&path_L2_OPP_L,L2_OPP_L_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_OPP_R_BACK],&path_L2_OPP_R_BACK,L2_OPP_R_BACK_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_OPP_L_BACK],&path_L2_OPP_L_BACK,L2_OPP_L_BACK_SIZE, 0.05f,5.0f,1.2f,0.005f);
 }
 
 float Angle_Error(float target, float current)
