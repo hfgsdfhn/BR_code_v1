@@ -413,7 +413,7 @@ static void Upper_ZeroCalibrationRequest(unsigned arm, unsigned joint)
                 RS01_Stop(&rs01_rarm);
                 PID_Reset(&rs01_rarm.cascade_position_pid);
                 PID_Reset(&rs01_rarm.cascade_speed_pid);
-                RS01_StartMechanicalZeroCalibration(&rs01_rarm);
+                RS01_StartSoftwareZeroCalibration(&rs01_rarm);
             }
         }
         else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
@@ -453,7 +453,7 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
     bool pending = false;
     if (joint == ARM_JOINT_ROOT)
     {
-        if (arm == ARM_RARM_INDEX){pending = RS01_IsMechanicalZeroCalibrationPending(&rs01_rarm); at_zero = rs01_rarm.feedback_valid && fabsf(rs01_rarm.single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD;}
+        if (arm == ARM_RARM_INDEX){pending = RS01_IsSoftwareZeroCalibrationPending(&rs01_rarm); at_zero = rs01_rarm.feedback_valid && fabsf(rs01_rarm.position) <= RS01_ZERO_POSITION_TOLERANCE_RAD;}
     }
     else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
     {
@@ -482,7 +482,7 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
         if (joint == ARM_JOINT_ROTATION)
             RS05_CompleteMechanicalZeroCalibration(arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm);
         else if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
-            RS01_CompleteMechanicalZeroCalibration(&rs01_rarm);
+            RS01_CompleteSoftwareZeroCalibration(&rs01_rarm);
         arm_joint_zero_calibration[arm][joint] = 0U;
         zero_calibration_previous[arm][joint] = 0U;
     }

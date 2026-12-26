@@ -8,7 +8,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define RS01_SET_ZERO 6U
 #define RS01_ZERO_POSITION_TOLERANCE_RAD 0.01f
 
 #define RS01_ENABLE 3U
@@ -76,10 +75,9 @@ typedef struct
     volatile float temperature_c;
     volatile uint8_t fault;
     volatile bool feedback_valid;
-    bool mechanical_zero_request;
-    bool zero_disable_sent;
-    bool zero_command_sent;
-    volatile uint32_t zero_retry_tick;
+    bool software_zero_request;
+    bool software_zero_calibrated;
+    float software_zero_position;
     volatile bool feedback_recovery_pending;
     volatile bool enabled;
     volatile uint8_t feedback_state;
@@ -141,9 +139,9 @@ void RS01_Service(rs01_t *motor);
 void RS01_GetPositionDegrees(const rs01_t *motor,
                              volatile float *position_degrees);
 
-void RS01_StartMechanicalZeroCalibration(rs01_t *motor);
-bool RS01_IsMechanicalZeroCalibrationPending(const rs01_t *motor);
-void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor);
+void RS01_StartSoftwareZeroCalibration(rs01_t *motor);
+bool RS01_IsSoftwareZeroCalibrationPending(const rs01_t *motor);
+void RS01_CompleteSoftwareZeroCalibration(rs01_t *motor);
 void RS01_SetTargetMIT(rs01_t *motor, rs_mode_t mode, float tau_nm, float output_degrees);
 #define RS01_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME
 #define RS01_SetTarget(...) RS01_TARGET_SELECT(__VA_ARGS__, RS01_SetTargetMIT, RS01_SetTargetBasic)(__VA_ARGS__)

@@ -88,6 +88,7 @@ typedef struct
     pid_t position_pid;
     pid_t speed_pid;
     m2006_mode_t mode;
+    uint8_t startup_feedback_stable_frames;
     uint8_t zero_stable_frames;
     bool received;
     bool feedback_online;
@@ -96,6 +97,7 @@ typedef struct
     bool trajectory_active;
     bool startup_hold_active;
     bool startup_zero_calibrating;
+    bool startup_zero_speed_sent;
     bool startup_zero_complete;
 } m2006_t;
 
