@@ -153,6 +153,7 @@ void Arm_OnFrame(const can_frame_t *frame)
 void Arm_TaskInit(void)
 {
     memset(&upper_state, 0, sizeof(upper_state));
+    memset((void *)arm_feedback_angle, 0, sizeof(arm_feedback_angle));
     memset((void *)arm_target, 0, sizeof(arm_target));
     memset((void *)br_mit_tau, 0, sizeof(br_mit_tau));
     memset(br_joint_velocity, 0, sizeof(br_joint_velocity));
@@ -439,7 +440,7 @@ static void Arm_StartPowerOnZeroing(void)
         return;
 
     M2006_ResetSoftwareZero(&m2006_larm);
-    RS01_StartMechanicalZeroCalibration(&rs01_rarm);
+    RS01_StartSoftwareZeroCalibration(&rs01_rarm);
     completed = true;
 }
 
@@ -478,6 +479,34 @@ static void Arm_DisableRemoteIK(void)
     Upper_SetArmIKJog(0U, 0U, 0U);
     Arm_AutoExitIK(ARM_LARM_INDEX);
     Arm_AutoExitIK(ARM_RARM_INDEX);
+}
+
+static void Arm_SyncEnableModes(bool enabled)
+{
+    if (br_mutex == NULL)
+        return;
+    osMutexAcquire(br_mutex, osWaitForever);
+    if (enabled)
+    {
+        /* 重新使能时取消残留的 J4310 置零请求，避免置零帧持续覆盖 MIT 控制帧。 */
+        j4310_larm.set_zero_position_request = 0U;
+        j4310_larm.zero_command_sent = false;
+        j4310_rarm.set_zero_position_request = 0U;
+        j4310_rarm.zero_command_sent = false;
+    }
+    for (uint8_t arm = 0U; arm < 2U; ++arm)
+    {
+        for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        {
+            if (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT)
+                arm_mode[arm][joint] = enabled ? ARM_MODE_POSITION : ARM_MODE_DAMPING;
+            else
+                arm_mode[arm][joint] = enabled ? ARM_MODE_MIT : ARM_MODE_DAMPING;
+            if (!enabled)
+                br_mit_tau[arm][joint] = 0.0f;
+        }
+    }
+    osMutexRelease(br_mutex);
 }
 static void Arm_EnableRemoteIK(void)
 {
@@ -821,6 +850,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
                 if ((pressed_keys & (1U << 2)) != 0U)
                 {
                     arm_enable ^= 1U;
+                    Arm_SyncEnableModes(arm_enable != 0U);
                     arm_low_low_mode_enable = arm_enable;
                     if (arm_enable != 0U)
                     {
@@ -871,6 +901,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         if (pressed_keys & (1U << 2))
         {
             arm_enable ^= 1U;
+            Arm_SyncEnableModes(arm_enable != 0U);
             Arm_EnableRemoteIK();
         }
 
@@ -976,6 +1007,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (!pa6_low_mode && (pressed_keys & (1U << 2)) != 0U)
     {
         arm_enable ^= 1U;
+        Arm_SyncEnableModes(arm_enable != 0U);
     }
     if (!pa6_low_mode && !pa5_low_mode)
     {

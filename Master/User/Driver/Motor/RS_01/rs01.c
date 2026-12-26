@@ -1,15 +1,6 @@
 
 #include "rs01.h"
 
-static float RS01_NormalizeAngle(float angle)
-{
-    angle = fmodf(angle + 0.5f * RS01_ANGLE_PERIOD, RS01_ANGLE_PERIOD);
-    if (angle < 0.0f)
-    {
-        angle += RS01_ANGLE_PERIOD;
-    }
-    return angle - 0.5f * RS01_ANGLE_PERIOD;
-}
 #include "bsp_can.h"
 #include "my_main.h"
 #include "quintic_planner.h"
@@ -17,8 +8,6 @@ static float RS01_NormalizeAngle(float angle)
 #include "trapezoid_planner.h"
 #include <math.h>
 #include <string.h>
-
-extern volatile uint8_t arm_enable;
 
 volatile float rs01_trajectory_max_speed_rad_s = 32.9867f;
 volatile float rs01_trajectory_max_acceleration_rad_s2 = 30.0f;
@@ -244,9 +233,11 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->hcan = hcan;
     m->id = id;
     m->direction = (direction < 0) ? -1 : 1;
-    m->mode = (arm_enable != 0U) ? RS_MODE_MIT : RS_MODE_DAMPING;
+    /* 上电先保持当前位置，收到反馈后再建立软件零点。 */
+    m->mode = RS_MODE_DAMPING;
     m->target = 0.0f;
     m->continuous_valid = false;
+    m->software_zero_request = true;
     m->reconnect_retry_tick = HAL_GetTick() - 20U;
     (void)RS01_BuildSpecial(m, RS01_ENABLE);
     return HAL_OK;
@@ -410,7 +401,9 @@ bool RS01_Send(rs01_t *m)
     else if (m->mode == RS_MODE_MIT)
     {
         RS01_ServicePositionTrajectory(m, now);
-        pos = (float)m->direction * m->reference_position;
+        /* 软件零点控制：下发给电机的位置为软件目标叠加软件零点偏移。 */
+        pos = (float)m->direction * (m->reference_position +
+                                     (m->software_zero_calibrated ? m->software_zero_position : 0.0f));
         vel = (float)m->direction * m->reference_velocity;
         kp = m->mit_kp;
         kd = m->mit_kd;
@@ -439,6 +432,7 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
 {
     uint8_t cmd;
     bool recovering;
+    bool first_continuous;
 
     if (!m || !f || f->hfdcan != m->hcan || f->id_type != FDCAN_EXTENDED_ID || f->length != 8U)
         return false;
@@ -456,20 +450,28 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
 
     recovering = !m->feedback_valid;
+    first_continuous = !m->continuous_valid;
     if (recovering)
     {
-        if (!m->continuous_valid)
-            m->continuous_position = RS01_NormalizeAngle(m->single_position);
-        m->continuous_valid = true;
         m->feedback_valid = true;
         m->feedback_recovery_pending = false;
         m->ever_feedback_received = true;
     }
 
-    if (m->continuous_valid)
+    if (first_continuous)
+    {
+        /* 首帧保留编码器原始角度，后续按整圈差值累加形成多圈位置。 */
+        m->continuous_position = m->single_position;
+        m->continuous_valid = true;
+    }
+    else
+    {
         m->continuous_position += remainderf(m->single_position - remainderf(m->continuous_position, RS01_ANGLE_PERIOD), RS01_ANGLE_PERIOD);
+    }
 
-    m->position = m->continuous_position;
+    m->position = m->software_zero_calibrated ?
+                      (m->continuous_position - m->software_zero_position) :
+                      m->continuous_position;
     if (recovering)
     {
         m->hold_position = m->position;
@@ -486,38 +488,28 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->last_feedback_tick = HAL_GetTick();
     return true;
 }
-static bool RS01_SendSetZero(rs01_t *motor)
-{
-    uint8_t data[8] = {1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
-    return motor != NULL && tx(motor->hcan, RS01_SET_ZERO, RS01_HOST_ID, motor->id, data) == HAL_OK;
-}
-
-void RS01_StartMechanicalZeroCalibration(rs01_t *motor)
+void RS01_StartSoftwareZeroCalibration(rs01_t *motor)
 {
     if (motor != NULL)
-    {
-        motor->mechanical_zero_request = true;
-        motor->zero_disable_sent = false;
-        motor->zero_command_sent = false;
-        motor->zero_retry_tick = 0U;
-    }
+        motor->software_zero_request = true;
 }
 
-bool RS01_IsMechanicalZeroCalibrationPending(const rs01_t *motor)
+bool RS01_IsSoftwareZeroCalibrationPending(const rs01_t *motor)
 {
-    return motor != NULL && motor->mechanical_zero_request;
+    return motor != NULL && motor->software_zero_request;
 }
 
-void RS01_CompleteMechanicalZeroCalibration(rs01_t *motor)
+void RS01_CompleteSoftwareZeroCalibration(rs01_t *motor)
 {
     if (motor == NULL)
         return;
     motor->trajectory_pending = false;
     motor->trajectory_active = false;
-    motor->mechanical_zero_request = false;
-    motor->zero_disable_sent = false;
-    motor->zero_command_sent = false;
-    motor->zero_retry_tick = 0U;
+    motor->software_zero_request = false;
+    motor->hold_position = 0.0f;
+    motor->reference_position = 0.0f;
+    motor->reference_velocity = 0.0f;
+    motor->target = 0.0f;
     PID_Reset(&motor->cascade_position_pid);
     PID_Reset(&motor->cascade_speed_pid);
 }
@@ -556,21 +548,23 @@ void RS01_Service(rs01_t *m)
         m->feedback_state = 0U;
     }
 
-    if (m->mechanical_zero_request)
+    if (m->software_zero_request)
     {
-        if (!m->zero_command_sent && RS01_SendSetZero(m))
+        if (m->feedback_valid && m->continuous_valid)
         {
-            m->zero_command_sent = true;
-        }
-        else if (m->zero_command_sent)
-        {
-            (void)RS01_PollFeedback(m);
-            if (m->feedback_valid && fabsf(m->single_position) <= RS01_ZERO_POSITION_TOLERANCE_RAD)
-            {
-                RS01_CompleteMechanicalZeroCalibration(m);
-                m->mode = RS_MODE_MIT;
-                (void)RS01_BuildSpecial(m, RS01_ENABLE);
-            }
+            m->software_zero_position = m->continuous_position;
+            m->software_zero_calibrated = true;
+            m->position = 0.0f;
+            m->hold_position = 0.0f;
+            m->reference_position = 0.0f;
+            m->reference_velocity = 0.0f;
+            m->target = 0.0f;
+            m->trajectory_pending = false;
+            m->trajectory_active = false;
+            m->software_zero_request = false;
+            PID_Reset(&m->cascade_position_pid);
+            PID_Reset(&m->cascade_speed_pid);
+            m->mode = RS_MODE_MIT;
         }
         return;
     }

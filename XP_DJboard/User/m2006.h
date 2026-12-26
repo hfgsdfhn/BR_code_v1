@@ -23,7 +23,7 @@
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
 
-#define M2006_ZERO_STABLE_FRAMES 20U       /* 10 consecutive feedback frames with unchanged encoder */
+#define M2006_ZERO_STABLE_FRAMES 20U
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_ZERO_MAX_SPEED_RPM 30
 #define M2006_ENCODER_MAX_WRAPS 10
@@ -78,6 +78,7 @@ typedef struct
     pid_t position_pid;
     pid_t speed_pid;
     m2006_mode_t mode;
+    uint8_t startup_feedback_stable_frames;
     uint8_t zero_stable_frames;
     bool received;
     bool feedback_online;
@@ -86,6 +87,7 @@ typedef struct
     bool trajectory_active;
     bool startup_hold_active;
     bool startup_zero_calibrating;
+    bool startup_zero_speed_sent;
     bool startup_zero_complete;
 } m2006_t;
 

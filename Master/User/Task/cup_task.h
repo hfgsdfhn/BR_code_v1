@@ -34,6 +34,11 @@ extern volatile uint8_t suction_enable; /* 夹持或吸盘控制状态 */
 extern volatile uint8_t j4310_ucup_control_parameter; /* 杯体机构执行器控制参数 */
 extern volatile uint8_t rs05_ucup_control_parameter; /* 杯体机构执行器控制参数 */
 extern volatile float suction_target[2][3]; /* 按执行器和关节索引存储的目标值 */
+extern volatile float pd13_stp_normal_speed_rad_s; /* PD13 步进机构正常速度 */
+extern volatile float pd13_stp_decel_speed_rad_s; /* PD13 步进机构减速速度 */
+extern volatile float pd13_stp_decel_distance_cm; /* PD13 步进机构减速距离 */
+extern volatile float pd13_stp_upper_stop_distance_cm; /* PD13 步进机构上层停止距离 */
+extern volatile float pd13_stp_lower_stop_distance_cm; /* PD13 步进机构下层停止距离 */
 
 
 #define CUP_REACH_TIMEOUT_MS 1500U /* 执行器轨迹规划时间 */

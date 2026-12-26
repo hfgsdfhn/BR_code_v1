@@ -18,8 +18,8 @@
 volatile float pd13_stp_normal_speed_rad_s = 25.0f; /* 与 f 对应的控制或状态参数 */
 volatile float pd13_stp_decel_speed_rad_s = 20.0f; /* 与 f 对应的控制或状态参数 */
 volatile float pd13_stp_decel_distance_cm = 8.0f; /* 与 f 对应的控制或状态参数 */
-volatile float pd13_stp_upper_stop_distance_cm = 1.5f; /* 与 f 对应的控制或状态参数 */
-volatile float pd13_stp_lower_stop_distance_cm = 2.5f; /* 与 f 对应的控制或状态参数 */
+volatile float pd13_stp_upper_stop_distance_cm = 3.6f; /* 与 f 对应的控制或状态参数 */
+volatile float pd13_stp_lower_stop_distance_cm = 2.6f; /* 与 f 对应的控制或状态参数 */
 
 volatile uint8_t suction_enable = 1U; /* 吸盘机构总使能状态 */
 volatile uint8_t j4310_ucup_control_parameter = 0U; /* 上层 J4310 吸盘控制参数选择 */
@@ -133,13 +133,9 @@ bool Cup_ServiceStp23lDistance(void)
         Cup_SetTarget(10.0f, 545.0f, 99.0f, 94.0f);
         stp23l_state = 1U;
     }
-    else if (stp23l_state == 1U && Cup_Reached(10.0f, 545.0f, 99.0f, 94.0f))
+    else if (stp23l_state == 1U && Cup_AxisReached(dcup, 0U, 545.0f))
     {
-        if (suction_feedback_angle[ucup][1U] >= 90.0f && suction_feedback_angle[ucup][1U] <= 100.0f &&
-            suction_feedback_angle[dcup][1U] >= 90.0f && suction_feedback_angle[dcup][1U] <= 95.0f)
-        {
-            stp23l_state = 2U;
-        }
+        stp23l_state = 2U;
     }
     else if (stp23l_state == 2U)
     {
@@ -168,7 +164,7 @@ bool Cup_ServiceStp23lDistance(void)
                 stp23l_drive_speed[side] = false;
                 continue;
             }
-            if (distance <= (side == 0U ? 1.0f : 2.5f) ||
+            if (distance <= (side == 0U ? pd13_stp_upper_stop_distance_cm : pd13_stp_lower_stop_distance_cm) ||
                 (stp23l_has_limit && motor->position_rad >= stp23l_limit_deg * M2006_DEG_TO_RAD))
             {
                 float hold_target = M2006_ClampPositionDegrees(motor, motor->position_rad * ARM_RAD_TO_DEG);
@@ -180,10 +176,10 @@ bool Cup_ServiceStp23lDistance(void)
             else
             {
                 uint32_t now = HAL_GetTick();
-                float speed = (distance <= 10.0f ||
+                float speed = (distance <= pd13_stp_decel_distance_cm ||
                                (stp23l_has_limit &&
-                                motor->position_rad >= (stp23l_limit_deg - 10.0f) * M2006_DEG_TO_RAD))
-                                  ? 8.0f : 20.0f;
+                                motor->position_rad >= (stp23l_limit_deg - pd13_stp_decel_distance_cm) * M2006_DEG_TO_RAD))
+                                  ? pd13_stp_decel_speed_rad_s : pd13_stp_normal_speed_rad_s;
                 if (!stp23l_encoder_watch_valid[side] || stp23l_last_encoder[side] != motor->total_encoder)
                 {
                     stp23l_last_encoder[side] = motor->total_encoder;
@@ -205,7 +201,7 @@ bool Cup_ServiceStp23lDistance(void)
                 stp23l_drive_speed[side] = true;
             }
         }
-        if (stp23l_done[0] && stp23l_done[1])
+        if (stp23l_done[1])
             stp23l_state = 3U;
     }
 
