@@ -534,40 +534,22 @@ static void Final_ProcessPAFirstPress(bool pressed, uint32_t flow, uint32_t *dea
             }
             break;
         case 4U:
-            if (g_final_state.is_path_finish == DUI_KUAI_DADI)
+            if (pressed)
             {
-                stp23l_state = 0U;
+                gpio_pd3 = 1U;
+                *deadline = HAL_GetTick() + 200U;
                 *next_flow = 5U;
             }
             break;
         case 5U:
-            if (Cup_ServiceStp23lDistance())
-                *next_flow = 6U;
-            break;
-        case 6U:
-            Cup_SetTarget(105.0f, 125.0f, 99.0f, 94.0f);
-            *next_flow = 7U;
-            break;
-        case 7U:
-            if (Cup_Reached(105.0f, 125.0f, 99.0f, 94.0f))
-                *next_flow = 8U;
-            break;
-        case 8U:
-            {
-                gpio_pd3 = 1U;
-                *deadline = HAL_GetTick() + 200U;
-                *next_flow = 9U;
-            }
-            break;
-        case 9U:
             if ((int32_t)(HAL_GetTick() - *deadline) >= 0)
             {
                 suction_target[ucup][2U] = 78.0f;
                 *deadline = HAL_GetTick() + 500U;
-                *next_flow = 10U;
+                *next_flow = 6U;
             }
             break;
-        case 10U:
+        case 6U:
             if ((int32_t)(HAL_GetTick() - *deadline) >= 0)
             {
                 suction_target[dcup][2U] = 600.0f;
@@ -941,29 +923,11 @@ static void Final_ProcessPD11(void)
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
             {
                 path_name = DUI_KUAI_DADI;
-                pd11_flow = PD11_FLOW_WAIT_DUI;
-            }
-            break;
-        case PD11_FLOW_WAIT_DUI:
-            if (g_final_state.is_path_finish == DUI_KUAI_DADI)
-            {
-                stp23l_state = 0U;
-                pd11_flow = PD11_FLOW_STP23L;
-            }
-            break;
-        case PD11_FLOW_STP23L:
-            if (Cup_ServiceStp23lDistance())
-                pd11_flow = PD11_FLOW_STP23L_TARGET;
-            break;
-        case PD11_FLOW_STP23L_TARGET:
-            Cup_SetTarget(105.0f, 125.0f, 99.0f, 94.0f);
-            pd11_flow = PD11_FLOW_STP23L_TARGET_WAIT;
-            break;
-        case PD11_FLOW_STP23L_TARGET_WAIT:
-            if (Cup_Reached(105.0f, 125.0f, 99.0f, 94.0f))
                 pd11_flow = PD11_FLOW_WAIT_SECOND;
+            }
             break;
         case PD11_FLOW_WAIT_SECOND:
+            if (pd11_pressed)
             {
                 gpio_pd3 = 1U;
                 pd11_wait_deadline = HAL_GetTick() + 300U;
@@ -1114,29 +1078,11 @@ static void Final_ProcessPD12(void)
             if (fabsf(common.current_yaw - 1.57f) <= 0.05f)
             {
                 path_name = DUI_KUAI_DADI;
-                pd12_flow = PD12_FLOW_WAIT_DUI;
-            }
-            break;
-        case PD12_FLOW_WAIT_DUI:
-            if (g_final_state.is_path_finish == DUI_KUAI_DADI)
-            {
-                stp23l_state = 0U;
-                pd12_flow = PD12_FLOW_STP23L;
-            }
-            break;
-        case PD12_FLOW_STP23L:
-            if (Cup_ServiceStp23lDistance())
-                pd12_flow = PD12_FLOW_STP23L_TARGET;
-            break;
-        case PD12_FLOW_STP23L_TARGET:
-            Cup_SetTarget(105.0f, 125.0f, 99.0f, 94.0f);
-            pd12_flow = PD12_FLOW_STP23L_TARGET_WAIT;
-            break;
-        case PD12_FLOW_STP23L_TARGET_WAIT:
-            if (Cup_Reached(105.0f, 125.0f, 99.0f, 94.0f))
                 pd12_flow = PD12_FLOW_WAIT_SECOND;
+            }
             break;
         case PD12_FLOW_WAIT_SECOND:
+            if (pd12_pressed)
             {
                 gpio_pd3 = 1U;
                 pd12_wait_deadline = HAL_GetTick() + 200U;
