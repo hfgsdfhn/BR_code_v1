@@ -274,11 +274,19 @@ void auto_path(send_to_chassis_t *status)
             break;
         case L2_OPP_R: // 二层右侧对位路径
             auto_path_follow(status, L2_OPP_R);
-            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[L2_OPP_R]);
+            chassis_status.target_yaw = -1.57f;
+            if(br_path[L2_OPP_R].nearest_index >=3 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case L2_OPP_L: // 二层左侧对位路径
             auto_path_follow(status, L2_OPP_L);
-            chassis_status.target_yaw = PathFollow_GetYaw(&br_path[L2_OPP_L]);
+            chassis_status.target_yaw = -1.57f;
+            if(br_path[L2_OPP_L].nearest_index >=3 && fabsf(status->current_yaw - chassis_status.target_yaw) > 0.5f)
+            {
+                chassis_status.path_flag = RUN_ROLL;
+            }
             break;
         case PATH_STATE_NO: // 当前路径 清空标志位
         {
