@@ -26,7 +26,8 @@
 #define M2006_CURRENT_SCALE (10.0f / 10000.0f)
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
 #define M2006_CUR_MAX_A 10.0f
-#define M2006_ZERO_STABLE_FRAMES 20U
+#define M2006_ZERO_STARTUP_STABLE_FRAMES 20U
+#define M2006_ZERO_STABLE_FRAMES 50U
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_STARTUP_HOLD_DEG (5.0f)
 #define M2006_ZERO_MAX_STEP_COUNTS 128
@@ -98,6 +99,7 @@ typedef struct
     bool startup_hold_active;
     bool startup_zero_calibrating;
     bool startup_zero_speed_sent;
+    bool startup_zero_control_active;
     bool startup_zero_complete;
 } m2006_t;
 

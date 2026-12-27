@@ -1,4 +1,4 @@
-﻿#include "gravity.h"
+#include "gravity.h"
 
 #include <math.h>
 #include <string.h>
@@ -303,6 +303,10 @@ bool BR_InverseKinematics(const br_gravity_model_t *model,
         memcpy(best_q, mirror_q, sizeof(best_q));
     for (unsigned i = 0U; i < BR_ARM_DOF; ++i)
         q_target_deg[i] = best_q[i];
+    if (q_target_deg[3] < -90.0f)
+        q_target_deg[3] = -90.0f;
+    else if (q_target_deg[3] > 90.0f)
+        q_target_deg[3] = 90.0f;
     return true;
 }
 bool BR_GravityEvaluate(const br_gravity_model_t *model,

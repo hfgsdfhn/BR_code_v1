@@ -31,10 +31,6 @@ typedef enum
     PD11_FLOW_PATH1, /* 路径执行阶段 */
     PD11_FLOW_PREPARE1, /* 流程准备阶段 */
     PD11_FLOW_CATCH1, /* 抓取动作阶段 */
-    PD11_FLOW_WAIT_DUI, /* 等待堆块路径完成 */
-    PD11_FLOW_STP23L, /* 执行 STP23L 流程 */
-    PD11_FLOW_STP23L_TARGET, /* 设置 STP23L 完成后的杯体目标 */
-    PD11_FLOW_STP23L_TARGET_WAIT, /* 等待 STP23L 完成后的杯体目标到位 */
     PD11_FLOW_MOTOR1, /* 电机动作阶段 */
     PD11_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
     PD11_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */
@@ -42,13 +38,11 @@ typedef enum
     PD11_FLOW_WAIT_SECOND_CUP, /* 等待条件满足阶段 */
     PD11_FLOW_PATH2, /* 路径执行阶段 */
     PD11_FLOW_CATCH2, /* 抓取动作阶段 */
-    PD11_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
     PD11_FLOW_CATCH3, /* 抓取动作阶段 */
     PD11_FLOW_CATCH4, /* 抓取动作阶段 */
     PD11_FLOW_CATCH5, /* 抓取动作阶段 */
     PD11_FLOW_MOTOR2, /* 电机动作阶段 */
     PD11_FLOW_HOLD2, /* 枚举对应的流程状态 */
-    PD11_FLOW_RETURN_PREPARE, /* 流程准备阶段 */
     PD11_FLOW_RETURN /* 返回初始位置阶段 */
 } pd11_flow_e;
 
@@ -58,10 +52,6 @@ typedef enum
     PD12_FLOW_PATH1, /* 路径执行阶段 */
     PD12_FLOW_PREPARE1, /* 流程准备阶段 */
     PD12_FLOW_CATCH1, /* 抓取动作阶段 */
-    PD12_FLOW_WAIT_DUI, /* 等待堆块路径完成 */
-    PD12_FLOW_STP23L, /* 执行 STP23L 流程 */
-    PD12_FLOW_STP23L_TARGET, /* 设置 STP23L 完成后的杯体目标 */
-    PD12_FLOW_STP23L_TARGET_WAIT, /* 等待 STP23L 完成后的杯体目标到位 */
     PD12_FLOW_MOTOR1, /* 电机动作阶段 */
     PD12_FLOW_WAIT_SECOND, /* 等待条件满足阶段 */
     PD12_FLOW_WAIT_SECOND2, /* 等待条件满足阶段 */
@@ -73,7 +63,6 @@ typedef enum
     PD12_FLOW_CATCH4, /* 抓取动作阶段 */
     PD12_FLOW_MOTOR2, /* 电机动作阶段 */
     PD12_FLOW_HOLD2, /* 枚举对应的流程状态 */
-    PD12_FLOW_RETURN_PREPARE, /* 流程准备阶段 */
     PD12_FLOW_RETURN, /* 返回初始位置阶段 */
     PD12_FLOW_RETURN2 /* 返回初始位置阶段 */
 } pd12_flow_e;
@@ -96,12 +85,7 @@ typedef enum
 { 
     PD14_FLOW_IDLE = 0U, /* 流程空闲或无动作状态 */
     PD14_FLOW_PD10_PATH, /* 执行 PD10 斜坡路径 */
-    PD14_FLOW_CAMERA_WAIT, /* 等待相机 block 数据 */
-    PD14_FLOW_PREPARE, /* 流程准备阶段 */
-    PD14_FLOW_PATH, /* 路径执行阶段 */
-    PD14_FLOW_PLACE, /* 放置动作阶段 */
-    PD14_FLOW_PLACE2, /* 放置动作阶段 */
-    PD14_FLOW_RETURN_ZERO_AND_PATH /* 路径执行阶段 */
+    PD14_FLOW_CAMERA_WAIT /* 等待相机 block 数据 */
 } pd14_flow_e;
 
 typedef enum
@@ -109,7 +93,6 @@ typedef enum
     PD15_FLOW_IDLE = 0U, /* 流程空闲或无动作状态 */
     PD15_FLOW_ARM1, /* 机械臂动作阶段 */
     PD15_FLOW_ARM2, /* 机械臂动作阶段 */
-    PD15_FLOW_LASER_DELAY, /* 激光检测等待阶段 */
     PD15_FLOW_PATH, /* 路径执行阶段 */
     PD15_FLOW_ARM_PREPARE, /* 流程准备阶段 */
     PD15_FLOW_ARM_PREPARE2, /* 流程准备阶段 */
@@ -120,7 +103,6 @@ typedef enum
     PD15_FLOW_DONE, /* 流程完成状态 */
     PD15_FLOW_L2_DOWN, /* 执行下阶梯 */
     PD15_FLOW_WAIT_L2_DOWN, /* 等待下阶梯完成 */
-    PD15_FLOW_WAIT_BEFORE_PE0, /* 等待后执行 PE0 */
     PD15_FLOW_PE0, /* 执行 PE0 */
     PD15_FLOW_PE5,
     PD15_FLOW_BACK
@@ -143,7 +125,6 @@ typedef enum
     PA11_FLOW_PATH5,
     PA11_FLOW_CATCH2_WAIT,
     PA11_FLOW_CATCH2_WAIT2,
-    PA11_FLOW_CATCH2_WAIT3,
     PA11_FLOW_CATCH2,
     PA11_FLOW_CATCH3_WAIT,
     PA11_FLOW_CATCH3,
@@ -160,7 +141,6 @@ typedef enum
     PA12_FLOW_PLACE_LEFT2,
     PA12_FLOW_VALVE_LEFT,
     PA12_FLOW_RETURN_LEFT,
-    PA12_FLOW_PATH_RIGHT,
     PA12_FLOW_PLACE_RIGHT,
     PA12_FLOW_PLACE_RIGHT2,
     PA12_FLOW_VALVE_RIGHT,
@@ -185,7 +165,6 @@ typedef enum
     PA8_FLOW_PATH5,
     PA8_FLOW_CATCH2_WAIT,
     PA8_FLOW_CATCH2_WAIT2,
-    PA8_FLOW_CATCH2_WAIT3,
     PA8_FLOW_CATCH2,
     PA8_FLOW_CATCH3_WAIT,
     PA8_FLOW_CATCH3,
@@ -203,16 +182,16 @@ typedef enum
     PD10_1_FLOW_WAIT_SECOND3,
     PD10_1_FLOW_MOTOR1,
     PD10_1_FLOW_HOLD1,
+    PD10_1_FLOW_PATH,
+    PD10_1_FLOW_SHANG,
     PD10_1_FLOW_PATH2, /* 路径执行阶段 */
     PD10_1_FLOW_PATH3, /* 路径执行阶段 */
-    PD10_1_FLOW_PATH4,
-    PD10_1_FLOW_PATH5,
-    PD10_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
-    PD10_1_FLOW_CATCH2_WAIT2,
-    PD10_1_FLOW_CATCH2_WAIT3,
     PD10_1_FLOW_CATCH2, /* 抓取动作阶段 */
-    PD10_1_FLOW_CATCH3_WAIT,
     PD10_1_FLOW_CATCH3, /* 抓取动作阶段 */
+    PD10_1_FLOW_CATCH4,
+    PD10_1_FLOW_CATCH5,
+    PD10_1_FLOW_MOTOR2,
+    PD10_1_FLOW_HOLD2,
     PD10_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd10_1_flow_e;
 
@@ -227,29 +206,22 @@ typedef enum
     PD11_1_FLOW_WAIT_SECOND3,
     PD11_1_FLOW_MOTOR1,
     PD11_1_FLOW_HOLD1,
+    PD11_1_FLOW_PATH,
+    PD11_1_FLOW_SHANG,
     PD11_1_FLOW_PATH2, /* 路径执行阶段 */
     PD11_1_FLOW_PATH3, /* 路径执行阶段 */
-    PD11_1_FLOW_PATH4,
-    PD11_1_FLOW_PATH5,
-    PD11_1_FLOW_CATCH2_WAIT, /* 等待下方横移轴到位 */
-    PD11_1_FLOW_CATCH2_WAIT2,
-    PD11_1_FLOW_CATCH2_WAIT3,
     PD11_1_FLOW_CATCH2, /* 抓取动作阶段 */
-    PD11_1_FLOW_CATCH3_WAIT,
     PD11_1_FLOW_CATCH3, /* 抓取动作阶段 */
+    PD11_1_FLOW_CATCH4,
+    PD11_1_FLOW_CATCH5,
+    PD11_1_FLOW_MOTOR2,
+    PD11_1_FLOW_HOLD2,
     PD11_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd11_1_flow_e;
 
 typedef enum
 {
-    PA8_1_FLOW_IDLE = 0U,
-    PA8_1_FLOW_PATH1,
-    PA8_1_FLOW_PREPARE1,
-    PA8_1_FLOW_CATCH1,
-    PA8_1_FLOW_WAIT_SECOND,
-    PA8_1_FLOW_WAIT_SECOND2,
-    PA8_1_FLOW_MOTOR1,
-    PA8_1_FLOW_PD14_WAIT
+    PA8_1_FLOW_IDLE = 0U
 } pa8_1_flow_e;
 
 

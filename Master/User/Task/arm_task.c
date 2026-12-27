@@ -474,6 +474,21 @@ static void Arm_ClearArmTargets(void)
     else
         memset((void *)arm_target, 0, sizeof(arm_target));
 }
+
+static void Arm_SyncTargetsFromFeedback(void)
+{
+    unsigned arm;
+    unsigned joint;
+
+    if (br_mutex != NULL)
+        osMutexAcquire(br_mutex, osWaitForever);
+    for (arm = 0U; arm < 2U; ++arm)
+        for (joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+            arm_target[arm][joint] = arm_feedback_angle[arm][joint];
+    if (br_mutex != NULL)
+        osMutexRelease(br_mutex);
+}
+
 static void Arm_DisableRemoteIK(void)
 {
     Upper_SetArmIKJog(0U, 0U, 0U);
@@ -486,14 +501,6 @@ static void Arm_SyncEnableModes(bool enabled)
     if (br_mutex == NULL)
         return;
     osMutexAcquire(br_mutex, osWaitForever);
-    if (enabled)
-    {
-        /* 重新使能时取消残留的 J4310 置零请求，避免置零帧持续覆盖 MIT 控制帧。 */
-        j4310_larm.set_zero_position_request = 0U;
-        j4310_larm.zero_command_sent = false;
-        j4310_rarm.set_zero_position_request = 0U;
-        j4310_rarm.zero_command_sent = false;
-    }
     for (uint8_t arm = 0U; arm < 2U; ++arm)
     {
         for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
@@ -701,6 +708,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
 
     if (entering_manual_mode)
     {
+        Arm_SyncTargetsFromFeedback();
         Arm_DisableRemoteIK();
         arm_low_low_mode_enable = 0U;
     }

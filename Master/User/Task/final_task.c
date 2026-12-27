@@ -21,7 +21,7 @@ volatile float g_camera_sky_target_offset_cm[2][3] = {
     {-2.5f, 2.65f, 1.0f}
 }; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
-volatile float g_camera_sky_ik_timeout_ms = 3000.0f; /* 相机目标IK到达超时时间，单位毫秒 */
+volatile float g_camera_sky_ik_timeout_ms = 2000.0f; /* 相机目标IK到达超时时间，单位毫秒 */
 volatile float g_camera_sky_z_descent_cm = 5.0f; /* 相机目标下降距离，单位厘米 */
 volatile float g_camera_sky_z_descent_speed_cm_s = 10.0f; /* 相机目标下降速度，单位厘米每秒 */
 volatile float g_camera_sky_z_descent_wait_ms = 1000.0f; /* 相机目标下降等待时间，单位毫秒 */
@@ -55,6 +55,8 @@ volatile pd11_1_flow_e pd11_1_flow = PD11_1_FLOW_IDLE; /* PD11 高电平模式�
 static uint32_t pd11_wait_deadline; /* PD11 流程当前等待动作的截止节拍 */
 static uint32_t pa8_wait_deadline;
 static uint32_t pa11_wait_deadline; /* PD10_1 流程当前等待动作的截止节拍 */
+static uint32_t pd10_1_wait_deadline; /* PD10_1 第二次流程等待动作的截止节拍 */
+static uint32_t pd11_1_wait_deadline; /* PD11_1 第二次流程等待动作的截止节拍 */
 static uint32_t pd12_wait_deadline; /* PD12 流程当前等待动作的截止节拍 */
 static uint32_t pd15_wait_deadline; /* PD15 流程当前等待动作的截止节拍 */
 static uint32_t pd15_elbow_deadline;
@@ -614,7 +616,7 @@ static void Final_ProcessFirstFlow(void)
                     final_z_descent_start_tick[arm] = 0U;
                     final_arm_return_stage[arm] = 0U;
                     final_arm_return_deadline[arm] = 0U;
-                    final_camera_wait_deadline[arm] = HAL_GetTick() + 500U;
+                    final_camera_wait_deadline[arm] = HAL_GetTick() + 1000U;
                 }
                 gpio_pc11 = 1U;
                 gpio_pd0 = 1U;
@@ -661,6 +663,15 @@ static void Final_ProcessFirstFlow(void)
                         }
                         else
                         {
+                            if (g_camera_sky[arm].yaw_deg > 270.0f && !final_yaw_deferred[arm])
+                            {
+                                final_yaw_deferred[arm] = true;
+                                final_camera_target_valid[arm] = false;
+                                final_target_check_armed[arm] = false;
+                                final_target_deadline[arm] = 0U;
+                                final_rotation_ready[arm] = false;
+                                final_camera_stable_start_tick[arm] = now;
+                            }
                             if (final_camera_stable_valid[arm])
                             {
                                 coordinate_jump_too_large =
@@ -687,25 +698,11 @@ static void Final_ProcessFirstFlow(void)
                                     final_camera_yaw_deg[arm] = 0.0f;
                                 else if (final_camera_yaw_deg[arm] > 360.0f)
                                     final_camera_yaw_deg[arm] = 360.0f;
-                                final_yaw_deferred[arm] = final_camera_yaw_deg[arm] > 270.0f;
+                                if (final_camera_yaw_deg[arm] > 270.0f)
+                                    final_yaw_deferred[arm] = true;
                                 final_camera_target_valid[arm] = true;
                             }
                         }
-                    }
-                    if (!final_camera_target_valid[arm] && final_camera_stable_valid[arm] &&
-                        (uint32_t)(HAL_GetTick() - final_camera_stable_start_tick[arm]) >= 500U &&
-                        isfinite(g_camera_sky[arm].yaw_deg))
-                    {
-                        final_camera_target[arm][0] = final_camera_stable_xyz[arm][0] + g_camera_sky_target_offset_cm[arm][0];
-                        final_camera_target[arm][1] = final_camera_stable_xyz[arm][1] + g_camera_sky_target_offset_cm[arm][1];
-                        final_camera_target[arm][2] = final_camera_stable_xyz[arm][2] + g_camera_sky_target_offset_cm[arm][2];
-                        final_camera_yaw_deg[arm] = g_camera_sky[arm].yaw_deg;
-                        if (final_camera_yaw_deg[arm] < 0.0f)
-                            final_camera_yaw_deg[arm] = 0.0f;
-                        else if (final_camera_yaw_deg[arm] > 360.0f)
-                            final_camera_yaw_deg[arm] = 360.0f;
-                        final_yaw_deferred[arm] = final_camera_yaw_deg[arm] > 270.0f;
-                        final_camera_target_valid[arm] = true;
                     }
                     if (!final_camera_target_valid[arm])
                         continue;
@@ -720,7 +717,7 @@ static void Final_ProcessFirstFlow(void)
                         continue;
                     }
                     {
-                        const float rotation_target = final_yaw_deferred[arm] ? 0.0f : final_camera_yaw_deg[arm];
+                        const float rotation_target = final_yaw_deferred[arm] ? 0.0f : 270.0f;
                         (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, rotation_target);
                         if (fabsf(arm_feedback_angle[arm][ARM_JOINT_ROTATION] - rotation_target) > ARM_REACH_TOLERANCE_DEG)
                         {
@@ -738,7 +735,7 @@ static void Final_ProcessFirstFlow(void)
                         Upper_SetArmIKTarget(arm, final_camera_target[arm][0], final_camera_target[arm][1], final_camera_target[arm][2]);
                         float ik_timeout_ms = g_camera_sky_ik_timeout_ms;
                         if (!isfinite(ik_timeout_ms) || ik_timeout_ms <= 0.0f)
-                            ik_timeout_ms = 3000.0f;
+                            ik_timeout_ms = 2000.0f;
                         final_target_deadline[arm] = HAL_GetTick() + (uint32_t)ik_timeout_ms;
                     }
                 }
@@ -1128,21 +1125,21 @@ static void Final_ProcessPD12(void)
             }
             break;
         case PD12_FLOW_CATCH2:
-            if (Cup_M3508Reached(-10.0f, 10.0f))
+            if (Cup_M3508Reached(0.0f, 10.0f))
             {
-                suction_target[ucup][2U] = 0.0f;
+                Cup_SetTarget(305.0f, 850.0f, 189.0f, 184.0f);
                 pd12_flow = PD12_FLOW_CATCH3;
             }
             break;
         case PD12_FLOW_CATCH3:
-            if (Cup_J4310Reached(0.0f))
+            if (Cup_Reached(305.0f, 850.0f, 189.0f, 184.0f))
             {
-                Cup_SetTarget(305.0f, 850.0f, 189.0f, 184.0f);
+                suction_target[ucup][2U] = 0.0f;
                 pd12_flow = PD12_FLOW_CATCH4;
             }
             break;
         case PD12_FLOW_CATCH4:
-            if (Cup_Reached(305.0f, 850.0f, 189.0f, 184.0f))
+            if (Cup_J4310Reached(0.0f))
             {
                 gpio_pd3 = 0U;
                 pd12_wait_deadline = HAL_GetTick() + 500U;
@@ -1206,6 +1203,8 @@ static void Final_ProcessPD13(void)
         }
         return;
     }
+    else
+    {
     switch (pd13_flow)
     {
     case PD13_FLOW_IDLE:
@@ -1346,6 +1345,7 @@ static void Final_ProcessPD13(void)
         break;
     default:
         break;
+    }
     }
 }
 
@@ -1593,7 +1593,7 @@ static void Final_ProcessPA8(void)
             {
                 Cup_SetTarget(10.0f, 545.0f, 99.0f, 94.0f);
                 final_pe0_hold = 1U;
-                pa8_wait_deadline = HAL_GetTick() + 1850U;
+                pa8_wait_deadline = HAL_GetTick() + 1800U;
                 pa8_flow = PA8_FLOW_PATH4;
             }
             break;
@@ -1717,7 +1717,7 @@ static void Final_ProcessPA11(void)
             {
                 Cup_SetTarget(10.0f, 545.0f, 99.0f, 94.0f);
                 final_pe0_hold = 1U;
-                pa11_wait_deadline = HAL_GetTick() + 1750U;
+                pa11_wait_deadline = HAL_GetTick() + 1700U;
                 pa11_flow = PA11_FLOW_PATH4;
             }
             break;
@@ -1904,12 +1904,225 @@ static void Final_ProcessPA12(void)
 
 static void Final_ProcessPD10_1Mode(void)
 {
+    if ((uint32_t)pd10_1_flow <= 6U)
+    {
+        uint32_t next_flow;
+        bool completed;
 
+        Final_ProcessPAFirstPress(pd10_pressed, (uint32_t)pd10_1_flow,
+                                  &pa11_wait_deadline, &next_flow, &completed);
+        pd10_1_flow = (pd10_1_flow_e)next_flow;
+        if (completed)
+            pd10_1_stage = PD10_1_SECOND_PRESS;
+        return;
+    }
+
+    switch (pd10_1_flow)
+    {
+    case PD10_1_FLOW_MOTOR1:
+        if (Cup_M3508Reached(590.0f, 610.0f))
+        {
+            Cup_SetTarget(10.0f, 125.0f, 99.0f, 94.0f);
+            pd10_1_flow = PD10_1_FLOW_HOLD1;
+        }
+        break;
+    case PD10_1_FLOW_HOLD1:
+        if (Cup_Reached(10.0f, 125.0f, 99.0f, 94.0f))
+        {
+            path_name = TO_L2_Tian;
+            pd10_1_flow = PD10_1_FLOW_PATH;
+        }
+        break;
+    case PD10_1_FLOW_PATH:
+        if (g_final_state.is_path_finish == TO_L2_Tian)
+        {
+            path_name = SHANG_L2;
+            pd10_1_flow = PD10_1_FLOW_SHANG;
+        }
+        break;
+    case PD10_1_FLOW_SHANG:
+        if (g_final_state.is_path_finish == SHANG_L2)
+        {
+            path_name = GO_L2_NEAR;
+            pd10_1_flow = PD10_1_FLOW_PATH3;
+        }
+        break;
+    case PD10_1_FLOW_PATH2:
+        if (g_final_state.is_path_finish == GO_L2_NEAR)
+        {
+            suction_target[dcup][2U] = 0.0f;
+            pd10_1_flow = PD10_1_FLOW_CATCH2;
+        }
+        break;
+    case PD10_1_FLOW_CATCH2:
+        if (Cup_M3508Reached(0.0f, 10.0f))
+        {
+            Cup_SetTarget(260.0f, 830.0f, 9.0f, 4.0f);
+            pd10_1_flow = PD10_1_FLOW_CATCH3;
+        }
+        break;
+    case PD10_1_FLOW_CATCH3:
+        if (Cup_Reached(260.0f, 830.0f, 9.0f, 4.0f))
+        {
+            suction_target[ucup][2U] = 0.0f;
+            pd10_1_flow = PD10_1_FLOW_CATCH4;
+        }
+        break;
+    case PD10_1_FLOW_CATCH4:
+        if (Cup_J4310Reached(0.0f))
+        {
+            pd10_1_wait_deadline = HAL_GetTick() + 500U;
+            pd10_1_flow = PD10_1_FLOW_CATCH5;
+        }
+        break;
+    case PD10_1_FLOW_CATCH5:
+        if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+        {
+            gpio_pd3 = 0U;
+            pd10_1_wait_deadline = HAL_GetTick() + 500U;
+            pd10_1_flow = PD10_1_FLOW_MOTOR2;
+        }
+        break;
+    case PD10_1_FLOW_MOTOR2:
+        if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+        {
+            gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
+            pd10_1_wait_deadline = HAL_GetTick() + FINAL_BLOCK_PULSE_MS;
+            pd10_1_flow = PD10_1_FLOW_HOLD2;
+        }
+        break;
+    case PD10_1_FLOW_HOLD2:
+        if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+        {
+            gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
+            Cup_SetTarget(10.0f, 125.0f, 9.0f, 4.0f);
+            pd10_1_wait_deadline = HAL_GetTick() + 1000U;
+            path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
+            pd10_1_flow = PD10_1_FLOW_RETURN;
+        }
+        break;
+    case PD10_1_FLOW_RETURN:
+        if ((int32_t)(HAL_GetTick() - pd10_1_wait_deadline) >= 0)
+        {
+            Cup_SetTarget(10.0f, 125.0f, 99.0f, 94.0f);
+            pd10_1_stage = PD10_1_FIRST_PRESS;
+            pd10_1_flow = PD10_1_FLOW_IDLE;
+            active_key = AUTO_KEY_NONE;
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 static void Final_ProcessPD11_1Mode(void)
 {
+    if ((uint32_t)pd11_1_flow <= 6U)
+    {
+        uint32_t next_flow;
+        bool completed;
 
+        Final_ProcessPAFirstPress(pd11_pressed, (uint32_t)pd11_1_flow,
+                                  &pd11_wait_deadline, &next_flow, &completed);
+        pd11_1_flow = (pd11_1_flow_e)next_flow;
+        return;
+    }
+
+    switch (pd11_1_flow)
+    {
+    case PD11_1_FLOW_MOTOR1:
+        if (Cup_M3508Reached(590.0f, 610.0f))
+        {
+            Cup_SetTarget(10.0f, 125.0f, 99.0f, 94.0f);
+            pd11_1_flow = PD11_1_FLOW_HOLD1;
+        }
+        break;
+    case PD11_1_FLOW_HOLD1:
+        if (Cup_Reached(10.0f, 125.0f, 99.0f, 94.0f))
+        {
+            path_name = TO_L2_Tian;
+            pd11_1_flow = PD11_1_FLOW_PATH;
+        }
+        break;
+    case PD11_1_FLOW_PATH:
+        if (g_final_state.is_path_finish == TO_L2_Tian)
+        {
+            path_name = SHANG_L2;
+            pd11_1_flow = PD11_1_FLOW_SHANG;
+        }
+        break;
+    case PD11_1_FLOW_SHANG:
+        if (g_final_state.is_path_finish == SHANG_L2)
+        {
+            path_name = GO_L2_NEAR;
+            pd11_1_flow = PD11_1_FLOW_PATH3;
+        }
+        break;
+    case PD11_1_FLOW_PATH2:
+        if (g_final_state.is_path_finish == GO_L2_NEAR)
+        {
+            suction_target[dcup][2U] = 0.0f;
+            pd11_1_flow = PD11_1_FLOW_CATCH2;
+        }
+        break;
+    case PD11_1_FLOW_CATCH2:
+        if (Cup_M3508Reached(0.0f, 10.0f))
+        {
+            Cup_SetTarget(305.0f, 850.0f, 189.0f, 184.0f);
+            pd11_1_flow = PD11_1_FLOW_CATCH3;
+        }
+        break;
+    case PD11_1_FLOW_CATCH3:
+        if (Cup_Reached(305.0f, 850.0f, 189.0f, 184.0f))
+        {
+            suction_target[ucup][2U] = 0.0f;
+            pd11_1_flow = PD11_1_FLOW_CATCH4;
+        }
+        break;
+    case PD11_1_FLOW_CATCH4:
+        if (Cup_J4310Reached(0.0f))
+        {
+            pd11_1_wait_deadline = HAL_GetTick() + 500U;
+            pd11_1_flow = PD11_1_FLOW_CATCH5;
+        }
+        break;
+    case PD11_1_FLOW_CATCH5:
+        if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+        {
+            gpio_pd3 = 0U;
+            pd11_1_wait_deadline = HAL_GetTick() + 500U;
+            pd11_1_flow = PD11_1_FLOW_MOTOR2;
+        }
+        break;
+    case PD11_1_FLOW_MOTOR2:
+        if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+        {
+            gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 1U; gpio_pd4 = 1U;
+            pd11_1_wait_deadline = HAL_GetTick() + FINAL_BLOCK_PULSE_MS;
+            pd11_1_flow = PD11_1_FLOW_HOLD2;
+        }
+        break;
+    case PD11_1_FLOW_HOLD2:
+        if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+        {
+            gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U;
+            Cup_SetTarget(10.0f, 125.0f, 9.0f, 4.0f);
+            pd11_1_wait_deadline = HAL_GetTick() + 1000U;
+            path_name = BACK_FROM_NEAR_L1_PUBLIC_TO_HANDOFF;
+            pd11_1_flow = PD11_1_FLOW_RETURN;
+        }
+        break;
+    case PD11_1_FLOW_RETURN:
+        if ((int32_t)(HAL_GetTick() - pd11_1_wait_deadline) >= 0)
+        {
+            Cup_SetTarget(10.0f, 125.0f, 99.0f, 94.0f);
+            pd11_1_flow = PD11_1_FLOW_IDLE;
+            active_key = AUTO_KEY_NONE;
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 static void Final_ProcessPA8_1Mode(void)
