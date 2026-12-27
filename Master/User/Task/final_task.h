@@ -11,6 +11,7 @@ typedef enum { PD12_FIRST_PRESS = 0U /* 第一次 PD12 按键 */, PD12_SECOND_PR
 typedef enum { PD13_FIRST_PRESS = 0U /* 第一次 PD13 按键 */, PD13_SECOND_PRESS /* 第二次 PD13 按键 */ } pd13_stage_e;
 typedef enum { PD15_FIRST_PRESS = 0U /* PD15 按键 */ } pd15_stage_e;
 typedef enum { PD10_1_FIRST_PRESS = 0U /* 第一次 PD10 按键 */, PD10_1_SECOND_PRESS /* 第二次 PD10 按键 */ } pd10_1_stage_e;
+typedef enum { PD11_1_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_1_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_1_stage_e;
 typedef enum { PA11_FIRST_PRESS = 0U, PA11_SECOND_PRESS } pa11_stage_e;
 typedef enum { PA8_FIRST_PRESS = 0U, PA8_SECOND_PRESS } pa8_stage_e;
 typedef enum
@@ -192,7 +193,12 @@ typedef enum
     PD10_1_FLOW_CATCH5,
     PD10_1_FLOW_MOTOR2,
     PD10_1_FLOW_HOLD2,
-    PD10_1_FLOW_RETURN /* 返回初始位置阶段 */
+    PD10_1_FLOW_RETURN, /* 返回初始位置阶段 */
+    PD10_1_FLOW_L2_DOWN,
+    PD10_1_FLOW_WAIT_L2_DOWN,
+    PD10_1_FLOW_PE0,
+    PD10_1_FLOW_PE5,
+    PD10_1_FLOW_BACK
 } pd10_1_flow_e;
 
 typedef enum

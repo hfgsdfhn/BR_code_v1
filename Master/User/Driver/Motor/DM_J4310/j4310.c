@@ -633,12 +633,6 @@ bool J4310_BuildControlFrame(j4310_t *motor,
 
     if (motor->set_zero_position_request != 0U)
     {
-        if (!motor->zero_command_sent)
-        {
-            J4310_BuildSpecial(motor, J4310_SET_ZERO, frame);
-            motor->zero_command_sent = true;
-            return true;
-        }
         if (motor->feedback.received &&
             fabsf(motor->last_raw_position_rad) <= J4310_ZERO_POSITION_TOLERANCE_RAD)
         {
@@ -646,7 +640,10 @@ bool J4310_BuildControlFrame(j4310_t *motor,
             motor->trajectory_active = false;
             motor->set_zero_position_request = 0U;
             motor->zero_command_sent = false;
+            return false;
         }
+        J4310_BuildSpecial(motor, J4310_SET_ZERO, frame);
+        motor->zero_command_sent = true;
         return true;
     }
     if (motor->fault_active)
