@@ -1,4 +1,4 @@
-#include "gravity.h"
+﻿#include "gravity.h"
 
 #include <math.h>
 #include <string.h>
@@ -112,36 +112,17 @@ bool BR_ForwardKinematics(const br_gravity_model_t *model,
     return true;
 }
 
-static const float br_motor_limit_min_deg[2][BR_ARM_DOF] =
-{
-    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f},
-    {-100.0f, 0.0f, 0.0f, -90.0f, -90.0f}
-};
-
-static const float br_motor_limit_max_deg[2][BR_ARM_DOF] =
-{
-    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f},
-    {100.0f, 160.0f, 180.0f, 180.0f, 180.0f}
-};
 static bool br_q_within_limits(const br_gravity_model_t *model,
                                const float q_deg[BR_ARM_DOF],
                                const float current_q_deg[BR_ARM_DOF])
 {
-    const unsigned arm = model == &br_gravity_models[1] ? 1U : 0U;
-
+    (void)model;
     (void)current_q_deg;
-    /* The final rotation joint is controlled separately from Cartesian IK. */
-    for (unsigned joint = 0U; joint < BR_ARM_DOF - 1U; ++joint)
-    {
-        if (q_deg[joint] < br_motor_limit_min_deg[arm][joint] ||
-            q_deg[joint] > br_motor_limit_max_deg[arm][joint])
-        {
-            return false;
-        }
-    }
-
+    if (q_deg[3] < -90.0f || q_deg[3] > 90.0f)
+        return false;
     return true;
 }
+
 static float br_wrap_deg(float angle_deg)
 {
     while (angle_deg > 180.0f) angle_deg -= 360.0f;

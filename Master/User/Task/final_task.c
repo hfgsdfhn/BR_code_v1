@@ -17,11 +17,11 @@ volatile uint8_t final_pe5_trigger;
 volatile uint8_t final_chassis_approach_active = 0U; /* 最终流程底盘接近动作状态 */
 volatile uint8_t final_auto_control_lock = 0U; /* 最终流程自动控制锁定状态 */
 volatile float g_camera_sky_target_offset_cm[2][3] = {
-    {0.0f, 10.0f, 1.0f},
+    {0.0f, 5.6f, 1.0f},
     {-2.5f, 2.65f, 1.0f}
 }; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
-volatile float g_camera_sky_ik_timeout_ms = 2000.0f; /* 相机目标IK到达超时时间，单位毫秒 */
+volatile float g_camera_sky_ik_timeout_ms = 2500.0f; /* 相机目标IK到达超时时间，单位毫秒 */
 volatile float g_camera_sky_z_descent_cm = 5.0f; /* 相机目标下降距离，单位厘米 */
 volatile float g_camera_sky_z_descent_speed_cm_s = 10.0f; /* 相机目标下降速度，单位厘米每秒 */
 volatile float g_camera_sky_z_descent_wait_ms = 1000.0f; /* 相机目标下降等待时间，单位毫秒 */
@@ -291,6 +291,12 @@ static void Final_ResetAllAutoState(void)
     pd13_valve_pulse_tick = 0U;
     pd13_place_wait_active = 0U;
     pd13_place_wait_tick = 0U;
+    pd13_post_place_delay_active = 0U;
+    pd13_post_place_delay_tick = 0U;
+    pd13_post_valve_pulse_active = 0U;
+    pd13_post_valve_pulse_tick = 0U;
+    pd13_post_shoulder_lead_active = 0U;
+    pd13_post_shoulder_lead_tick = 0U;
     Final_ResetOtherKeys(AUTO_KEY_NONE);
     pd15_valve_pulse_active = 0U;
     pd15_valve_pulse_tick = 0U;
@@ -395,7 +401,7 @@ static bool Final_SingleArmPoseReached(uint8_t arm, const volatile float pose[AR
         timer_started = true;
     }
 
-    if ((uint32_t)(now - start_tick) >= 1000U)
+    if ((uint32_t)(now - start_tick) >= 3000U)
     {
         timer_started = false;
         return true;
@@ -719,7 +725,8 @@ static void Final_ProcessFirstFlow(void)
                         continue;
                     }
                     {
-                        const float rotation_target = final_yaw_deferred[arm] ? 0.0f : 270.0f;
+                        const float rotation_target = final_yaw_deferred[arm] ?
+                                                          0.0f : final_camera_yaw_deg[arm];
                         (void)Arm_ApplyJointTargetDegrees(arm, ARM_JOINT_ROTATION, rotation_target);
                         if (fabsf(arm_feedback_angle[arm][ARM_JOINT_ROTATION] - rotation_target) > ARM_REACH_TOLERANCE_DEG)
                         {
@@ -1225,6 +1232,7 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PATH:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PRIVATE_SKY_BLOCK)
         {
+            pd13_place_wait_active = 0U;
             Arm_ApplySinglePosePreserveRotation(ARM_RARM_INDEX,
                                                 Jarm_pose_pd15[ARM_RARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE;
@@ -1281,6 +1289,9 @@ static void Final_ProcessPD13(void)
     case PD13_FLOW_PATH2:
         if (g_final_state.is_path_finish == TO_NEAR_L1_PUBLIC_SKY_BLOCK)
         {
+            pd13_post_place_delay_active = 0U;
+            pd13_post_valve_pulse_active = 0U;
+            pd13_post_shoulder_lead_active = 0U;
             Arm_ApplySinglePosePreserveRotation(ARM_LARM_INDEX,
                                                 Jarm_pose_pd15[ARM_LARM_INDEX]);
             pd13_flow = PD13_FLOW_PLACE2;
