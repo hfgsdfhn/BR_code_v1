@@ -713,6 +713,16 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         arm_low_low_mode_enable = 0U;
     }
 
+    current_pa4 = (uint8_t)((status->remote.switch_state >> 2U) & 1U);
+    if (previous_pa4_valid && current_pa4 != previous_pa4)
+    {
+        Arm_ResetSoftwareZeros();
+        Arm_RequestAllJointMechanicalZeros();
+        Arm_ClearArmTargets();
+    }
+    previous_pa4 = current_pa4;
+    previous_pa4_valid = true;
+
     if (pc3_low_mode)
     {
         previous_keys_valid = false;
@@ -725,15 +735,6 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
         return;
     }
 
-    current_pa4 = (uint8_t)((status->remote.switch_state >> 2U) & 1U);
-    if (previous_pa4_valid && current_pa4 != previous_pa4)
-    {
-        Arm_ResetSoftwareZeros();
-        Arm_RequestAllJointMechanicalZeros();
-        Arm_ClearArmTargets();
-    }
-    previous_pa4 = current_pa4;
-    previous_pa4_valid = true;
     current_keys = (uint16_t)status->remote.key[0] |
                    ((uint16_t)(status->remote.key[1] & 1U) << 8) |
                    ((uint16_t)status->remote.key[2] << 9);
