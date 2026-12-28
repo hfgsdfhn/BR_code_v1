@@ -52,7 +52,7 @@ void Upper_SetArmIKRotationBase(uint8_t arm, float degrees);
 void Upper_SetArmIKFixedTarget(uint8_t arm, bool enable);
 void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable);
 void Upper_SetArmPD13ReturnTrajectory(uint8_t arm, bool enable);
-bool Upper_IsArmIKTargetReachable(uint8_t arm, const float target_cm[3]);
+bool Upper_IsArmIKTargetReachable(uint8_t arm, const volatile float target_cm[3]);
 extern volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参数 */
 extern upper_t upper_state; /* 与 upper_state 对应的控制或状态参数 */
 extern Arm_Pos Arm_larm, Arm_rarm; /* 机械臂对应关节控制参数 */

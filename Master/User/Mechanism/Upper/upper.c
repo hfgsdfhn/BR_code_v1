@@ -6,35 +6,35 @@
 #include <math.h>
 #include <string.h>
 
-extern volatile float arm_target[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的目标值 */
-extern volatile uint8_t arm_debug_online[2]; /* 按左右机械臂索引存储的控制状态 */
-extern volatile uint8_t arm_debug_ik_target_valid[2]; /* 按执行器和关节索引存储的目标值 */
-extern volatile float arm_pose_pd11[2][ARM_JOINT_COUNT]; /* 按左右机械臂和关节索引存储的预设姿态角 */
+extern volatile float arm_target[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的目标�?*/
+extern volatile uint8_t arm_debug_online[2]; /* 按左右机械臂索引存储的控制状�?*/
+extern volatile uint8_t arm_debug_ik_target_valid[2]; /* 按执行器和关节索引存储的目标�?*/
+extern volatile float arm_pose_pd11[2][ARM_JOINT_COUNT]; /* 按左右机械臂和关节索引存储的预设姿态�??*/
 extern volatile float br_mit_tau[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的力矩参数 */
-extern float br_joint_velocity[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的速度值 */
-extern bool br_grip[2]; /* 按索引存储的 br_grip 数据数组 */
-extern volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的零点标定状态 */
-extern volatile bool arm_zero_calibration_started[2]; /* 按执行器和关节索引存储的零点标定状态 */
-extern volatile bool startup_hold_latched[2][ARM_JOINT_COUNT]; /* 按索引存储的 startup_hold_latched 数据数组 */
+extern float br_joint_velocity[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的速度�?*/
+extern bool br_grip[2]; /* 按索引存储�??br_grip 数据数组 */
+extern volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的零点标定状�??*/
+extern volatile bool arm_zero_calibration_started[2]; /* 按执行器和关节索引存储的零点标定状�??*/
+extern volatile bool startup_hold_latched[2][ARM_JOINT_COUNT]; /* 按索引存储�??startup_hold_latched 数据数组 */
 extern volatile uint8_t arm_enable;
-static uint8_t zero_calibration_previous[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的零点标定状态 */
+static uint8_t zero_calibration_previous[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的零点标定状�??*/
 __ALIGNED(32) volatile float arm_feedback_angle[2][ARM_JOINT_COUNT];
-volatile float arm_end_position_world[2][3]; /* 按左右机械臂索引存储的控制状态 */
-volatile float arm_end_target_world[2][3]; /* 按执行器和关节索引存储的目标值 */
-volatile int16_t upper_larm_command_current; /* 机械臂对应关节控制参数 */
-volatile uint32_t upper_larm_command_tick; /* 动作定时基准或截止时间 */
-volatile uint8_t arm_ik_enable[2] = {0U, 0U}; /* 按左右机械臂索引存储的控制状态 */
-volatile uint8_t arm_ik_vertical_enabled[2]; /* 功能使能或流程状态标志 */
-volatile float arm_ik_a4_target_deg[2] = {260.0f, 251.0f}; /* 左右机械臂IK姿态A4目标角，单位度 */
-volatile float arm_ik_rotation_base_deg[2]; /* 机械臂对应关节控制参数 */
-volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参数 */
-static bool arm_ik_applied_prefer_small[2]; /* 机械臂对应关节控制参数 */
-static float arm_ik_tool_pitch_rad[2]; /* 机械臂对应关节控制参数 */
-static bool arm_ik_tool_pitch_valid[2]; /* 功能使能或流程状态标志 */
-static volatile uint16_t arm_ik_jog; /* 机械臂对应关节控制参数 */
-static float arm_ik_last_valid_cm[2][3]; /* 按左右机械臂索引存储的控制状态 */
+volatile float arm_end_position_world[2][3]; /* 按左右机械臂索引存储的控制状�?*/
+volatile float arm_end_target_world[2][3]; /* 按执行器和关节索引存储的目标�?*/
+volatile int16_t upper_larm_command_current; /* 机械臂对应关节控制参�?*/
+volatile uint32_t upper_larm_command_tick; /* 动作定时基准或截止时??*/
+volatile uint8_t arm_ik_enable[2] = {0U, 0U}; /* 按左右机械臂索引存储的控制状�?*/
+volatile uint8_t arm_ik_vertical_enabled[2]; /* 功能使能或流程状态标�?*/
+volatile float arm_ik_a4_target_deg[2] = {261.0f, 260.0f}; /* 左右机械臂IK姿态A4目标角，单位�?*/
+volatile float arm_ik_rotation_base_deg[2]; /* 机械臂对应关节控制参�?*/
+volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参�?*/
+static bool arm_ik_applied_prefer_small[2]; /* 机械臂对应关节控制参�?*/
+static float arm_ik_tool_pitch_rad[2]; /* 机械臂对应关节控制参�?*/
+static bool arm_ik_tool_pitch_valid[2]; /* 功能使能或流程状态标�?*/
+static volatile uint16_t arm_ik_jog; /* 机械臂对应关节控制参�?*/
+static float arm_ik_last_valid_cm[2][3]; /* 按左右机械臂索引存储的控制状�?*/
 static bool arm_ik_has_valid_target[2]; /* 执行器目标位置或末端目标坐标 */
-static volatile bool arm_ik_hold_requested[2]; /* 功能使能或流程状态标志 */
+static volatile bool arm_ik_hold_requested[2]; /* 功能使能或流程状态标�?*/
 static bool arm_ik_trajectory_bypass[2] = {false, false}; /* IK 控制下是否跳过五次多项式规划 */
 static bool arm_ik_fixed_target[2]; /* 是否锁定一次性IK关节目标 */
 upper_t upper_state;
@@ -49,45 +49,62 @@ static float Upper_NormalizeRadians(float angle)
     return angle - pi;
 }
 
+static float upper_feedback_angle_offset[2][ARM_JOINT_COUNT];
+static bool upper_feedback_initialized[2][ARM_JOINT_COUNT];
+
+static float Upper_TrackFeedbackRadians(unsigned arm, unsigned joint, float raw)
+{
+    if (arm >= 2U || joint >= ARM_JOINT_COUNT || !isfinite(raw))
+        return 0.0f;
+    if (!upper_feedback_initialized[arm][joint])
+    {
+        const float normalized = Upper_NormalizeRadians(raw);
+        upper_feedback_angle_offset[arm][joint] = normalized - raw;
+        upper_feedback_initialized[arm][joint] = true;
+        return normalized;
+    }
+    return raw + upper_feedback_angle_offset[arm][joint];
+}
+
 static void Upper_ShoulderPositionToRootCm(const float shoulder_m[3], float root_cm[3])
 {
     for (unsigned axis = 0U; axis < 3U; ++axis)
         root_cm[axis] = shoulder_m[axis] * 100.0f + br_baselink_offset_cm[axis];
 }
 
-volatile uint8_t g_rs_recovery_motion_release = 0U; /* RS 电机恢复运动释放状态 */
+volatile uint8_t g_rs_recovery_motion_release = 0U; /* RS 电机恢复运动释放状�?*/
 
-volatile uint8_t larm_manual_tau_enable = 0U; /* 左臂手动关节力矩控制使能 */
-volatile float larm_shoulder_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
-volatile float larm_elbow_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
-volatile float larm_wrist_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
-volatile float larm_rotation_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
-volatile uint8_t rarm_manual_tau_enable = 0U; /* 右臂手动关节力矩控制使能 */
-volatile float rarm_shoulder_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
-volatile float rarm_elbow_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
-volatile float rarm_wrist_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
-volatile float rarm_rotation_tau_nm = 0.0f; /* 与 f 对应的控制或状态参数 */
+volatile uint8_t larm_manual_tau_enable = 0U; /* 左臂手动关节力矩控制使�??*/
+volatile float larm_shoulder_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
+volatile float larm_elbow_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
+volatile float larm_wrist_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
+volatile float larm_rotation_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
+volatile uint8_t rarm_manual_tau_enable = 0U; /* 右臂手动关节力矩控制使�??*/
+volatile float rarm_shoulder_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
+volatile float rarm_elbow_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
+volatile float rarm_wrist_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
+volatile float rarm_rotation_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
 
-volatile float br_root_m2006_trajectory_time_s = BR_ROOT_M2006_TRAJECTORY_TIME_S; /* 执行器轨迹规划时间 */
-volatile float br_root_rs01_trajectory_time_s = BR_ROOT_RS01_TRAJECTORY_TIME_S; /* 执行器轨迹规划时间 */
-volatile float br_big_arm_rs00_trajectory_time_s = BR_BIG_ARM_RS00_TRAJECTORY_TIME_S; /* 执行器轨迹规划时间 */
-volatile float br_small_arm_rs00_trajectory_time_s = BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S; /* 执行器轨迹规划时间 */
-volatile float br_j4310_trajectory_time_s = BR_J4310_TRAJECTORY_TIME_S; /* 执行器轨迹规划时间 */
-volatile float br_rs05_trajectory_time_s = BR_RS05_TRAJECTORY_TIME_S; /* 执行器轨迹规划时间 */
+volatile float br_root_m2006_trajectory_time_s = BR_ROOT_M2006_TRAJECTORY_TIME_S; /* 执行器轨迹规划时�?*/
+volatile float br_root_rs01_trajectory_time_s = BR_ROOT_RS01_TRAJECTORY_TIME_S; /* 执行器轨迹规划时�?*/
+volatile float br_big_arm_rs00_trajectory_time_s = BR_BIG_ARM_RS00_TRAJECTORY_TIME_S; /* 执行器轨迹规划时�?*/
+volatile float br_small_arm_rs00_trajectory_time_s = BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S; /* 执行器轨迹规划时�?*/
+volatile float br_j4310_trajectory_time_s = BR_J4310_TRAJECTORY_TIME_S; /* 执行器轨迹规划时�?*/
+volatile float br_rs05_trajectory_time_s = BR_RS05_TRAJECTORY_TIME_S; /* 执行器轨迹规划时�?*/
 
-volatile float br_root_rs01_kp = BR_ROOT_RS01_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_root_rs01_kd = BR_ROOT_RS01_KD; /* 对应执行器 PID 控制增益 */
-volatile float br_shoulder_kp = BR_SHOULDER_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_shoulder_kd = BR_SHOULDER_KD; /* 对应执行器 PID 控制增益 */
-volatile float br_elbow_kp = BR_ELBOW_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_elbow_kd = BR_ELBOW_KD; /* 对应执行器 PID 控制增益 */
-volatile float br_wrist_kp = BR_WRIST_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_wrist_kd = BR_WRIST_KD; /* 对应执行器 PID 控制增益 */
-volatile float br_rotation_kp = BR_ROTATION_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_rotation_kd = BR_ROTATION_KD; /* 对应执行器 PID 控制增益 */
-volatile float br_root_m2006_position_kp = BR_ROOT_M2006_POSITION_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_root_m2006_position_ki = BR_ROOT_M2006_POSITION_KI; /* 对应执行器 PID 控制增益 */
-volatile float br_root_m2006_position_kd = BR_ROOT_M2006_POSITION_KD; /* 对应执行器 PID 控制增益 */
+volatile float br_root_rs01_kp = BR_ROOT_RS01_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_root_rs01_kd = BR_ROOT_RS01_KD; /* 对应执行�?PID 控制增�??*/
+volatile float br_shoulder_kp = BR_SHOULDER_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_shoulder_kd = BR_SHOULDER_KD; /* 对应执行�?PID 控制增�??*/
+volatile float br_elbow_kp = BR_ELBOW_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_elbow_kd = BR_ELBOW_KD; /* 对应执行�?PID 控制增�??*/
+volatile float br_wrist_kp = BR_WRIST_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_wrist_kd = BR_WRIST_KD; /* 对应执行�?PID 控制增�??*/
+volatile float br_rotation_kp = BR_ROTATION_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_rotation_kd = BR_ROTATION_KD; /* 对应执行�?PID 控制增�??*/
+volatile float br_root_m2006_position_kp = BR_ROOT_M2006_POSITION_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_root_m2006_position_ki = BR_ROOT_M2006_POSITION_KI; /* 对应执行�?PID 控制增�??*/
+volatile float br_root_m2006_position_kd = BR_ROOT_M2006_POSITION_KD; /* 对应执行�?PID 控制增�??*/
 volatile float br_root_m2006_speed_kp = BR_ROOT_M2006_SPEED_KP; /* 执行器速度参数 */
 volatile float br_root_m2006_speed_ki = BR_ROOT_M2006_SPEED_KI; /* 执行器速度参数 */
 volatile float br_root_m2006_speed_kd = BR_ROOT_M2006_SPEED_KD; /* 执行器速度参数 */
@@ -97,28 +114,28 @@ volatile uint8_t arm_motor_gain_enable[2][ARM_GAIN_JOINT_COUNT] =
     {1U, 1U, 1U, 1U}
 };
 
-volatile float br_el05_ucup_mit_kp = BR_EL05_UCUP_MIT_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_el05_ucup_mit_kd = BR_EL05_UCUP_MIT_KD; /* 对应执行器 PID 控制增益 */
+volatile float br_el05_ucup_mit_kp = BR_EL05_UCUP_MIT_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_el05_ucup_mit_kd = BR_EL05_UCUP_MIT_KD; /* 对应执行�?PID 控制增�??*/
 
-volatile float br_j4310_ucup_mit_kp = BR_J4310_UCUP_MIT_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_j4310_ucup_mit_kd = BR_J4310_UCUP_MIT_KD; /* 对应执行器 PID 控制增益 */
-volatile float br_j4310_ucup_trajectory_time_s = BR_J4310_UCUP_TRAJECTORY_TIME_S; /* 执行器轨迹规划时间 */
+volatile float br_j4310_ucup_mit_kp = BR_J4310_UCUP_MIT_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_j4310_ucup_mit_kd = BR_J4310_UCUP_MIT_KD; /* 对应执行�?PID 控制增�??*/
+volatile float br_j4310_ucup_trajectory_time_s = BR_J4310_UCUP_TRAJECTORY_TIME_S; /* 执行器轨迹规划时�?*/
 
-volatile float br_m2006_cup0_position_kp = BR_M2006_CUP0_POSITION_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_m2006_cup0_position_ki = BR_M2006_CUP0_POSITION_KI; /* 对应执行器 PID 控制增益 */
-volatile float br_m2006_cup0_position_kd = BR_M2006_CUP0_POSITION_KD; /* 对应执行器 PID 控制增益 */
+volatile float br_m2006_cup0_position_kp = BR_M2006_CUP0_POSITION_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_m2006_cup0_position_ki = BR_M2006_CUP0_POSITION_KI; /* 对应执行�?PID 控制增�??*/
+volatile float br_m2006_cup0_position_kd = BR_M2006_CUP0_POSITION_KD; /* 对应执行�?PID 控制增�??*/
 volatile float br_m2006_cup0_speed_kp = BR_M2006_CUP0_SPEED_KP; /* 执行器速度参数 */
 volatile float br_m2006_cup0_speed_ki = BR_M2006_CUP0_SPEED_KI; /* 执行器速度参数 */
 volatile float br_m2006_cup0_speed_kd = BR_M2006_CUP0_SPEED_KD; /* 执行器速度参数 */
-volatile float br_m2006_cup1_position_kp = BR_M2006_CUP1_POSITION_KP; /* 对应执行器 PID 控制增益 */
-volatile float br_m2006_cup1_position_ki = BR_M2006_CUP1_POSITION_KI; /* 对应执行器 PID 控制增益 */
-volatile float br_m2006_cup1_position_kd = BR_M2006_CUP1_POSITION_KD; /* 对应执行器 PID 控制增益 */
+volatile float br_m2006_cup1_position_kp = BR_M2006_CUP1_POSITION_KP; /* 对应执行�?PID 控制增�??*/
+volatile float br_m2006_cup1_position_ki = BR_M2006_CUP1_POSITION_KI; /* 对应执行�?PID 控制增�??*/
+volatile float br_m2006_cup1_position_kd = BR_M2006_CUP1_POSITION_KD; /* 对应执行�?PID 控制增�??*/
 volatile float br_m2006_cup1_speed_kp = BR_M2006_CUP1_SPEED_KP; /* 执行器速度参数 */
 volatile float br_m2006_cup1_speed_ki = BR_M2006_CUP1_SPEED_KI; /* 执行器速度参数 */
 volatile float br_m2006_cup1_speed_kd = BR_M2006_CUP1_SPEED_KD; /* 执行器速度参数 */
 
-static uint32_t last_service_tick; /* 动作定时基准或截止时间 */
-static volatile bool arm_overtemp_latched[2]; /* 机械臂对应关节控制参数 */
+static uint32_t last_service_tick; /* 动作定时基准或截止时??*/
+static volatile bool arm_overtemp_latched[2]; /* 机械臂对应关节控制参�?*/
 
 static void Upper_ApplyTrajectoryTimes(void)
 {
@@ -187,12 +204,14 @@ void Upper_SetArmIKFixedTarget(uint8_t arm, bool enable)
 
 void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable)
 {
-    float root_m2006_time = enable ? BR_PA8_RETURN_ROOT_M2006_TRAJECTORY_TIME_S : BR_ROOT_M2006_TRAJECTORY_TIME_S;
-    float root_rs01_time = enable ? BR_PA8_RETURN_ROOT_RS01_TRAJECTORY_TIME_S : BR_ROOT_RS01_TRAJECTORY_TIME_S;
-    float big_rs00_time = enable ? BR_PA8_RETURN_BIG_ARM_RS00_TRAJECTORY_TIME_S : BR_BIG_ARM_RS00_TRAJECTORY_TIME_S;
-    float small_rs00_time = enable ? BR_PA8_RETURN_SMALL_ARM_RS00_TRAJECTORY_TIME_S : BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S;
-    float j4310_time = enable ? BR_PA8_RETURN_J4310_TRAJECTORY_TIME_S : BR_J4310_TRAJECTORY_TIME_S;
-    float rs05_time = enable ? BR_PA8_RETURN_RS05_TRAJECTORY_TIME_S : BR_RS05_TRAJECTORY_TIME_S;
+    float root_m2006_time = BR_ROOT_M2006_TRAJECTORY_TIME_S;
+    float root_rs01_time = BR_ROOT_RS01_TRAJECTORY_TIME_S;
+    float big_rs00_time = BR_BIG_ARM_RS00_TRAJECTORY_TIME_S;
+    float small_rs00_time = BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S;
+    float j4310_time = BR_J4310_TRAJECTORY_TIME_S;
+    float rs05_time = BR_RS05_TRAJECTORY_TIME_S;
+
+    (void)enable;
 
     if (arm > ARM_RARM_INDEX)
         return;
@@ -219,7 +238,7 @@ void Upper_SetArmPD13ReturnTrajectory(uint8_t arm, bool enable)
     Upper_SetArmPA8ReturnTrajectory(arm, enable);
 }
 
-bool Upper_IsArmIKTargetReachable(uint8_t arm, const float target_cm[3])
+bool Upper_IsArmIKTargetReachable(uint8_t arm, const volatile float target_cm[3])
 {
     float q[BR_ARM_DOF] = {0.0f};
     float target_m[3];
@@ -246,20 +265,20 @@ void Upper_SetArmIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes
 }
 
 static bool Upper_HoldArmIK(unsigned arm, const float q[BR_ARM_DOF],
-                            const float q_deg[BR_ARM_DOF]) /* 按索引存储的 q_deg 数据数组 */
+                            const float q_deg[BR_ARM_DOF]) /* 按索引存储�??q_deg 数据数组 */
 {
-    float position_m[3]; /* 按索引存储的 position_m 数据数组 */
+    float position_m[3]; /* 按索引存储�??position_m 数据数组 */
     if (!BR_ForwardKinematics(&br_gravity_models[arm], q, position_m))
         return false;
 
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
-    const bool enabled = arm_ik_enable[arm] != 0U; /* 按左右机械臂索引存储的控制状态 */
+    const bool enabled = arm_ik_enable[arm] != 0U; /* 按左右机械臂索引存储的控制状�?*/
     if (enabled)
     {
         for (unsigned axis = 0U; axis < 3U; ++axis)
         {
-            const float position_cm = position_m[axis] * 100.0f + br_baselink_offset_cm[axis]; /* 根部电机坐标下的位置 */
+            const float position_cm = position_m[axis] * 100.0f + br_baselink_offset_cm[axis]; /* 根部电机坐标下的位�??*/
             arm_end_target_world[arm][axis] = position_cm;
             arm_ik_last_valid_cm[arm][axis] = position_cm;
         }
@@ -276,14 +295,14 @@ static bool Upper_HoldArmIK(unsigned arm, const float q[BR_ARM_DOF],
 
 static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
 {
-    float requested[3], candidate[3], target_m[3], target_deg[BR_ARM_DOF]; /* target_deg 目标值 */
+    float requested[3], candidate[3], target_m[3], target_deg[BR_ARM_DOF]; /* target_deg 目标�?*/
     uint32_t primask = __get_PRIMASK();
     if (arm_ik_fixed_target[arm] && arm_ik_has_valid_target[arm])
         return true;
     __disable_irq();
     const unsigned axes = (arm_ik_jog >> (8U * arm)) & 0x3FU;
-    const bool vertical = arm_ik_vertical_enabled[arm] != 0U; /* 按左右机械臂索引存储的控制状态 */
-    const bool prefer_small = arm_ik_second_rs00_prefer_small[arm] != 0U; /* 按左右机械臂索引存储的控制状态 */
+    const bool vertical = arm_ik_vertical_enabled[arm] != 0U; /* 按左右机械臂索引存储的控制状�?*/
+    const bool prefer_small = arm_ik_second_rs00_prefer_small[arm] != 0U; /* 按左右机械臂索引存储的控制状�?*/
     for (unsigned axis = 0U; axis < 3U; ++axis)
         requested[axis] = arm_end_target_world[arm][axis];
     __set_PRIMASK(primask);
@@ -305,7 +324,7 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
     else
     {
         const float target_pitch = arm_ik_a4_target_deg[arm] * ARM_DEG_TO_RAD;
-        const float start_pitch = arm_ik_tool_pitch_valid[arm] ? arm_ik_tool_pitch_rad[arm] /* 按左右机械臂索引存储的控制状态 */
+        const float start_pitch = arm_ik_tool_pitch_valid[arm] ? arm_ik_tool_pitch_rad[arm] /* 按左右机械臂索引存储的控制状�?*/
                                 : BR_ArmToolPitchRad(&br_gravity_models[arm], q);
         const float delta = remainderf(target_pitch - start_pitch, 360.0f * ARM_DEG_TO_RAD);
         const float step = ARM_IK_PITCH_SPEED_RAD_S * dt;
@@ -338,13 +357,20 @@ static bool Upper_UpdateArmIK(unsigned arm, const float q[BR_ARM_DOF], float dt)
 
     if (solved && vertical)
         target_deg[ARM_JOINT_ROTATION] = arm_ik_rotation_base_deg[arm] - q[ARM_JOINT_ROOT] * ARM_RAD_TO_DEG;
+    if (solved)
+    {
+        if (target_deg[ARM_JOINT_WRIST] < -90.0f)
+            target_deg[ARM_JOINT_WRIST] = -90.0f;
+        else if (target_deg[ARM_JOINT_WRIST] > 90.0f)
+            target_deg[ARM_JOINT_WRIST] = 90.0f;
+    }
 
     primask = __get_PRIMASK();
     __disable_irq();
-    float current[3]; /* 按 CAN 通道和电机索引存储的电流数据 */
+    float current[3]; /* ??CAN 通道和电机索引存储的电流数据 */
     for (unsigned axis = 0U; axis < 3U; ++axis)
         current[axis] = arm_end_target_world[arm][axis];
-    bool committed = arm_ik_enable[arm] != 0U && !arm_ik_hold_requested[arm] && /* 按左右机械臂索引存储的控制状态 */
+    bool committed = arm_ik_enable[arm] != 0U && !arm_ik_hold_requested[arm] && /* 按左右机械臂索引存储的控制状�?*/
                      (arm_ik_vertical_enabled[arm] != 0U) == vertical &&
                      (arm_ik_second_rs00_prefer_small[arm] != 0U) == prefer_small &&
                      memcmp(current, requested, sizeof(current)) == 0;
@@ -402,7 +428,7 @@ bool apply_cup(uint8_t cup, uint8_t index, float target_degrees)
 
 static void Upper_ZeroCalibrationRequest(unsigned arm, unsigned joint)
 {
-    uint8_t active = arm_joint_zero_calibration[arm][joint] != 0U; /* 按执行器和关节索引存储的零点标定状态 */
+    uint8_t active = arm_joint_zero_calibration[arm][joint] != 0U; /* 按执行器和关节索引存储的零点标定状�??*/
 
     if (active)
     {
@@ -495,19 +521,26 @@ static float clampf(float v, float lo, float hi)
 
 static float Upper_LogicalToMotorAngle(uint8_t arm, arm_joint_t joint, float degrees)
 {
+    float motor_rad;
     if (joint == ARM_JOINT_ROOT && arm == ARM_LARM_INDEX)
-        return ((degrees * 45.0f / 14.0f) * ARM_DEG_TO_RAD - BR_LEFT_ROOT_START_RAD) /
-               BR_LEFT_ROOT_JOINT_PER_OUTPUT * ARM_RAD_TO_DEG;
+    {
+        motor_rad = (degrees * 45.0f / 14.0f) * ARM_DEG_TO_RAD - BR_LEFT_ROOT_START_RAD;
+        motor_rad -= upper_feedback_angle_offset[arm][joint];
+        return motor_rad / BR_LEFT_ROOT_JOINT_PER_OUTPUT * ARM_RAD_TO_DEG;
+    }
     if (joint == ARM_JOINT_SHOULDER)
-        return degrees * 36.0f / 20.0f;
-    return degrees;
+        motor_rad = degrees * 36.0f / 20.0f * ARM_DEG_TO_RAD;
+    else
+        motor_rad = degrees * ARM_DEG_TO_RAD;
+    motor_rad -= upper_feedback_angle_offset[arm][joint];
+    return motor_rad * ARM_RAD_TO_DEG;
 }
 
 static float Upper_ApplyFeedbackLimit(uint8_t arm, arm_joint_t joint, float target)
 {
     const float feedback = arm_feedback_angle[arm][joint]; /* 按执行器和关节索引存储的反馈角度 */
-    const float minimum = arm_joint_min_deg[arm][joint]; /* 按左右机械臂索引存储的控制状态 */
-    const float maximum = arm_joint_max_deg[arm][joint]; /* 按左右机械臂索引存储的控制状态 */
+    const float minimum = arm_joint_min_deg[arm][joint]; /* 按左右机械臂索引存储的控制状�?*/
+    const float maximum = arm_joint_max_deg[arm][joint]; /* 按左右机械臂索引存储的控制状�?*/
     if (!arm_zero_calibration_started[arm] ||
         arm_joint_zero_calibration[arm][ARM_JOINT_SHOULDER] != 0U ||
         arm_joint_zero_calibration[arm][ARM_JOINT_ELBOW] != 0U ||
@@ -524,11 +557,6 @@ float Upper_ClampJointTarget(uint8_t arm, arm_joint_t joint, float degrees)
 {
     if (arm >= 2U || joint >= ARM_JOINT_COUNT || !isfinite(degrees))
         return 0.0f;
-    if (!arm_zero_calibration_started[arm] ||
-        arm_joint_zero_calibration[arm][ARM_JOINT_SHOULDER] != 0U ||
-        arm_joint_zero_calibration[arm][ARM_JOINT_ELBOW] != 0U ||
-        arm_joint_zero_calibration[arm][ARM_JOINT_WRIST] != 0U)
-        return degrees;
     if (degrees < arm_joint_min_deg[arm][joint])
         return arm_joint_min_deg[arm][joint];
     if (degrees > arm_joint_max_deg[arm][joint])
@@ -621,21 +649,21 @@ void Upper_OnFrame(upper_t *upper, const can_frame_t *frame)
         rs00_t *rs00 = a == 0U ? rs00_larm : rs00_rarm;
         rs05_t *rs05 = a == 0U ? &rs05_larm : &rs05_rarm;
         j4310_t *j4310 = a == 0U ? &j4310_larm : &j4310_rarm;
-        if (RS00_OnFrame(&rs00[0], frame)) { arm_feedback_angle[a][ARM_JOINT_SHOULDER] = Upper_NormalizeRadians(rs00[0].position) * ARM_RAD_TO_DEG * 20.0f / 36.0f; telemetry(&upper->board[a], ARM_JOINT_SHOULDER, rs00[0].position, rs00[0].velocity, rs00[0].torque, rs00[0].temperature_c, rs00[0].fault, now); return; }
-        if (RS00_OnFrame(&rs00[1], frame)) { arm_feedback_angle[a][ARM_JOINT_ELBOW] = Upper_NormalizeRadians(rs00[1].position) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ELBOW, rs00[1].position, rs00[1].velocity, rs00[1].torque, rs00[1].temperature_c, rs00[1].fault, now); return; }
-        if (J4310_OnFrame(j4310, frame)) { arm_feedback_angle[a][ARM_JOINT_WRIST] = Upper_NormalizeRadians(j4310->feedback.position_rad) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_WRIST, j4310->feedback.position_rad, j4310->feedback.speed_rad_s, j4310->feedback.torque_nm, j4310->feedback.mos_temperature, j4310->feedback.state, now); return; }
-        if (RS05_OnFrame(rs05, frame)) { arm_feedback_angle[a][ARM_JOINT_ROTATION] = Upper_NormalizeRadians(rs05->position) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ROTATION, rs05->position, rs05->velocity, rs05->torque, rs05->temperature_c, rs05->fault, now); return; }
+        if (RS00_OnFrame(&rs00[0], frame)) { arm_feedback_angle[a][ARM_JOINT_SHOULDER] = Upper_TrackFeedbackRadians(a, ARM_JOINT_SHOULDER, rs00[0].position) * ARM_RAD_TO_DEG * 20.0f / 36.0f; telemetry(&upper->board[a], ARM_JOINT_SHOULDER, rs00[0].position, rs00[0].velocity, rs00[0].torque, rs00[0].temperature_c, rs00[0].fault, now); return; }
+        if (RS00_OnFrame(&rs00[1], frame)) { arm_feedback_angle[a][ARM_JOINT_ELBOW] = Upper_TrackFeedbackRadians(a, ARM_JOINT_ELBOW, rs00[1].position) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ELBOW, rs00[1].position, rs00[1].velocity, rs00[1].torque, rs00[1].temperature_c, rs00[1].fault, now); return; }
+        if (J4310_OnFrame(j4310, frame)) { arm_feedback_angle[a][ARM_JOINT_WRIST] = Upper_TrackFeedbackRadians(a, ARM_JOINT_WRIST, j4310->feedback.position_rad) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_WRIST, j4310->feedback.position_rad, j4310->feedback.speed_rad_s, j4310->feedback.torque_nm, j4310->feedback.mos_temperature, j4310->feedback.state, now); return; }
+        if (RS05_OnFrame(rs05, frame)) { arm_feedback_angle[a][ARM_JOINT_ROTATION] = Upper_TrackFeedbackRadians(a, ARM_JOINT_ROTATION, rs05->position) * ARM_RAD_TO_DEG; telemetry(&upper->board[a], ARM_JOINT_ROTATION, rs05->position, rs05->velocity, rs05->torque, rs05->temperature_c, rs05->fault, now); return; }
     }
     if (M2006_OnFrame(&m2006_larm, frame))
     {
-        arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROOT] = Upper_NormalizeRadians(m2006_larm.position_rad) * ARM_RAD_TO_DEG * 14.0f / 45.0f;
+        arm_feedback_angle[ARM_LARM_INDEX][ARM_JOINT_ROOT] = Upper_TrackFeedbackRadians(ARM_LARM_INDEX, ARM_JOINT_ROOT, m2006_larm.position_rad) * ARM_RAD_TO_DEG * 14.0f / 45.0f;
         telemetry(&upper->board[0], ARM_JOINT_ROOT, m2006_larm.position_rad, m2006_larm.speed_rad_s,
                   m2006_larm.current_raw * M2006_CURRENT_SCALE * BR_LEFT_ROOT_NM_PER_A, 0, 0, now);
         return;
     }
     if (RS01_OnFrame(&rs01_rarm, frame))
     {
-        arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROOT] = rs01_rarm.position * ARM_RAD_TO_DEG;
+        arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROOT] = Upper_TrackFeedbackRadians(ARM_RARM_INDEX, ARM_JOINT_ROOT, rs01_rarm.position) * ARM_RAD_TO_DEG;
         telemetry(&upper->board[1], ARM_JOINT_ROOT, rs01_rarm.position, rs01_rarm.velocity, rs01_rarm.torque, 0,
                   rs01_rarm.fault, now);
     }
@@ -836,7 +864,9 @@ void Upper_Service(uint32_t now) {
                           arm_joint_zero_calibration[a][ARM_JOINT_WRIST] == 0U;
     bool rotation_enabled = control_requested &&
                              arm_joint_zero_calibration[a][ARM_JOINT_ROTATION] == 0U;
-    float q[BR_ARM_DOF] = {0}, q_deg[BR_ARM_DOF] = {0}, tau[BR_ARM_DOF] = {0}; /* 按索引存储的 q 数据数组 */
+    for (unsigned target_joint = 0U; target_joint < ARM_JOINT_COUNT; ++target_joint)
+        arm_target[a][target_joint] = Upper_ClampJointTarget(a, (arm_joint_t)target_joint, arm_target[a][target_joint]);
+    float q[BR_ARM_DOF] = {0}, q_deg[BR_ARM_DOF] = {0}, tau[BR_ARM_DOF] = {0}; /* 按索引存储�??q 数据数组 */
     rs00_t *rs00 = a == 0U ? rs00_larm : rs00_rarm;
     rs05_t *rs05 = a == 0U ? &rs05_larm : &rs05_rarm;
     j4310_t *j4310 = a == 0U ? &j4310_larm : &j4310_rarm;
@@ -892,7 +922,7 @@ void Upper_Service(uint32_t now) {
     arm_debug_target_source[a] = ik_target_source;
     if (arm_overtemp_latched[a])
       Upper_ApplyRecoveryState(a, true);
-    bool bypass_trajectory = arm_ik_enable[a] != 0U && !arm_overtemp_latched[a] && arm_ik_trajectory_bypass[a]; /* 按左右机械臂索引存储的控制状态 */
+    bool bypass_trajectory = arm_ik_enable[a] != 0U && !arm_overtemp_latched[a] && arm_ik_trajectory_bypass[a]; /* 按左右机械臂索引存储的控制状�?*/
     if (a != ARM_LARM_INDEX)
       rs01_rarm.trajectory_bypass = bypass_trajectory;
     rs00[0].trajectory_bypass = bypass_trajectory;
@@ -903,7 +933,7 @@ void Upper_Service(uint32_t now) {
     br_gravity_models[a].payload_mass_kg = 0.174f;
     upper_state.board[a].gravity_ready =
         BR_GravityEvaluate(&br_gravity_models[a], q, false, tau, NULL);
-    float end_position_m[3]; /* 按索引存储的 end_position_m 数据数组 */
+    float end_position_m[3]; /* 按索引存储�??end_position_m 数据数组 */
     if (!BR_ForwardKinematics(&br_gravity_models[a], q, end_position_m)) {
       arm_end_position_world[a][0] = 0.0f;
       arm_end_position_world[a][1] = 0.0f;
@@ -947,7 +977,7 @@ void Upper_Service(uint32_t now) {
     else apply_arm_motor(&rs00[1], a, ARM_JOINT_ELBOW, tau[2]);
     if (!wrist_enabled)
     {
-      /* 禁用机械臂时清除上电保持请求，避免 J4310_Service 将阻尼重新改回 MIT。 */
+      /* 禁用机械臂时清除上电保持请求，避??J4310_Service 将阻尼重新改�?MIT??*/
       j4310->startup_hold_pending = false;
       j4310->startup_hold_active = false;
       J4310_SetTargetBasic(j4310, J4310_MODE_DAMPING, 0);
