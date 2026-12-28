@@ -1289,3 +1289,4 @@ void Arm_LinkTxService(uint32_t now_ms)
     arm_link_seq++;
     (void)HAL_UART_Transmit_IT(&huart10, arm_link_frame, (uint16_t)index);
 }
+
