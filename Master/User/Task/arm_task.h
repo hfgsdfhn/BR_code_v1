@@ -71,7 +71,7 @@ void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation);
 
 bool Arm_ApplyJointTargetDegrees(uint8_t arm, arm_joint_t joint, float degrees);
 
-void Arm_AutoEnterIK(uint8_t arm);
+bool Arm_AutoEnterIK(uint8_t arm, const float target_cm[3], float rotation_base_deg);
 void Arm_AutoExitIK(uint8_t arm);
 void Arm_AutoSetIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes);
 void Arm_AutoSetIKVertical(uint8_t arm, bool enable);

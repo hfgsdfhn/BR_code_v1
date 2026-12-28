@@ -19,8 +19,8 @@ static const float arm_joint_min_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂
 
 static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂索引存储的控制状态 */
 {
-    {100.0f, 160.0f, 180.0f, 130.0f, 275.0f},
-    {100.0f, 160.0f, 180.0f, 130.0f, 275.0f}
+    {100.0f, 155.0f, 180.0f, 130.0f, 275.0f},
+    {100.0f, 155.0f, 180.0f, 130.0f, 275.0f}
 };
 
 #define BR_ROOT_M2006_TRAJECTORY_TIME_S 1.5f /* 根部 M2006 轨迹规划时间 */
@@ -29,6 +29,13 @@ static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂
 #define BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S 1.0f /* 小臂 RS00 轨迹规划时间 */
 #define BR_J4310_TRAJECTORY_TIME_S 0.5f /* J4310 轨迹规划时间 */
 #define BR_RS05_TRAJECTORY_TIME_S 0.0f /* RS05 轨迹规划时间 */
+
+#define IK_ROOT_M2006_TRAJECTORY_TIME_S 1.5f /* 根部 M2006 轨迹规划时间 */
+#define IK_ROOT_RS01_TRAJECTORY_TIME_S 1.0f /* 根部 RS01 轨迹规划时间 */
+#define IK_BIG_ARM_RS00_TRAJECTORY_TIME_S 2.0f /* 大臂 RS00 轨迹规划时间 */
+#define IK_SMALL_ARM_RS00_TRAJECTORY_TIME_S 1.5f /* 小臂 RS00 轨迹规划时间 */
+#define IK_J4310_TRAJECTORY_TIME_S 1.0f /* J4310 轨迹规划时间 */
+#define IK_RS05_TRAJECTORY_TIME_S 0.0f /* RS05 轨迹规划时间 */
 
 #define BR_ROOT_RS01_KP 500.0f /* 根部 RS01 MIT KP 增益 */
 #define BR_ROOT_RS01_KD 5.0f /* 根部 RS01 MIT KD 增益 */

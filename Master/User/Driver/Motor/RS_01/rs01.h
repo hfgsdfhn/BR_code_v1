@@ -75,14 +75,11 @@ typedef struct
     volatile float temperature_c;
     volatile uint8_t fault;
     volatile bool feedback_valid;
-    bool software_zero_request;
-    bool software_zero_calibrated;
-    float software_zero_position;
+    volatile bool software_zero_calibrated;
+    volatile float software_zero_position;
     volatile bool feedback_recovery_pending;
     volatile bool enabled;
     volatile uint8_t feedback_state;
-    float continuous_position;
-    bool continuous_valid;
     bool angle_store_pending;
     volatile bool offline_latched;
     volatile bool ever_feedback_received;
@@ -130,6 +127,8 @@ void RS01_SetTargetBasic(rs01_t *motor, rs_mode_t mode,
 
 bool RS01_Send(rs01_t *motor);
 
+void RS01_ResetSoftwareZero(rs01_t *motor);
+
 bool RS01_OnFrame(rs01_t *motor, const can_frame_t *frame);
 
 bool RS01_Stop(rs01_t *motor);
@@ -139,9 +138,6 @@ void RS01_Service(rs01_t *motor);
 void RS01_GetPositionDegrees(const rs01_t *motor,
                              volatile float *position_degrees);
 
-void RS01_StartSoftwareZeroCalibration(rs01_t *motor);
-bool RS01_IsSoftwareZeroCalibrationPending(const rs01_t *motor);
-void RS01_CompleteSoftwareZeroCalibration(rs01_t *motor);
 void RS01_SetTargetMIT(rs01_t *motor, rs_mode_t mode, float tau_nm, float output_degrees);
 #define RS01_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME
 #define RS01_SetTarget(...) RS01_TARGET_SELECT(__VA_ARGS__, RS01_SetTargetMIT, RS01_SetTargetBasic)(__VA_ARGS__)

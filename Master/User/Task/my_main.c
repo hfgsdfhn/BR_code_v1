@@ -1,4 +1,4 @@
-﻿
+
 #include "ethernet.h"
 #include "my_main.h"
 #include "upper.h"
@@ -67,6 +67,7 @@ void My_Init(void)
 
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
 
+    Arm_TaskInit();
     if (BspCan_Init() != HAL_OK)
     {
         g_error_code = ERROR_CODE_CAN_INIT;
@@ -101,7 +102,6 @@ void My_Init(void)
     J4310_Init(&j4310_rarm, &hfdcan3, 4U, 4U, 1);
     RS05_Init(&rs05_rarm, &hfdcan3, 5U, 1);
     configure_motor_gains();
-    Arm_TaskInit();
     Status_InitGpio();
     Status_ApplyGpio();
     Upper_BindMotors(&upper_state);

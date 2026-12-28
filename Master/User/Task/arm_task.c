@@ -16,7 +16,7 @@ volatile float br_mit_tau[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存
 volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT]; /* 按左右机械臂索引存储的控制状态 */
 volatile uint8_t arm_remote_select; /* 遥控器输入状态或当前选择对象 */
 volatile uint8_t arm_low_low_mode_enable; /* 功能使能或流程状态标志 */
-volatile uint8_t arm_enable = 1U; /* 机械臂总使能状态 */
+volatile uint8_t arm_enable = 0U; /* 机械臂总使能状态 */
 volatile uint8_t arm_debug_ik_success[2]; /* 运行调试诊断状态 */
 volatile uint8_t arm_debug_target_source[2]; /* 执行器目标位置或末端目标坐标 */
 volatile uint8_t arm_debug_online[2]; /* 运行调试诊断状态 */
@@ -229,16 +229,26 @@ bool Arm_ApplyJointTargetDegrees(uint8_t arm, arm_joint_t joint, float degrees)
     return true;
 }
 
-void Arm_AutoEnterIK(uint8_t arm)
+bool Arm_AutoEnterIK(uint8_t arm, const float target_cm[3], float rotation_base_deg)
 {
-    if (arm >= 2U)
-        return;
-    Arm_SeedIKTargetFromFeedback(arm);
+    if (arm >= 2U || target_cm == NULL || !isfinite(rotation_base_deg) ||
+        !isfinite(target_cm[0]) || !isfinite(target_cm[1]) || !isfinite(target_cm[2]))
+        return false;
+
+    /* 一次提交抓取参数，避免控制任务读到尚未配置完成的目标。 */
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
     Upper_ClearArmIKHold(arm);
-    Upper_SetArmIKEnabled(arm, true);
-    arm_ik_vertical_enabled[arm] = 1U;
+    Arm_AutoSetIKVertical(arm, true);
+    Upper_SetArmIKFixedTarget(arm, true);
+    Upper_SetArmIKRotationBase(arm, rotation_base_deg);
+    Upper_SetArmIKTrajectoryBypass(arm, false);
     for (uint8_t axis = 0U; axis < 3U; ++axis)
         arm_ik_target_direction[arm][axis] = 1;
+    Upper_SetArmIKTarget(arm, target_cm[0], target_cm[1], target_cm[2]);
+    Upper_SetArmIKEnabled(arm, true);
+    __set_PRIMASK(primask);
+    return true;
 }
 
 void Arm_AutoExitIK(uint8_t arm)
@@ -436,11 +446,10 @@ static void Arm_StartPowerOnZeroing(void)
 {
     static bool completed;
 
-    if (completed || !m2006_larm.received || !rs01_rarm.feedback_valid)
+    if (completed || !m2006_larm.received)
         return;
 
     M2006_ResetSoftwareZero(&m2006_larm);
-    RS01_StartSoftwareZeroCalibration(&rs01_rarm);
     completed = true;
 }
 
@@ -456,8 +465,6 @@ static void Arm_RequestAllJointMechanicalZeros(void)
     for (arm = 0U; arm < 2U; ++arm)
     {
         arm_zero_calibration_started[arm] = true;
-        if (arm == ARM_RARM_INDEX)
-            arm_joint_zero_calibration[arm][ARM_JOINT_ROOT] = 1U;
         for (joint = ARM_JOINT_SHOULDER; joint <= ARM_JOINT_ROTATION; ++joint)
             arm_joint_zero_calibration[arm][joint] = 1U;
     }
@@ -717,6 +724,7 @@ static void Arm_ProcessRemote(const send_to_arm_t *status)
     if (previous_pa4_valid && current_pa4 != previous_pa4)
     {
         Arm_ResetSoftwareZeros();
+        RS01_ResetSoftwareZero(&rs01_rarm);
         Arm_RequestAllJointMechanicalZeros();
         Arm_ClearArmTargets();
     }
