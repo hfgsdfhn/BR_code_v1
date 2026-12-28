@@ -79,7 +79,8 @@ typedef enum
     PD13_FLOW_PATH2, /* PD13 后续 路径阶段 */
     PD13_FLOW_PLACE2, /* PD13 后续 放置阶段 */
     PD13_FLOW_PLACE3, /* PD13 后续 放置后阶段 */
-    PD13_FLOW_RETURN_ZERO_AND_PATH2 /* PD13 后续 返回路径阶段 */
+    PD13_FLOW_RETURN_ZERO_AND_PATH2, /* PD13 后续 返回路径阶段 */
+    PD13_FLOW_WAIT_PD14 /* 等待右臂到达回收姿态 */
 } pd13_flow_e;
 
 typedef enum 

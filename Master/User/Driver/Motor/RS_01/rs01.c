@@ -233,11 +233,9 @@ HAL_StatusTypeDef RS01_Init(rs01_t *m, FDCAN_HandleTypeDef *hcan, uint8_t id, in
     m->hcan = hcan;
     m->id = id;
     m->direction = (direction < 0) ? -1 : 1;
-    /* 上电先保持当前位置，收到反馈后再建立软件零点。 */
+    /* 上电等待首帧有效反馈，以当前位置建立软件零点。 */
     m->mode = RS_MODE_DAMPING;
     m->target = 0.0f;
-    m->continuous_valid = false;
-    m->software_zero_request = true;
     m->reconnect_retry_tick = HAL_GetTick() - 20U;
     (void)RS01_BuildSpecial(m, RS01_ENABLE);
     return HAL_OK;
@@ -384,7 +382,7 @@ bool RS01_Send(rs01_t *m)
                  RS01_SPEED_PID_I_LIMIT);
         m->cascade_configured = true;
     }
-    pos = (float)m->direction * m->position;
+    pos = (float)m->direction * m->single_position;
     if (m->mode == RS_MODE_POSITION)
     {
         float speed_ref;
@@ -402,8 +400,9 @@ bool RS01_Send(rs01_t *m)
     {
         RS01_ServicePositionTrajectory(m, now);
         /* 软件零点控制：下发给电机的位置为软件目标叠加软件零点偏移。 */
-        pos = (float)m->direction * (m->reference_position +
-                                     (m->software_zero_calibrated ? m->software_zero_position : 0.0f));
+        if (!m->software_zero_calibrated)
+            return false;
+        pos = (float)m->direction * (m->reference_position + m->software_zero_position);
         vel = (float)m->direction * m->reference_velocity;
         kp = m->mit_kp;
         kd = m->mit_kd;
@@ -428,11 +427,34 @@ bool RS01_Send(rs01_t *m)
     return tx(m->hcan, RS01_CMD_MOTION, enc(tq, -RS01_TORQUE_MAX, RS01_TORQUE_MAX), m->id, d) == HAL_OK;
 }
 
+void RS01_ResetSoftwareZero(rs01_t *m)
+{
+    if (!m || !m->feedback_valid || (uint32_t)(HAL_GetTick() - m->last_feedback_tick) > 50U)
+        return;
+
+    /* 以当前反馈为新零点，清除旧坐标系下的目标和轨迹。 */
+    m->software_zero_position = m->single_position;
+    m->software_zero_calibrated = true;
+    m->position = 0.0f;
+    m->hold_position = 0.0f;
+    m->target = 0.0f;
+    m->reference_position = 0.0f;
+    m->reference_velocity = 0.0f;
+    m->trajectory_start_position = 0.0f;
+    m->trajectory_delta_position = 0.0f;
+    m->trajectory_pending = false;
+    m->trajectory_active = false;
+    m->recovery_trajectory = false;
+    m->speed_planner_valid = false;
+    m->tau_ff_nm = 0.0f;
+    PID_Reset(&m->cascade_position_pid);
+    PID_Reset(&m->cascade_speed_pid);
+}
+
 bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
 {
     uint8_t cmd;
     bool recovering;
-    bool first_continuous;
 
     if (!m || !f || f->hfdcan != m->hcan || f->id_type != FDCAN_EXTENDED_ID || f->length != 8U)
         return false;
@@ -449,31 +471,17 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->torque = dec(rdbe(&f->data[4]), -RS01_TORQUE_MAX, RS01_TORQUE_MAX);
     m->temperature_c = (float)rdbe(&f->data[6]) * 0.1f;
 
+    /* 上电首帧初始化软件零点，断线重连沿用最近一次标定的零点。 */
+    if (!m->software_zero_calibrated)
+    {
+        m->software_zero_position = m->single_position;
+        m->software_zero_calibrated = true;
+    }
+    m->position = m->single_position - m->software_zero_position;
     recovering = !m->feedback_valid;
-    first_continuous = !m->continuous_valid;
     if (recovering)
     {
-        m->feedback_valid = true;
-        m->feedback_recovery_pending = false;
         m->ever_feedback_received = true;
-    }
-
-    if (first_continuous)
-    {
-        /* 首帧保留编码器原始角度，后续按整圈差值累加形成多圈位置。 */
-        m->continuous_position = m->single_position;
-        m->continuous_valid = true;
-    }
-    else
-    {
-        m->continuous_position += remainderf(m->single_position - remainderf(m->continuous_position, RS01_ANGLE_PERIOD), RS01_ANGLE_PERIOD);
-    }
-
-    m->position = m->software_zero_calibrated ?
-                      (m->continuous_position - m->software_zero_position) :
-                      m->continuous_position;
-    if (recovering)
-    {
         m->hold_position = m->position;
         m->reference_position = m->position;
         m->reference_velocity = 0.0f;
@@ -486,32 +494,8 @@ bool RS01_OnFrame(rs01_t *m, const can_frame_t *f)
     m->offline_latched = false;
     m->feedback_recovery_pending = false;
     m->last_feedback_tick = HAL_GetTick();
+    m->feedback_valid = true;
     return true;
-}
-void RS01_StartSoftwareZeroCalibration(rs01_t *motor)
-{
-    if (motor != NULL)
-        motor->software_zero_request = true;
-}
-
-bool RS01_IsSoftwareZeroCalibrationPending(const rs01_t *motor)
-{
-    return motor != NULL && motor->software_zero_request;
-}
-
-void RS01_CompleteSoftwareZeroCalibration(rs01_t *motor)
-{
-    if (motor == NULL)
-        return;
-    motor->trajectory_pending = false;
-    motor->trajectory_active = false;
-    motor->software_zero_request = false;
-    motor->hold_position = 0.0f;
-    motor->reference_position = 0.0f;
-    motor->reference_velocity = 0.0f;
-    motor->target = 0.0f;
-    PID_Reset(&motor->cascade_position_pid);
-    PID_Reset(&motor->cascade_speed_pid);
 }
 void RS01_GetPositionDegrees(const rs01_t *m, volatile float *position_degrees)
 {
@@ -548,36 +532,19 @@ void RS01_Service(rs01_t *m)
         m->feedback_state = 0U;
     }
 
-    if (m->software_zero_request)
-    {
-        if (m->feedback_valid && m->continuous_valid)
-        {
-            m->software_zero_position = m->continuous_position;
-            m->software_zero_calibrated = true;
-            m->position = 0.0f;
-            m->hold_position = 0.0f;
-            m->reference_position = 0.0f;
-            m->reference_velocity = 0.0f;
-            m->target = 0.0f;
-            m->trajectory_pending = false;
-            m->trajectory_active = false;
-            m->software_zero_request = false;
-            PID_Reset(&m->cascade_position_pid);
-            PID_Reset(&m->cascade_speed_pid);
-            m->mode = RS_MODE_MIT;
-        }
-        return;
-    }
-    if (!m->feedback_valid || !m->enabled)
+    /* 等待反馈时定期发送零增益帧。 */
+    if (!m->feedback_valid || !m->enabled || !m->software_zero_calibrated)
     {
         if ((uint32_t)(now - m->reconnect_retry_tick) >= 20U)
         {
             m->reconnect_retry_tick = now;
-            (void)RS01_BuildSpecial(m, RS01_ENABLE);
+            if (!m->enabled)
+                (void)RS01_BuildSpecial(m, RS01_ENABLE);
+            if (RS01_EnsureMitMode(m))
+                (void)RS01_PollFeedback(m);
         }
         return;
     }
-
     if (m->mode == RS_MODE_STOP)
     {
         if ((uint32_t)(now - m->last_control_tick) >= 2U)

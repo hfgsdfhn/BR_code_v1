@@ -137,20 +137,30 @@ volatile float br_m2006_cup1_speed_kd = BR_M2006_CUP1_SPEED_KD; /* 执行器速�
 static uint32_t last_service_tick; /* 动作定时基准或截止时??*/
 static volatile bool arm_overtemp_latched[2]; /* 机械臂对应关节控制参�?*/
 
-static void Upper_ApplyTrajectoryTimes(void)
+static volatile bool arm_pd13_return_active[2];
+
+static void Upper_ApplyArmTrajectoryTimes(uint8_t arm)
 {
-    m2006_larm.trajectory_time_s = br_root_m2006_trajectory_time_s;
-    rs01_rarm.trajectory_time_s = br_root_rs01_trajectory_time_s;
-    rs00_larm[0].trajectory_time_s = br_big_arm_rs00_trajectory_time_s;
-    rs00_rarm[0].trajectory_time_s = br_big_arm_rs00_trajectory_time_s;
-    rs00_larm[1].trajectory_time_s = br_small_arm_rs00_trajectory_time_s;
-    rs00_rarm[1].trajectory_time_s = br_small_arm_rs00_trajectory_time_s;
-    j4310_larm.trajectory_time_s = br_j4310_trajectory_time_s;
-    j4310_rarm.trajectory_time_s = br_j4310_trajectory_time_s;
-    rs05_larm.trajectory_time_s = br_rs05_trajectory_time_s;
-    rs05_rarm.trajectory_time_s = br_rs05_trajectory_time_s;
+    const bool returning = arm_pd13_return_active[arm];
+    rs00_t *rs00 = arm == ARM_LARM_INDEX ? rs00_larm : rs00_rarm;
+    j4310_t *wrist = arm == ARM_LARM_INDEX ? &j4310_larm : &j4310_rarm;
+    rs05_t *rotation = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
+
+    if (arm == ARM_LARM_INDEX)
+        m2006_larm.trajectory_time_s = returning ? IK_ROOT_M2006_TRAJECTORY_TIME_S : br_root_m2006_trajectory_time_s;
+    else
+        rs01_rarm.trajectory_time_s = returning ? IK_ROOT_RS01_TRAJECTORY_TIME_S : br_root_rs01_trajectory_time_s;
+    rs00[0].trajectory_time_s = returning ? IK_BIG_ARM_RS00_TRAJECTORY_TIME_S : br_big_arm_rs00_trajectory_time_s;
+    rs00[1].trajectory_time_s = returning ? IK_SMALL_ARM_RS00_TRAJECTORY_TIME_S : br_small_arm_rs00_trajectory_time_s;
+    wrist->trajectory_time_s = returning ? IK_J4310_TRAJECTORY_TIME_S : br_j4310_trajectory_time_s;
+    rotation->trajectory_time_s = returning ? IK_RS05_TRAJECTORY_TIME_S : br_rs05_trajectory_time_s;
 }
 
+static void Upper_ApplyTrajectoryTimes(void)
+{
+    Upper_ApplyArmTrajectoryTimes(ARM_LARM_INDEX);
+    Upper_ApplyArmTrajectoryTimes(ARM_RARM_INDEX);
+}
 
 void Upper_SetArmIKTarget(uint8_t arm, float x_cm, float y_cm, float z_cm)
 {
@@ -235,7 +245,10 @@ void Upper_SetArmPA8ReturnTrajectory(uint8_t arm, bool enable)
 
 void Upper_SetArmPD13ReturnTrajectory(uint8_t arm, bool enable)
 {
-    Upper_SetArmPA8ReturnTrajectory(arm, enable);
+    if (arm > ARM_RARM_INDEX)
+        return;
+    arm_pd13_return_active[arm] = enable;
+    Upper_ApplyArmTrajectoryTimes(arm);
 }
 
 bool Upper_IsArmIKTargetReachable(uint8_t arm, const volatile float target_cm[3])
@@ -432,17 +445,7 @@ static void Upper_ZeroCalibrationRequest(unsigned arm, unsigned joint)
 
     if (active)
     {
-        if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
-        {
-            if (!zero_calibration_previous[arm][joint])
-            {
-                RS01_Stop(&rs01_rarm);
-                PID_Reset(&rs01_rarm.cascade_position_pid);
-                PID_Reset(&rs01_rarm.cascade_speed_pid);
-                RS01_StartSoftwareZeroCalibration(&rs01_rarm);
-            }
-        }
-        else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
+        if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
         {
             rs00_t *motor = (arm == ARM_LARM_INDEX ? rs00_larm : rs00_rarm) + (joint == ARM_JOINT_SHOULDER ? 0 : 1);
             if (!zero_calibration_previous[arm][joint])
@@ -477,11 +480,7 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
 {
     bool at_zero = false;
     bool pending = false;
-    if (joint == ARM_JOINT_ROOT)
-    {
-        if (arm == ARM_RARM_INDEX){pending = RS01_IsSoftwareZeroCalibrationPending(&rs01_rarm); at_zero = rs01_rarm.feedback_valid && fabsf(rs01_rarm.position) <= RS01_ZERO_POSITION_TOLERANCE_RAD;}
-    }
-    else if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
+    if (joint == ARM_JOINT_SHOULDER || joint == ARM_JOINT_ELBOW)
     {
         rs00_t *m = (arm == ARM_LARM_INDEX ? rs00_larm : rs00_rarm) + (joint == ARM_JOINT_SHOULDER ? 0 : 1);
         pending = m->set_zero_position_request != 0U; at_zero = m->feedback_valid && fabsf(m->single_position) <= RS00_ZERO_POSITION_TOLERANCE_RAD;
@@ -496,19 +495,11 @@ static void Upper_ZeroCalibrationComplete(unsigned arm, unsigned joint)
         rs05_t *m = arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm;
         pending = RS05_IsMechanicalZeroCalibrationPending(m); at_zero = m->feedback_valid && fabsf(m->single_position) <= RS05_ZERO_POSITION_TOLERANCE_RAD;
     }
-    bool calibration_complete;
-    if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
-        calibration_complete = !pending && at_zero;
-    else if (joint == ARM_JOINT_ROTATION && arm < 2U)
-        calibration_complete = !pending && at_zero;
-    else
-        calibration_complete = !pending && at_zero;
+    bool calibration_complete = !pending && at_zero;
     if (arm_joint_zero_calibration[arm][joint] != 0U && calibration_complete)
     {
         if (joint == ARM_JOINT_ROTATION)
             RS05_CompleteMechanicalZeroCalibration(arm == ARM_LARM_INDEX ? &rs05_larm : &rs05_rarm);
-        else if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
-            RS01_CompleteSoftwareZeroCalibration(&rs01_rarm);
         arm_joint_zero_calibration[arm][joint] = 0U;
         zero_calibration_previous[arm][joint] = 0U;
     }
@@ -522,6 +513,9 @@ static float clampf(float v, float lo, float hi)
 static float Upper_LogicalToMotorAngle(uint8_t arm, arm_joint_t joint, float degrees)
 {
     float motor_rad;
+    /* 右臂根部由驱动统一处理软件零点，避免重复叠加整圈偏移。 */
+    if (joint == ARM_JOINT_ROOT && arm == ARM_RARM_INDEX)
+        return degrees;
     if (joint == ARM_JOINT_ROOT && arm == ARM_LARM_INDEX)
     {
         motor_rad = (degrees * 45.0f / 14.0f) * ARM_DEG_TO_RAD - BR_LEFT_ROOT_START_RAD;
@@ -663,7 +657,7 @@ void Upper_OnFrame(upper_t *upper, const can_frame_t *frame)
     }
     if (RS01_OnFrame(&rs01_rarm, frame))
     {
-        arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROOT] = Upper_TrackFeedbackRadians(ARM_RARM_INDEX, ARM_JOINT_ROOT, rs01_rarm.position) * ARM_RAD_TO_DEG;
+        arm_feedback_angle[ARM_RARM_INDEX][ARM_JOINT_ROOT] = rs01_rarm.position * ARM_RAD_TO_DEG;
         telemetry(&upper->board[1], ARM_JOINT_ROOT, rs01_rarm.position, rs01_rarm.velocity, rs01_rarm.torque, 0,
                   rs01_rarm.fault, now);
     }
