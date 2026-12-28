@@ -124,7 +124,7 @@ static float final_z_descent_start_z[2];
 static uint32_t final_z_descent_start_tick[2];
 static uint8_t final_arm_return_stage[2];
 static uint32_t final_arm_return_deadline[2];
-static pa12_flow_e pa12_flow = PA12_FLOW_IDLE;
+volatile pa12_flow_e pa12_flow = PA12_FLOW_IDLE;
 static bool pd10_pressed; /* PD10 按键边沿触发状态 */
 static bool pd11_pressed; /* PD11 按键边沿触发状态 */
 static bool pd12_pressed; /* PD12 按键边沿触发状态 */
@@ -1604,7 +1604,7 @@ static void Final_ProcessPA8(void)
             {
                 Cup_SetTarget(10.0f, 545.0f, 98.0f, 96.0f);
                 final_pe0_hold = 1U;
-                pa8_wait_deadline = HAL_GetTick() + 1800U;
+                pa8_wait_deadline = HAL_GetTick() + 1750U;
                 pa8_flow = PA8_FLOW_PATH4;
             }
             break;
@@ -1728,7 +1728,7 @@ static void Final_ProcessPA11(void)
             {
                 Cup_SetTarget(10.0f, 545.0f, 98.0f, 96.0f);
                 final_pe0_hold = 1U;
-                pa11_wait_deadline = HAL_GetTick() + 1700U;
+                pa11_wait_deadline = HAL_GetTick() + 1650U;
                 pa11_flow = PA11_FLOW_PATH4;
             }
             break;
@@ -1810,12 +1810,12 @@ static void Final_ProcessPA11(void)
 
 static void Final_ProcessPA12(void)
 {
-    float yaw_deg;
-
     final_first_pressed = pa12_pressed;
     if (final_first_flow_active)
     {
         Final_ProcessFirstFlow();
+        if (!final_first_flow_active)
+            pa12_flow = PA12_FLOW_PREPARE;
         return;
     }
     switch (pa12_flow)

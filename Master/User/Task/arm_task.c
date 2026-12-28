@@ -16,7 +16,7 @@ volatile float br_mit_tau[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存
 volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT]; /* 按左右机械臂索引存储的控制状态 */
 volatile uint8_t arm_remote_select; /* 遥控器输入状态或当前选择对象 */
 volatile uint8_t arm_low_low_mode_enable; /* 功能使能或流程状态标志 */
-volatile uint8_t arm_enable = 0U; /* 机械臂总使能状态 */
+volatile uint8_t arm_enable = 1U; /* 机械臂总使能状态 */
 volatile uint8_t arm_debug_ik_success[2]; /* 运行调试诊断状态 */
 volatile uint8_t arm_debug_target_source[2]; /* 执行器目标位置或末端目标坐标 */
 volatile uint8_t arm_debug_online[2]; /* 运行调试诊断状态 */
