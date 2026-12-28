@@ -1213,7 +1213,6 @@ static void Final_ProcessPD12(void)
 
 static void Final_ProcessPD13(void)
 {
-    float yaw_deg;
 
     final_first_pressed = pd13_pressed;
     if (final_first_flow_active)

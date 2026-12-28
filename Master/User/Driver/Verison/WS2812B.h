@@ -3,10 +3,6 @@
 #include "main.h"
 #include "tim.h"
 #define WS2812B_LED_NUM 28U
-#define WS2812B_RESET_SLOTS 80U
-#define WS2812B_BITS_PER_LED 24U
-#define WS2812B_PWM_LOW 96U
-#define WS2812B_PWM_HIGH 192U
 typedef struct { TIM_HandleTypeDef *htim; uint16_t leds; uint16_t *buf; uint16_t len; uint16_t low; uint16_t high; } WS2812B;
 extern WS2812B ws2812b;
 extern WS2812B LEDStrip;

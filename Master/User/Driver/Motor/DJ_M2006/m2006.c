@@ -16,7 +16,6 @@ volatile float m2006_trajectory_max_acceleration_rad_s2 = 50.0f;
    （杯口走 cup_config.h 的 BR_M2006_SPEED_RAMP_ACCEL_RAD_S2）。 */
 static const float m2006_speed_ramp_accel_rad_s2 = 20.0f;
 
-volatile float m2006_trajectory_time_s = 0.0f;
 
 
 #include <string.h>

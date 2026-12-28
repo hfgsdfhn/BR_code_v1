@@ -84,19 +84,15 @@ typedef struct
     bool zero_command_sent;
     volatile uint32_t zero_retry_tick;
     bool continuous_valid;
-    bool angle_store_pending;
     volatile bool offline_latched;
     volatile bool ever_feedback_received;
     volatile uint32_t reconnect_retry_tick;
-    volatile uint32_t last_poll_tick;
     volatile uint32_t last_control_tick;
     bool trajectory_pending;
     bool trajectory_active;
     bool trajectory_bypass;
     volatile bool startup_hold_active;
-    volatile bool startup_hold_initialized;
     volatile bool recovery_trajectory;
-    volatile bool recovery_sync_candidate;
     trapezoid_t speed_planner;
     uint32_t speed_planner_tick;
     bool speed_planner_valid;
@@ -106,7 +102,6 @@ typedef struct
 
 extern volatile float rs05_trajectory_max_speed_rad_s;
 extern volatile float rs05_trajectory_max_acceleration_rad_s2;
-extern volatile float rs05_trajectory_time_s;
 extern volatile float rs05_speed_max_acceleration_rad_s2;
 extern volatile float rs05_speed_limit_current_a;
 extern volatile float rs05_speed_accel_rad_s2;
@@ -118,7 +113,6 @@ float RS05_RecoveryVelocity(float error_rad, float previous_rad_s, float actual_
 #define RS05_POSITION_MIN (-12.57f)
 #define RS05_POSITION_MAX (12.57f)
 #define RS05_VELOCITY_MAX (50.0f)
-#define RS05_SPD_MAX (RS05_VELOCITY_MAX)
 #define RS05_TORQUE_MAX (5.5f)
 #define RS05_KP_MIN (0.0f)
 #define RS05_KP_MAX (500.0f)
@@ -153,7 +147,6 @@ void RS05_CompleteMechanicalZeroCalibration(rs05_t *motor);
 
 void RS05_SetTargetMIT(rs05_t *motor, rs_mode_t mode, float tau_nm, float output_degrees);
 #define RS05_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME
-#define RS05_SetTarget(...) RS05_TARGET_SELECT(__VA_ARGS__, RS05_SetTargetMIT, RS05_SetTargetBasic)(__VA_ARGS__)
 
 #define RS05_POSITION_PID_KP 4.0f
 #define RS05_POSITION_PID_KI 0.0f

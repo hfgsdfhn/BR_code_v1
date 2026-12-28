@@ -13,7 +13,6 @@ extern volatile uint8_t arm_enable;
 volatile float rs05_trajectory_max_speed_rad_s = 50.2655f;
 volatile float rs05_trajectory_max_acceleration_rad_s2 = 30.0f;
 
-volatile float rs05_trajectory_time_s = 0.0f;
 
 volatile float rs05_speed_max_acceleration_rad_s2 = 30.0f;
 

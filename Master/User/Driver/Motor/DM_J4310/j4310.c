@@ -8,11 +8,9 @@
 volatile float j4310_trajectory_max_speed_rad_s = 20.9440f;
 volatile float j4310_trajectory_max_acceleration_rad_s2 = 15.0f;
 
-volatile float j4310_trajectory_time_s = 0.0f;
 
 volatile float j4310_speed_max_acceleration_rad_s2 = 15.0f;
 
-volatile float j4310_tau_ff_nm = 0.0f;
 
 #include <string.h>
 

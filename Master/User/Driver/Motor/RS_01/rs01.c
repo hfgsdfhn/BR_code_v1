@@ -12,7 +12,6 @@
 volatile float rs01_trajectory_max_speed_rad_s = 32.9867f;
 volatile float rs01_trajectory_max_acceleration_rad_s2 = 30.0f;
 
-volatile float rs01_trajectory_time_s = 0.0f;
 
 volatile float rs01_speed_max_acceleration_rad_s2 = 30.0f;
 

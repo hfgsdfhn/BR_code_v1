@@ -9,13 +9,11 @@
 
 #define M2006_TARGET_UPDATE_PERIOD_S 0.002f
 #define M2006_DEG_TO_RAD 0.017453292519943295f
-#define M2006_ENABLE 1U
 #define M2006_DISABLE 0U
 #define M2006_MIN_TRAJECTORY_S 0.01f
 #define M2006_TRAJECTORY_EPSILON 0.000001f
 #define M2006_DAMPING_GAIN_A_PER_RAD_S 1.0f
 #define M2006_DAMPING_CURRENT_LIMIT_A 2.0f
-#define M2006_FEEDBACK_TIMEOUT_CYCLES 250U
 #define M2006_MOTOR_COUNT 8U
 #define M2006_ENCODER_COUNT 8192.0f
 #define M2006_REDUCTION_RATIO 36.0f
@@ -25,13 +23,10 @@
 #define M2006_ENCODER_MAX_FRAME_GAP_S 0.05f
 #define M2006_CURRENT_SCALE (10.0f / 10000.0f)
 #define M2006_CURRENT_RAW_LIMIT 10000.0f
-#define M2006_CUR_MAX_A 10.0f
 #define M2006_ZERO_STARTUP_STABLE_FRAMES 20U
 #define M2006_ZERO_STABLE_FRAMES 50U
 #define M2006_STARTUP_ZERO_SPEED_RAD_S (-10.0f)
 #define M2006_STARTUP_HOLD_DEG (5.0f)
-#define M2006_ZERO_MAX_STEP_COUNTS 128
-#define M2006_ZERO_MAX_SPEED_RPM 30
 #define RPM_TO_RAD_S 0.10471975512f
 #define TWO_PI 6.28318530718f
 
@@ -105,7 +100,6 @@ typedef struct
 
 extern volatile float m2006_trajectory_max_speed_rad_s;
 extern volatile float m2006_trajectory_max_acceleration_rad_s2;
-extern volatile float m2006_trajectory_time_s;
 
 
 

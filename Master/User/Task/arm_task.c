@@ -45,8 +45,6 @@ volatile float arm_pose_pd13[2][ARM_JOINT_COUNT] = {{0.0f, 127.29f, 52.40f, 16.9
                                                     {0.0f, 139.95f, 105.18f, -19.94f, 0.0f}};
 volatile float arm_pose_pd13_1[2][ARM_JOINT_COUNT] = {{0.0f, 134.40f, 57.37f, 14.58f, 0.0f},
                                                       {0.0f, 144.71f, 108.17f, -17.99f, 0.0f}};
-volatile float arm_pose_pd13_2[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
-                                                    {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
 volatile float arm_pose_pd14[2][ARM_JOINT_COUNT] = {{0.0f, 10.0f, 35.0f, 15.0f, 0.0f},
                                                     {0.0f, 10.0f, 35.0f, 15.0f, 0.0f}};
 volatile float arm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 55.16f, 54.98f, 28.90f, 0.0f},
@@ -63,10 +61,6 @@ volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 
                                                     {0.0f, 0.0f, 32.73f, 5.17f, 0.0f}};
 volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 70.00f, 110.00f, -35.00f, 0.0f}};
-volatile float xarm_pose_pd15[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
-volatile float xarm_pose_pd15_1[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-                                                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}};
 float br_joint_velocity[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的速度值 */
 bool br_grip[2]; /* 夹持或吸盘控制状态 */
 volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的零点标定状态 */
@@ -170,8 +164,6 @@ void Arm_TaskInit(void)
     for (unsigned arm = 0U; arm < 2U; ++arm)
         for (unsigned axis = 0U; axis < 3U; ++axis)
             arm_ik_target_direction[arm][axis] = -1;
-    memset(&Arm_larm, 0, sizeof(Arm_larm));
-    memset(&Arm_rarm, 0, sizeof(Arm_rarm));
     for (unsigned arm = 0; arm < 2U; arm++)
         for (unsigned joint = 0; joint < ARM_JOINT_COUNT; joint++)
             arm_mode[arm][joint] =

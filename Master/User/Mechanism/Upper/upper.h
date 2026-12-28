@@ -15,12 +15,8 @@
 #define ARM_OVERTEMP_PROTECTION_ENABLED 0U /* 功能使能或流程状态标志 */
 #define ARM_OVERTEMP_TRIP_TEMPERATURE_C 70.0f /* 机械臂对应关节控制参数 */
 #define ARM_OVERTEMP_CLEAR_TEMPERATURE_C 65.0f /* 机械臂对应关节控制参数 */
-#define larm ARM_LARM_INDEX /* 机械臂对应关节控制参数 */
-#define rarm ARM_RARM_INDEX /* 机械臂对应关节控制参数 */
 #define ucup 0U /* 杯体机构执行器控制参数 */
 #define dcup 1U /* 杯体机构执行器控制参数 */
-#define ARM1_BOARD_INDEX ARM_LARM_INDEX /* 机械臂对应关节控制参数 */
-#define ARM2_BOARD_INDEX ARM_RARM_INDEX /* 机械臂对应关节控制参数 */
 #define ARM_DEG_TO_RAD 0.017453292519943295f /* 机械臂对应关节控制参数 */
 #define ARM_RAD_TO_DEG 57.29577951308232f /* 机械臂对应关节控制参数 */
 
@@ -37,10 +33,8 @@ extern volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT]; /* 按左右机械臂�
 extern volatile int16_t upper_larm_command_current; /* 机械臂对应关节控制参数 */
 extern volatile uint32_t upper_larm_command_tick; /* 动作定时基准或截止时间 */
 
-typedef struct { float RS05; /* 旋转关节角度 */ float J4310; /* 腕部关节角度 */ float RS00_2; /* 肘部关节角度 */ float RS00_1; /* 肩部关节角度 */ float Root; /* 根部关节角度 */ } Arm_Pos;
-typedef struct { rs05_t *rotation; j4310_t *wrist; rs00_t *elbow; rs00_t *shoulder; m2006_t *left_root; rs01_t *right_root; } arm_group_t;
 typedef struct { volatile uint8_t online; volatile uint32_t last_tick; volatile int16_t joint_mrad[ARM_JOINT_COUNT], speed_centi_rad_s[ARM_JOINT_COUNT], torque_centi_nm[ARM_JOINT_COUNT], temperature_c[ARM_JOINT_COUNT]; volatile uint16_t fault[ARM_JOINT_COUNT], frame_count; volatile bool gravity_ready; volatile float gravity_tau_nm[ARM_JOINT_COUNT]; } upper_board_t;
-typedef struct { arm_group_t arm[2]; upper_board_t board[2]; } upper_t;
+typedef struct { upper_board_t board[2]; } upper_t;
 
 extern volatile float arm_feedback_angle[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的反馈角度 */
 extern volatile float arm_end_position_world[2][3]; /* 按左右机械臂索引存储的根部电机坐标反馈位置 */
@@ -55,7 +49,6 @@ void Upper_SetArmPD13ReturnTrajectory(uint8_t arm, bool enable);
 bool Upper_IsArmIKTargetReachable(uint8_t arm, const volatile float target_cm[3]);
 extern volatile uint8_t arm_ik_second_rs00_prefer_small[2]; /* 机械臂对应关节控制参数 */
 extern upper_t upper_state; /* 与 upper_state 对应的控制或状态参数 */
-extern Arm_Pos Arm_larm, Arm_rarm; /* 机械臂对应关节控制参数 */
 extern m2006_t m2006_larm; /* 机械臂对应关节控制参数 */
 extern rs00_t rs00_larm[2], rs00_rarm[2]; /* 机械臂对应关节控制参数 */
 extern rs05_t rs05_larm, rs05_rarm; /* 机械臂对应关节控制参数 */

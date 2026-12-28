@@ -82,19 +82,15 @@ typedef struct
     volatile uint8_t feedback_state;
     float continuous_position;
     bool continuous_valid;
-    bool angle_store_pending;
     volatile bool offline_latched;
     volatile bool ever_feedback_received;
     volatile uint32_t reconnect_retry_tick;
-    volatile uint32_t last_poll_tick;
     volatile uint32_t last_control_tick;
     bool trajectory_pending;
     bool trajectory_active;
     bool trajectory_bypass;
     volatile bool startup_hold_active;
-    volatile bool startup_hold_initialized;
     volatile bool recovery_trajectory;
-    volatile bool recovery_sync_candidate;
     volatile uint8_t set_zero_position_request;
     bool zero_command_sent;
     trapezoid_t speed_planner;
@@ -106,14 +102,12 @@ typedef struct
 
 extern volatile float rs00_trajectory_max_speed_rad_s;
 extern volatile float rs00_trajectory_max_acceleration_rad_s2;
-extern volatile float rs00_trajectory_time_s;
 extern volatile float rs00_speed_max_acceleration_rad_s2;
 extern volatile float rs00_speed_limit_current_a;
 extern volatile float rs00_speed_accel_rad_s2;
 #define RS00_POSITION_MIN (-12.57f)
 #define RS00_POSITION_MAX (12.57f)
 #define RS00_VELOCITY_MAX (33.0f)
-#define RS00_SPD_MAX (RS00_VELOCITY_MAX)
 #define RS00_TORQUE_MAX (14.0f)
 #define RS00_TRAJECTORY_PERIOD_MS (2U)
 #define RS00_TRAJECTORY_EPSILON_RAD (0.000001f)
@@ -141,7 +135,6 @@ void RS00_GetPositionDegrees(const rs00_t *motor,
 
 void RS00_SetTargetMIT(rs00_t *motor, rs_mode_t mode, float tau_nm, float output_degrees);
 #define RS00_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME
-#define RS00_SetTarget(...) RS00_TARGET_SELECT(__VA_ARGS__, RS00_SetTargetMIT, RS00_SetTargetBasic)(__VA_ARGS__)
 
 #define RS00_POSITION_PID_KP 4.0f
 #define RS00_POSITION_PID_KI 0.0f

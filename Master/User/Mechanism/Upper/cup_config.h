@@ -7,7 +7,6 @@
 
 #define BR_M2006_UPPER_CUP_STP23L_MAX_DEG 610.0f /* M2006_UPPER_CUP_STP23L 最大角度限制 */
 #define BR_M2006_LOWER_CUP_STP23L_MAX_DEG 900.0f /* M2006_LOWER_CUP_STP23L 最大角度限制 */
-#define BR_M2006_CUP_ID3_MAX_DEG 190.0f /* M2006 杯口 ID3 最大角度限制 */
 
 #define BR_M2006_CUP0_TRAJECTORY_TIME_S 0.0f /* M2006 杯口0 轨迹规划时间 */
 #define BR_M2006_CUP0_USE_QUINTIC 0U /* M2006 杯口0 是否启用五次轨迹 */
@@ -16,7 +15,6 @@
 #define BR_M2006_CUP1_USE_QUINTIC 1U /* M2006 杯口1 是否启用五次轨迹 */
 #define BR_EL05_UCUP_TRAJECTORY_TIME_S 0.8f /* EL05 上杯机构 轨迹规划时间 */
 #define BR_EL05_UCUP_ROTATION_TRAJECTORY_TIME_S 1.2f /* EL05 上杯机构旋转轨迹规划时间 */
-#define BR_EL05_UCUP_USE_QUINTIC 1U /* EL05 上杯机构 是否启用五次轨迹 */
 #define BR_EL05_UCUP_TRAJECTORY_MAX_ACCEL_RAD_S2 45.0f /* EL05 上杯机构 轨迹最大加速度 */
 #define BR_J4310_UCUP_TRAJECTORY_TIME_S 1.0f /* J4310 上杯机构 轨迹规划时间 */
 #define BR_AUX_M3508_TRAJECTORY_TIME_S 0.7f /* 辅助 M3508 轨迹规划时间 */
@@ -46,23 +44,6 @@
 #define BR_EL05_UCUP_MIT_KP 200.0f /* EL05 上杯机构 MIT KP 增益 */
 #define BR_EL05_UCUP_MIT_KD 1.0f /* EL05 上杯机构 MIT KD 增益 */
 
-typedef enum
-{
-    CUP_PREPARE = 0U, /* 流程准备阶段 */
-    CUP_LFIRST_CATCH, /* 抓取动作阶段 */
-    CUP_LFIRST_PLACE, /* 放置动作阶段 */
-    CUP_LSECOND_CATCH, /* 抓取动作阶段 */
-    CUP_LSECOND_PLACE, /* 放置动作阶段 */
-    CUP_LTHIRD_CATCH, /* 抓取动作阶段 */
-    CUP_LTHIRD_PLACE, /* 放置动作阶段 */
-    CUP_RFIRST_CATCH, /* 抓取动作阶段 */
-    CUP_RFIRST_PLACE, /* 放置动作阶段 */
-    CUP_RSECOND_CATCH, /* 抓取动作阶段 */
-    CUP_RSECOND_PLACE, /* 放置动作阶段 */
-    CUP_RTHIRD_CATCH, /* 抓取动作阶段 */
-    CUP_RTHIRD_PLACE, /* 放置动作阶段 */
-    CUP_END /* 流程完成状态 */
-} cup_act_t;
 
 
 extern volatile float br_el05_ucup_mit_kp; /* 对应执行器 PID 控制增益 */

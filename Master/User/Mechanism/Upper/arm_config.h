@@ -1,4 +1,4 @@
-﻿
+
 #ifndef BR_ARM_CONFIG_H
 #define BR_ARM_CONFIG_H /* 该宏的机构控制配置 */
 #include "../../Driver/Motor/DM_J4310/j4310.h"
@@ -54,23 +54,6 @@ static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂
 #define BR_ROOT_M2006_SPEED_KI 5.0f /* 根部 M2006 速度环 KI 增益 */
 #define BR_ROOT_M2006_SPEED_KD 0.00f /* 根部 M2006 速度环 KD 增益 */
 
-typedef enum
-{
-    ARM_PREPARE = 0U, /* 流程准备阶段 */
-    ARM_LFIRST_CATCH, /* 抓取动作阶段 */
-    ARM_LFIRST_PLACE, /* 放置动作阶段 */
-    ARM_LSECOND_CATCH, /* 抓取动作阶段 */
-    ARM_LSECOND_PLACE, /* 放置动作阶段 */
-    ARM_LTHIRD_CATCH, /* 抓取动作阶段 */
-    ARM_LTHIRD_PLACE, /* 放置动作阶段 */
-    ARM_RFIRST_CATCH, /* 抓取动作阶段 */
-    ARM_RFIRST_PLACE, /* 放置动作阶段 */
-    ARM_RSECOND_CATCH, /* 抓取动作阶段 */
-    ARM_RSECOND_PLACE, /* 放置动作阶段 */
-    ARM_RTHIRD_CATCH, /* 抓取动作阶段 */
-    ARM_RTHIRD_PLACE, /* 放置动作阶段 */
-    ARM_END /* 机械臂动作阶段 */
-} Arm_act_t;
 
 extern volatile float br_root_m2006_trajectory_time_s; /* 执行器轨迹规划时间 */
 extern volatile float br_root_rs01_trajectory_time_s; /* 执行器轨迹规划时间 */

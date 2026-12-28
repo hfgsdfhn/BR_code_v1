@@ -114,12 +114,6 @@ typedef enum
 typedef enum
 {
     PA11_FLOW_IDLE = 0U,
-    PA11_FLOW_PATH1,
-    PA11_FLOW_PREPARE1,
-    PA11_FLOW_CATCH1,
-    PA11_FLOW_WAIT_SECOND,
-    PA11_FLOW_WAIT_SECOND2,
-    PA11_FLOW_WAIT_SECOND3,
     PA11_FLOW_MOTOR1,
     PA11_FLOW_HOLD1,
     PA11_FLOW_PATH2,
@@ -154,12 +148,6 @@ typedef enum
 typedef enum
 {
     PA8_FLOW_IDLE = 0U,
-    PA8_FLOW_PATH1,
-    PA8_FLOW_PREPARE1,
-    PA8_FLOW_CATCH1,
-    PA8_FLOW_WAIT_SECOND,
-    PA8_FLOW_WAIT_SECOND2,
-    PA8_FLOW_WAIT_SECOND3,
     PA8_FLOW_MOTOR1,
     PA8_FLOW_HOLD1,
     PA8_FLOW_PATH2,
@@ -177,17 +165,10 @@ typedef enum
 typedef enum
 {
     PD10_1_FLOW_IDLE = 0U,
-    PD10_1_FLOW_PATH1,
-    PD10_1_FLOW_PREPARE1,
-    PD10_1_FLOW_CATCH1,
-    PD10_1_FLOW_WAIT_SECOND,
-    PD10_1_FLOW_WAIT_SECOND2,
-    PD10_1_FLOW_WAIT_SECOND3,
     PD10_1_FLOW_MOTOR1,
     PD10_1_FLOW_HOLD1,
     PD10_1_FLOW_PATH,
     PD10_1_FLOW_SHANG,
-    PD10_1_FLOW_PATH2, /* 路径执行阶段 */
     PD10_1_FLOW_PATH3, /* 路径执行阶段 */
     PD10_1_FLOW_CATCH2, /* 抓取动作阶段 */
     PD10_1_FLOW_CATCH3, /* 抓取动作阶段 */
@@ -206,17 +187,10 @@ typedef enum
 typedef enum
 {
     PD11_1_FLOW_IDLE = 0U,
-    PD11_1_FLOW_PATH1,
-    PD11_1_FLOW_PREPARE1,
-    PD11_1_FLOW_CATCH1,
-    PD11_1_FLOW_WAIT_SECOND,
-    PD11_1_FLOW_WAIT_SECOND2,
-    PD11_1_FLOW_WAIT_SECOND3,
     PD11_1_FLOW_MOTOR1,
     PD11_1_FLOW_HOLD1,
     PD11_1_FLOW_PATH,
     PD11_1_FLOW_SHANG,
-    PD11_1_FLOW_PATH2, /* 路径执行阶段 */
     PD11_1_FLOW_PATH3, /* 路径执行阶段 */
     PD11_1_FLOW_CATCH2, /* 抓取动作阶段 */
     PD11_1_FLOW_CATCH3, /* 抓取动作阶段 */
@@ -250,8 +224,6 @@ extern volatile float g_camera_sky_z_descent_cm; /* 相机目标下降距离，�
 
 extern volatile uint8_t final_auto_selected_arm; /* 机械臂对应关节控制参数 */
 
-void auto_arm(Arm_act_t action);
-void auto_cup(cup_act_t action);
 
 void Final_Task(void *argument);
 

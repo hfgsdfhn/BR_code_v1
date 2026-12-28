@@ -8,7 +8,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define RS01_ZERO_POSITION_TOLERANCE_RAD 0.01f
 
 #define RS01_ENABLE 3U
 #define RS01_FALSE 4U
@@ -41,9 +40,7 @@ typedef enum
 #define RS01_SPEED_PLANNER_RESEED_SEC 0.1f
 
 #define RS01_SPEED_PLANNER_MAX_DT_SEC 0.02f
-#define RS01_ANGLE_PERIOD 6.28318530718f
 #define RS01_DEG_TO_RAD 0.017453292519943295f
-#define RS01_ROOT_OUTPUT_RATIO (14.0f / 45.0f)
 
 typedef struct
 {
@@ -80,21 +77,17 @@ typedef struct
     volatile bool feedback_recovery_pending;
     volatile bool enabled;
     volatile uint8_t feedback_state;
-    bool angle_store_pending;
     volatile bool offline_latched;
     volatile bool ever_feedback_received;
     volatile uint32_t reconnect_retry_tick;
-    volatile uint32_t last_poll_tick;
     volatile uint32_t last_control_tick;
     bool trajectory_pending;
     bool trajectory_active;
     bool trajectory_bypass;
     volatile bool startup_hold_active;
-    volatile bool startup_hold_initialized;
 
 
     volatile bool recovery_trajectory;
-    volatile bool recovery_sync_candidate;
     trapezoid_t speed_planner;
     uint32_t speed_planner_tick;
     bool speed_planner_valid;
@@ -104,14 +97,12 @@ typedef struct
 
 extern volatile float rs01_trajectory_max_speed_rad_s;
 extern volatile float rs01_trajectory_max_acceleration_rad_s2;
-extern volatile float rs01_trajectory_time_s;
 extern volatile float rs01_speed_max_acceleration_rad_s2;
 extern volatile float rs01_speed_limit_current_a;
 extern volatile float rs01_speed_accel_rad_s2;
 #define RS01_POSITION_MIN (-12.57f)
 #define RS01_POSITION_MAX (12.57f)
 #define RS01_VELOCITY_MAX (44.0f)
-#define RS01_SPD_MAX (RS01_VELOCITY_MAX)
 #define RS01_TORQUE_MAX (17.0f)
 #define RS01_TRAJECTORY_PERIOD_MS (2U)
 #define RS01_TRAJECTORY_EPSILON_RAD (0.000001f)
@@ -140,7 +131,6 @@ void RS01_GetPositionDegrees(const rs01_t *motor,
 
 void RS01_SetTargetMIT(rs01_t *motor, rs_mode_t mode, float tau_nm, float output_degrees);
 #define RS01_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME
-#define RS01_SetTarget(...) RS01_TARGET_SELECT(__VA_ARGS__, RS01_SetTargetMIT, RS01_SetTargetBasic)(__VA_ARGS__)
 
 #define RS01_POSITION_PID_KP 4.0f
 #define RS01_POSITION_PID_KI 0.0f

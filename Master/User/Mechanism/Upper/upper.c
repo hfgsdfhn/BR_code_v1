@@ -38,7 +38,6 @@ static volatile bool arm_ik_hold_requested[2]; /* 功能使能或流程状态标
 static bool arm_ik_trajectory_bypass[2] = {false, false}; /* IK 控制下是否跳过五次多项式规划 */
 static bool arm_ik_fixed_target[2]; /* 是否锁定一次性IK关节目标 */
 upper_t upper_state;
-Arm_Pos Arm_larm, Arm_rarm;
 
 static float Upper_NormalizeRadians(float angle)
 {
@@ -72,7 +71,6 @@ static void Upper_ShoulderPositionToRootCm(const float shoulder_m[3], float root
         root_cm[axis] = shoulder_m[axis] * 100.0f + br_baselink_offset_cm[axis];
 }
 
-volatile uint8_t g_rs_recovery_motion_release = 0U; /* RS 电机恢复运动释放状�?*/
 
 volatile uint8_t larm_manual_tau_enable = 0U; /* 左臂手动关节力矩控制使�??*/
 volatile float larm_shoulder_tau_nm = 0.0f; /* ??f 对应的控制或状态参??*/
@@ -626,8 +624,6 @@ void Upper_BindMotors(upper_t *upper)
     m2006_dcup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
     m2006_ucup[0].speed_ramp_accel_rad_s2 = BR_M2006_SPEED_RAMP_ACCEL_RAD_S2;
     Upper_ConfigureM2006Gains();
-    upper->arm[0] = (arm_group_t){&rs05_larm, &j4310_larm, &rs00_larm[1], &rs00_larm[0], &m2006_larm, NULL};
-    upper->arm[1] = (arm_group_t){&rs05_rarm, &j4310_rarm, &rs00_rarm[1], &rs00_rarm[0], NULL, &rs01_rarm};
     last_service_tick = 0U;
     memset(zero_calibration_previous, 0, sizeof(zero_calibration_previous));
 }
