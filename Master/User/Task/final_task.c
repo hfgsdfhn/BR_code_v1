@@ -656,6 +656,12 @@ static void Final_ProcessFirstFlow(void)
                             !final_camera_seen[arm] &&
                             (int32_t)(HAL_GetTick() - final_camera_wait_deadline[arm]) >= 0)
                         {
+                            /* 相机超时时，未参与抓取的机械臂也要回到收臂姿态。 */
+                            if (active_key == AUTO_KEY_PA12)
+                            {
+                                Upper_SetArmIKTrajectoryBypass(arm, false);
+                                Arm_ApplySinglePose(arm, arm_pose_pd14[arm]);
+                            }
                             final_arm_return_stage[arm] = 3U;
                             continue;
                         }
@@ -825,12 +831,12 @@ static void Final_ProcessFirstFlow(void)
             }
             if (both_finished)
             {
-                final_first_flow = FINAL_FIRST_FLOW_IDLE;
-                final_first_flow_active = false;
-
+                final_first_deadline = HAL_GetTick() + 1000U;
+                final_first_flow = FINAL_FIRST_FLOW_PD14_CHECK;
             }
             break;
-        }        case FINAL_FIRST_FLOW_WAIT_SECOND2:
+        }
+        case FINAL_FIRST_FLOW_WAIT_SECOND2:
             if ((int32_t)(HAL_GetTick() - final_first_deadline) >= 0)
                 final_first_flow = FINAL_FIRST_FLOW_MOTOR1;
             break;
@@ -849,10 +855,25 @@ static void Final_ProcessFirstFlow(void)
             {
                 Arm_ApplySinglePoseExceptShoulder(ARM_LARM_INDEX, arm_pose_pd14[ARM_LARM_INDEX]);
                 Arm_ApplySinglePoseExceptShoulder(ARM_RARM_INDEX, arm_pose_pd14[ARM_RARM_INDEX]);
-                final_first_flow = FINAL_FIRST_FLOW_IDLE;
-                final_first_flow_active = false;
-
+                final_first_deadline = HAL_GetTick() + 1000U;
+                final_first_flow = FINAL_FIRST_FLOW_PD14_CHECK;
             }
+            break;
+        case FINAL_FIRST_FLOW_PD14_CHECK:
+            /* 两臂均到位或等待超时后结束首段，旋转轴按实际下发角度判断。 */
+            if ((int32_t)(HAL_GetTick() - final_first_deadline) < 0)
+            {
+                for (uint8_t arm = ARM_LARM_INDEX; arm <= ARM_RARM_INDEX; ++arm)
+                {
+                    const float rotation_error = arm_feedback_angle[arm][ARM_JOINT_ROTATION] -
+                                                 arm_target[arm][ARM_JOINT_ROTATION];
+                    if (!Final_ArmPoseWithinTolerance(arm, arm_pose_pd14[arm], ARM_JOINT_WRIST) ||
+                        !isfinite(rotation_error) || fabsf(rotation_error) > ARM_REACH_TOLERANCE_DEG)
+                        return;
+                }
+            }
+            final_first_flow = FINAL_FIRST_FLOW_IDLE;
+            final_first_flow_active = false;
             break;
         default:
             break;
@@ -1604,7 +1625,7 @@ static void Final_ProcessPA8(void)
             {
                 Cup_SetTarget(10.0f, 545.0f, 98.0f, 96.0f);
                 final_pe0_hold = 1U;
-                pa8_wait_deadline = HAL_GetTick() + 1750U;
+                pa8_wait_deadline = HAL_GetTick() + 1700U;
                 pa8_flow = PA8_FLOW_PATH4;
             }
             break;
@@ -1728,7 +1749,7 @@ static void Final_ProcessPA11(void)
             {
                 Cup_SetTarget(10.0f, 545.0f, 98.0f, 96.0f);
                 final_pe0_hold = 1U;
-                pa11_wait_deadline = HAL_GetTick() + 1650U;
+                pa11_wait_deadline = HAL_GetTick() + 1600U;
                 pa11_flow = PA11_FLOW_PATH4;
             }
             break;
