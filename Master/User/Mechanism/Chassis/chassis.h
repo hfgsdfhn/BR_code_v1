@@ -1,6 +1,7 @@
 #ifndef CHASSIS_H
 #define CHASSIS_H
 #include "pid.h"
+#include "remote.h"
 #include "stdint.h"
 
 #define CHASSIS_JOYSTICK_MAX_LINEAR_MPS       1.5f
@@ -50,14 +51,22 @@ typedef struct
     float z;
 }chassis_pos_t;
 
-
-typedef struct send_to_chassis_t send_to_chassis_t;
+typedef struct 
+{
+    chassis_speed_t current_speed;
+    chassis_speed_t target_speed;
+    chassis_pos_t pos;
+    float target_yaw;
+    float current_yaw;
+    uint8_t chassis_emmergency_stop; /* 底盘急停状态 */
+    float leg_wheel_speed; //腿轮子速度
+}chassis_ctrl_t;
 
 void chassis_init();
 float Angle_Error(float target, float current);
 void M2006_wheel_ctrl(float speed);
-void joy_to_mps(send_to_chassis_t *send);
-void key_to_chassis(send_to_chassis_t *send);
+void joy_to_mps(chassis_ctrl_t *ctrl, const remote_t *input);
+void key_to_chassis(chassis_ctrl_t *ctrl, const remote_t *input);
 void M2006_wheel_ctrl(float speed);
 void set_target_position(float posa,float front, float behind);
 void leg_task(chassis_speed_t *chassis_speed,float *leg_wheel_speed);

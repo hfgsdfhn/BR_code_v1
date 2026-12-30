@@ -13,7 +13,7 @@ typedef struct
 
 
 //上斜坡路径（1）
-const PathPoint path_1[] = 
+const PathPoint path_GO_TO_SLOPE[] =
 {
     {8.100499f, 3.669376f, 2.663218f, 2.663218f, 0.000000f, 0.200000f},
     {8.056113f, 3.646359f, 2.670784f, 2.670784f, 0.050000f, 0.374164f},
@@ -99,7 +99,7 @@ const PathPoint path_1[] =
 };
 
 //去近的L1公共区放大地块（1）
-const PathPoint path_2[] = 
+const PathPoint path_L1_Public_Di[] =
 {
     {4.228130f, 2.421869f, -1.675266f, -1.74f, 0.000000f, 0.200000f},
     {4.222917f, 2.471584f, -1.638025f, -1.78f, 0.049988f, 0.399964f},
@@ -166,7 +166,7 @@ const PathPoint path_2[] =
     {3.100000f, 4.950000f, -1.571233f, 1.57f, 3.096981f, 0.000000f},
 };
 //去近的私有区放大地块（1）
-const PathPoint path_3[] = 
+const PathPoint path_L1_Private_Di[] =
 {
     {4.420000f, 2.800000f, -2.072671f, -2.072671f, 0.000000f, 0.200000f},
     {4.395950f, 2.843828f, -2.101776f, -2.101776f, 0.049993f, 0.374147f},
@@ -204,7 +204,7 @@ const PathPoint path_3[] =
 };
 
 //去近的L1私有区放天空块（1）
-const PathPoint path_4[] = 
+const PathPoint path_L1_Private_Sky[] =
 {
     {4.191216f, 2.224103f, -1.437438f, -0.472f, 0.000000f, 0.150000f},
     {4.197863f, 2.273653f, -1.463802f, -0.595f, 0.049994f, 0.316210f},
@@ -248,7 +248,7 @@ const PathPoint path_4[] =
 };
 
 //去近的L1公有区放天空块(1)
-const PathPoint path_5[] = 
+const PathPoint path_L1_Public_Sky[] =
 {
     {3.000000f, 3.474000f, -0.374322f, -0.472f, 0.000000f, 0.150000f},
     {3.046502f, 3.492268f, -0.440322f, -0.624f, 0.049962f, 0.316106f},
@@ -285,7 +285,7 @@ const PathPoint path_5[] =
 };
 
 //移动到拿球点(1)
-const PathPoint path_6[] = 
+const PathPoint path_Get_Ball[] =
 {
     {2.960000f, 5.000000f, 0.825873f, -0.472f, 0.000000f, 0.150000f},
     {2.993886f, 4.963254f, 0.867265f, -0.544f, 0.049985f, 0.346360f},
@@ -355,7 +355,7 @@ const PathPoint path_6[] =
 };
 
 //从近的L1公共区回交接区（1）
-const PathPoint path_7[] = 
+const PathPoint path_Public_Back[] =
 {
     {3.100000f, 5.157000f, 1.487745f, 1.487745f, 0.000000f, 0.200000f},
     {3.104148f, 5.107173f, 1.480132f, 1.480132f, 0.050000f, 0.374164f},
@@ -413,7 +413,7 @@ const PathPoint path_7[] =
 };
 
 //从近的L1私有区回交接区（1）
-const PathPoint path_8[] = 
+const PathPoint path_Private_Back[] =
 {
     {3.090000f, 3.360000f, -0.977796f, -0.472f, 0.000000f, 0.150000f},
     {3.117926f, 3.401438f, -0.909914f, -0.614f, 0.049969f, 0.387180f},
@@ -448,7 +448,7 @@ const PathPoint path_8[] =
 };
 
 //去放五色石，达到准备上L2的点（1 ）
-const PathPoint path_9[] = 
+const PathPoint path_Build_Ball_L1[] =
 {
     {4.394000f, 2.218000f, -2.350061f, 0.156f, 0.000000f, 0.100000f},
     {4.358867f, 2.253566f, -2.317866f, 0.251f, 0.049993f, 0.282822f},
@@ -490,7 +490,7 @@ const PathPoint path_9[] =
 };
 
 //去五色石放置区（0）
-const PathPoint path_10[] = 
+const PathPoint path_Build_Ball_L2[] =
 {
     {5.351868f, 4.301689f, -1.601670f, 0.239f, 0.000000f, 0.150000f},
     {5.350325f, 4.351664f, -1.610326f, 0.392f, 0.049999f, 0.316224f},
@@ -505,7 +505,7 @@ const PathPoint path_10[] =
 };
 
 //前往近侧L2（0）
-const PathPoint path_11[] =
+const PathPoint path_GO_L2_NEAR[] =
 {
     {4.228000f, 2.962000f, -1.183156f, -1.183156f, 0.000000f, 0.200000f},
     {4.246732f, 3.007878f, -1.125495f, -1.125495f, 0.049555f, 0.339838f},
@@ -513,7 +513,7 @@ const PathPoint path_11[] =
 };
 
 //前往远侧L2（1）
-const PathPoint path_12[] =
+const PathPoint path_GO_L2_FAR[] =
 {
     {4.420000f, 3.100000f, -0.043255f, -0.043255f, 0.000000f, 0.200000f},
     {4.469953f, 3.102162f, -0.040858f, -0.040858f, 0.050000f, 0.374166f},
@@ -566,7 +566,7 @@ const PathPoint path_12[] =
 };
 
 //从近侧L2返回（0）
-const PathPoint path_13[] =
+const PathPoint path_BACK_L2_NEAR[] =
 {
     {4.240000f, 3.064000f, 1.719905f, 1.719905f, 0.000000f, 0.200000f},
     {4.232572f, 3.014556f, 1.690694f, 1.690694f, 0.049999f, 0.324843f},
@@ -575,7 +575,7 @@ const PathPoint path_13[] =
 };
 
 //从远侧L2返回（1）
-const PathPoint path_14[] =
+const PathPoint path_BACK_L2_FAR[] =
 {
     {6.764000f, 3.100000f, -2.789908f, -0.0926f, 0.000000f, 0.200000f},
     {6.717064f, 3.117223f, -2.810179f, -0.0839f, 0.049996f, 0.316217f},
@@ -637,7 +637,7 @@ const PathPoint path_14[] =
 };
 
 //放完球后回
-const PathPoint path_15[] =
+const PathPoint path_QIU_BACK[] =
 {
     {5.319000f, 3.374000f, 2.731146f, -0.0926f, 0.000000f, 0.000000f},
     {5.273157f, 3.354051f, 2.752556f, -0.0732f, 0.049995f, 0.316213f},
@@ -955,21 +955,21 @@ const PathPoint path_L2_OPP_L_BACK[] =
     {5.351868f, 4.301689f, 2.388400f, 0.685f, 2.348803f, 0.000000f},
 };
 
-#define PATH_1_SIZE (sizeof(path_1) / sizeof(path_1[0]))
-#define PATH_2_SIZE (sizeof(path_2) / sizeof(path_2[0]))
-#define PATH_3_SIZE (sizeof(path_3) / sizeof(path_3[0]))
-#define PATH_4_SIZE (sizeof(path_4) / sizeof(path_4[0]))
-#define PATH_5_SIZE (sizeof(path_5) / sizeof(path_5[0]))
-#define PATH_6_SIZE (sizeof(path_6) / sizeof(path_6[0]))
-#define PATH_7_SIZE (sizeof(path_7) / sizeof(path_7[0]))
-#define PATH_8_SIZE (sizeof(path_8) / sizeof(path_8[0]))
-#define PATH_9_SIZE (sizeof(path_9) / sizeof(path_9[0]))
-#define PATH_10_SIZE (sizeof(path_10) / sizeof(path_10[0]))
-#define PATH_11_SIZE (sizeof(path_11) / sizeof(path_11[0]))
-#define PATH_12_SIZE (sizeof(path_12) / sizeof(path_12[0]))
-#define PATH_13_SIZE (sizeof(path_13) / sizeof(path_13[0]))
-#define PATH_14_SIZE (sizeof(path_14) / sizeof(path_14[0]))
-#define PATH_15_SIZE (sizeof(path_15) / sizeof(path_15[0]))
+#define PATH_GO_TO_SLOPE_SIZE (sizeof(path_GO_TO_SLOPE) / sizeof(path_GO_TO_SLOPE[0]))
+#define PATH_L1_PUBLIC_DI_SIZE (sizeof(path_L1_Public_Di) / sizeof(path_L1_Public_Di[0]))
+#define PATH_L1_PRIVATE_DI_SIZE (sizeof(path_L1_Private_Di) / sizeof(path_L1_Private_Di[0]))
+#define PATH_L1_PRIVATE_SKY_SIZE (sizeof(path_L1_Private_Sky) / sizeof(path_L1_Private_Sky[0]))
+#define PATH_L1_PUBLIC_SKY_SIZE (sizeof(path_L1_Public_Sky) / sizeof(path_L1_Public_Sky[0]))
+#define PATH_GET_BALL_SIZE (sizeof(path_Get_Ball) / sizeof(path_Get_Ball[0]))
+#define PATH_PUBLIC_BACK_SIZE (sizeof(path_Public_Back) / sizeof(path_Public_Back[0]))
+#define PATH_PRIVATE_BACK_SIZE (sizeof(path_Private_Back) / sizeof(path_Private_Back[0]))
+#define PATH_BUILD_BALL_L1_SIZE (sizeof(path_Build_Ball_L1) / sizeof(path_Build_Ball_L1[0]))
+#define PATH_BUILD_BALL_L2_SIZE (sizeof(path_Build_Ball_L2) / sizeof(path_Build_Ball_L2[0]))
+#define PATH_GO_L2_NEAR_SIZE (sizeof(path_GO_L2_NEAR) / sizeof(path_GO_L2_NEAR[0]))
+#define PATH_GO_L2_FAR_SIZE (sizeof(path_GO_L2_FAR) / sizeof(path_GO_L2_FAR[0]))
+#define PATH_BACK_L2_NEAR_SIZE (sizeof(path_BACK_L2_NEAR) / sizeof(path_BACK_L2_NEAR[0]))
+#define PATH_BACK_L2_FAR_SIZE (sizeof(path_BACK_L2_FAR) / sizeof(path_BACK_L2_FAR[0]))
+#define PATH_QIU_BACK_SIZE (sizeof(path_QIU_BACK) / sizeof(path_QIU_BACK[0]))
 #define L2_N_TIAN_SIZE (sizeof(path_L2_N_Tian) / sizeof(path_L2_N_Tian[0]))
 #define L2_F_TIAN_SIZE (sizeof(path_L2_F_Tian) / sizeof(path_L2_F_Tian[0]))
 #define TO_L2_TIAN_SIZE (sizeof(path_TO_L2_Tian) / sizeof(path_TO_L2_Tian[0]))

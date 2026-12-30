@@ -65,9 +65,21 @@ static const osThreadAttr_t can_rx_task_attributes = {
     .priority = osPriorityAboveNormal,
 };
 
+static void Queue_Init(void)
+{
+    Chassis_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_chassis_t), NULL);
+    Arm_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_arm_t), NULL);
+    Climb_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_climb_t), NULL);
+    Cup_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_cup_t), NULL);
+    Final_QueueHandle = osMessageQueueNew(1U, sizeof(send_to_final_t), NULL);
+    ChassisToStatus_QueueHandle = osMessageQueueNew(CHASSIS_STATUS_QUEUE_DEPTH, sizeof(path_status_t), NULL);
+    BspCan_RxQueueInit();
+}
+
 void My_FreeRTOS_Init(void)
 {
     Queue_Init();
+    Arm_TxQueueInit();
 
     Status_TaskHandle = osThreadNew(Status_Task, NULL, &status_task_attributes);
     SuctionCup_TaskHandle = osThreadNew(SuctionCup_Task, NULL, &suction_cup_task_attributes);
@@ -75,10 +87,8 @@ void My_FreeRTOS_Init(void)
     Chassis_TaskHandle = osThreadNew(Chassis_Task_, NULL, &chassis_task_attributes);
     Final_TaskHandle = osThreadNew(Final_Task, NULL, &final_task_attributes);
 
-    (void)BspCan_RxQueueInit();
     can_rx_task_handle = osThreadNew(BspCan_RxTask, NULL, &can_rx_task_attributes);
 
-    (void)Arm_TxQueueInit();
     udp_task_handle = osThreadNew(W5500_UdpTask, NULL, &udp_task_attributes);
     uart_task_handle = osThreadNew(BspUart_Task, NULL, &uart_task_attributes);
 }
