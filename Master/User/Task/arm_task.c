@@ -11,43 +11,38 @@
 #include <string.h>
 
 volatile uint8_t arm_enable = 1U; /* 机械臂总使能状态 */
-osMutexId_t br_mutex; /* 与 br_mutex 对应的控制或状态参数 */
+osMutexId_t br_mutex; /* 机械臂控制数据互斥锁 */
 volatile float arm_target[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的目标值 */
 volatile float br_mit_tau[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的力矩参数 */
 volatile arm_mode_t arm_mode[2][ARM_JOINT_COUNT]; /* 按左右机械臂索引存储的控制状态 */
 volatile uint8_t arm_remote_select; /* 遥控器输入状态或当前选择对象 */
 volatile uint8_t arm_low_low_mode_enable; /* 功能使能或流程状态标志 */
-volatile uint8_t arm_debug_ik_success[2]; /* 运行调试诊断状态 */
 volatile uint8_t arm_debug_target_source[2]; /* 执行器目标位置或末端目标坐标 */
-volatile uint8_t arm_debug_online[2]; /* 运行调试诊断状态 */
 volatile uint8_t arm_debug_ik_target_valid[2]; /* 执行器目标位置或末端目标坐标 */
-volatile bool startup_hold_latched[2][ARM_JOINT_COUNT]; /* 按索引存储的 startup_hold_latched 数据数组 */
-static int8_t arm_ik_target_direction[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; /* 按执行器和关节索引存储的目标值 */
-static uint8_t dual_pose_sequence; /* 通信或动作状态序号，用于检测消息新旧和流程推进 */
-static uint8_t dual_pose_sequence_stage; /* 通信或动作状态序号，用于检测消息新旧和流程推进 */
-static bool xarm_pd13_elbow_pending; /* 功能使能或流程状态标志 */
-static uint32_t xarm_pd13_elbow_deadline; /* 动作定时基准或截止时间 */
-static bool xarm_pd13_4_shoulder_pending; /* 功能使能或流程状态标志 */
-static uint32_t xarm_pd13_4_shoulder_deadline; /* 动作定时基准或截止时间 */
-static bool xarm_pd13_hold_before_final; /* 功能使能或流程状态标志 */
+volatile bool startup_hold_latched[2][ARM_JOINT_COUNT]; /* 各关节启动保持状态 */
+static bool ik_z_positive[2] = {true, true}; /* 松开升降键后切换下一次点动方向 */
+static uint8_t pa11_rotation_index; /* 旋转角度档位 */
+static arm_remote_history_t previous;
 
-volatile uint8_t arm_photo_triggered; /* 机械臂对应关节控制参数 */
-volatile uint32_t arm_photo_edge_count; /* 机械臂对应关节控制参数 */
-static uint32_t pa8_pulse_deadline; /* 动作定时基准或截止时间 */
-static uint8_t pa8_pulse_active; /* 功能使能或流程状态标志 */
-static uint32_t pa12_pulse_deadline; /* 动作定时基准或截止时间 */
-static uint8_t pa12_pulse_active; /* 功能使能或流程状态标志 */
+/* 单臂预设姿态和双臂过渡流程 */
+static single_pose_state_t single_pose[2];
+static arm_pd13_state_t pd13;
+static arm_staged_pose_t staged;
 
-float br_joint_velocity[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的速度值 */
-bool br_grip[2]; /* 夹持或吸盘控制状态 */
+/* 光电传感器消抖与气阀输出 */
+volatile uint8_t arm_photo_triggered; /* 当前消抖后的触发状态 */
+volatile uint32_t arm_photo_edge_count; /* 上升沿累计次数 */
+static arm_photo_state_t photo;
+static arm_output_pair_t pa8_pair = {&gpio_pd0, &gpio_pd11, 0U, false};
+static arm_output_pair_t pa12_pair = {&gpio_pc11, &gpio_pc10, 0U, false};
+
 volatile uint8_t arm_joint_zero_calibration[2][ARM_JOINT_COUNT]; /* 按执行器和关节索引存储的零点标定状态 */
 volatile bool arm_zero_calibration_started[2]; /* 关节零点标定状态 */
-static uint8_t staged_pose_mask; /* 机械臂预设姿态关节角数组 */
-static uint32_t staged_pose_deadline; /* 机械臂预设姿态关节角数组 */
-static const volatile float *staged_pose_row[2]; /* 机械臂预设姿态关节角数组 */
-static uint16_t arm_link_seq; /* 机械臂对应关节控制参数 */
-static uint32_t arm_link_last_ms; /* 机械臂对应关节控制参数 */
-static uint8_t arm_link_frame[ARM_LINK_FRAME_MAX]; /* 机械臂对应关节控制参数 */
+static bool power_on_zeroing_completed;
+
+static uint16_t arm_link_seq; /* 关节反馈帧序号 */
+static uint32_t arm_link_last_ms; /* 上次发送时刻 */
+static uint8_t arm_link_frame[ARM_LINK_FRAME_MAX]; /* 串口发送缓冲区 */
 
 volatile float arm_pose_pd11[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 5.0f, 0.0f},
                                                     {0.0f, 0.0f, 0.0f, 5.0f, 0.0f}};
@@ -72,50 +67,41 @@ volatile float xarm_pose_pd13_3[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 
 volatile float xarm_pose_pd13_4[2][ARM_JOINT_COUNT] = {{0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
                                                     {0.0f, 70.00f, 110.00f, -35.00f, 0.0f}};
 
-static void Arm_ServiceOutputPairs(void)
+static void Arm_ToggleOutputPair(arm_output_pair_t *pair)
 {
-    if (pa8_pulse_active != 0U && (int32_t)(HAL_GetTick() - pa8_pulse_deadline) >= 0)
+    if (*pair->hold == *pair->pulse)
     {
-        gpio_pd0 = 0U;
-        gpio_pd11 = 0U;
-        pa8_pulse_active = 0U;
+        *pair->hold = 1U;
+        *pair->pulse = 0U;
     }
-    if (pa12_pulse_active != 0U && (int32_t)(HAL_GetTick() - pa12_pulse_deadline) >= 0)
+    else
     {
-        gpio_pc11 = 0U;
-        gpio_pc10 = 0U;
-        pa12_pulse_active = 0U;
+        *pair->hold ^= 1U;
+        *pair->pulse ^= 1U;
+    }
+    pair->active = *pair->pulse != 0U;
+    if (pair->active)
+        pair->deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
+}
+
+static void Arm_ServiceOutputPair(arm_output_pair_t *pair)
+{
+    if (pair->active && (int32_t)(HAL_GetTick() - pair->deadline) >= 0)
+    {
+        *pair->hold = 0U;
+        *pair->pulse = 0U;
+        pair->active = false;
     }
 }
 
-void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
-                                               const volatile float right_pose[ARM_JOINT_COUNT]); /* 按左右机械臂和关节索引存储的预设姿态角 */
-
-void Arm_ApplyDualElbowPose(const volatile float left_pose[ARM_JOINT_COUNT],
-                                    const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
+void Arm_SetDualJoint(const volatile float pose[2][ARM_JOINT_COUNT], arm_joint_t joint)
 {
-    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
+    if (pose == NULL || (unsigned)joint >= ARM_JOINT_COUNT || br_mutex == NULL)
         return;
     osMutexAcquire(br_mutex, osWaitForever);
-    arm_target[ARM_LARM_INDEX][ARM_JOINT_ELBOW] = left_pose[ARM_JOINT_ELBOW];
-    arm_target[ARM_RARM_INDEX][ARM_JOINT_ELBOW] = right_pose[ARM_JOINT_ELBOW];
+    arm_target[ARM_LARM_INDEX][joint] = pose[ARM_LARM_INDEX][joint];
+    arm_target[ARM_RARM_INDEX][joint] = pose[ARM_RARM_INDEX][joint];
     osMutexRelease(br_mutex);
-}
-
-static void Arm_ApplyDualShoulderPose(const volatile float left_pose[ARM_JOINT_COUNT],
-                                      const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
-{
-    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    arm_target[ARM_LARM_INDEX][ARM_JOINT_SHOULDER] = left_pose[ARM_JOINT_SHOULDER];
-    arm_target[ARM_RARM_INDEX][ARM_JOINT_SHOULDER] = right_pose[ARM_JOINT_SHOULDER];
-    osMutexRelease(br_mutex);
-}
-
-static uint8_t Arm_SelectedRemoteArm(void)
-{
-    return arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
 }
 
 static void Arm_SeedIKTargetFromFeedback(uint8_t arm)
@@ -126,13 +112,6 @@ static void Arm_SeedIKTargetFromFeedback(uint8_t arm)
                          arm_end_position_world[arm][1], arm_end_position_world[arm][2]);
 }
 
-static float Arm_RotationCommand(uint8_t arm, float base_degrees)
-{
-    if (arm < 2U && arm_ik_vertical_enabled[arm] != 0U)
-        return base_degrees - arm_feedback_angle[arm][ARM_JOINT_ROOT];
-    return base_degrees;
-}
-
 void Arm_OnFrame(const can_frame_t *frame)
 {
     Upper_OnFrame(&upper_state, frame);
@@ -140,14 +119,34 @@ void Arm_OnFrame(const can_frame_t *frame)
     SCB_CleanDCache_by_Addr(arm_feedback_angle, sizeof(arm_feedback_angle));
     SCB_CleanDCache_by_Addr(suction_feedback_angle, sizeof(suction_feedback_angle));
 }
+
+static void Arm_SyncEnableModes(bool enabled)
+{
+    /* 上电初始化时互斥锁可能尚未创建。 */
+    if (br_mutex != NULL)
+        osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t arm = 0U; arm < 2U; ++arm)
+    {
+        for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        {
+            if (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT)
+                arm_mode[arm][joint] = enabled ? ARM_MODE_POSITION : ARM_MODE_DAMPING;
+            else
+                arm_mode[arm][joint] = enabled ? ARM_MODE_MIT : ARM_MODE_DAMPING;
+            if (!enabled)
+                br_mit_tau[arm][joint] = 0.0f;
+        }
+    }
+    if (br_mutex != NULL)
+        osMutexRelease(br_mutex);
+}
+
 void Arm_TaskInit(void)
 {
     memset(&upper_state, 0, sizeof(upper_state));
     memset((void *)arm_feedback_angle, 0, sizeof(arm_feedback_angle));
     memset((void *)arm_target, 0, sizeof(arm_target));
     memset((void *)br_mit_tau, 0, sizeof(br_mit_tau));
-    memset(br_joint_velocity, 0, sizeof(br_joint_velocity));
-    memset(br_grip, 0, sizeof(br_grip));
     arm_remote_select = 0U;
     arm_low_low_mode_enable = 0U;
     memset((void *)arm_joint_zero_calibration, 0, sizeof(arm_joint_zero_calibration));
@@ -157,15 +156,10 @@ void Arm_TaskInit(void)
     memset((void *)arm_ik_enable, 0, sizeof(arm_ik_enable));
     memset((void *)arm_ik_vertical_enabled, 0, sizeof(arm_ik_vertical_enabled));
     memset((void *)arm_ik_second_rs00_prefer_small, 0, sizeof(arm_ik_second_rs00_prefer_small));
-    for (unsigned arm = 0U; arm < 2U; ++arm)
-        for (unsigned axis = 0U; axis < 3U; ++axis)
-            arm_ik_target_direction[arm][axis] = -1;
-    for (unsigned arm = 0; arm < 2U; arm++)
-        for (unsigned joint = 0; joint < ARM_JOINT_COUNT; joint++)
-            arm_mode[arm][joint] =
-                (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT) ? ((arm_enable != 0U) ? ARM_MODE_POSITION : ARM_MODE_DAMPING) : ((arm_enable != 0U) ? ARM_MODE_MIT : ARM_MODE_DAMPING);
+    ik_z_positive[0] = ik_z_positive[1] = true;
+    Arm_SyncEnableModes(arm_enable != 0U);
 
-    Arm_ResetSoftwareZeros();
+    M2006_ResetSoftwareZero(&m2006_larm);
 }
 
 bool Arm_TxQueueInit(void)
@@ -195,11 +189,10 @@ bool Arm_AutoEnterIK(uint8_t arm, const float target_cm[3])
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
     Upper_ClearArmIKHold(arm);
-    Arm_AutoSetIKVertical(arm, true);
+    arm_ik_vertical_enabled[arm] = 1U;
     Upper_SetArmIKFixedTarget(arm, true);
     Upper_SetArmIKTrajectoryBypass(arm, false);
-    for (uint8_t axis = 0U; axis < 3U; ++axis)
-        arm_ik_target_direction[arm][axis] = 1;
+    ik_z_positive[arm] = false;
     Upper_SetArmIKTarget(arm, target_cm[0], target_cm[1], target_cm[2]);
     Upper_SetArmIKEnabled(arm, true);
     __set_PRIMASK(primask);
@@ -211,76 +204,34 @@ void Arm_AutoExitIK(uint8_t arm)
     if (arm >= 2U)
         return;
     Upper_SetArmIKEnabled(arm, false);
+    Upper_SetArmIKFixedTarget(arm, false);
     Upper_SetArmIKJog(arm, 0U, 0U);
     arm_ik_vertical_enabled[arm] = 0U;
 }
 
-void Arm_AutoSetIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes)
+void Arm_SetSinglePose(uint8_t arm, const volatile float *pose, bool include_rs05)
 {
-    if (arm >= 2U)
+    if (arm >= 2U || pose == NULL || br_mutex == NULL)
         return;
-    Upper_SetArmIKJog(arm, positive_axes, negative_axes);
+    arm_debug_target_source[arm] = 1U;
+    osMutexAcquire(br_mutex, osWaitForever);
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        if (include_rs05 || joint != ARM_JOINT_ROTATION)
+            arm_target[arm][joint] = pose[joint];
+    osMutexRelease(br_mutex);
 }
 
-void Arm_AutoSetIKVertical(uint8_t arm, bool enable)
+void Arm_SetDualPose(const volatile float pose[2][ARM_JOINT_COUNT], bool include_rs05)
 {
-    if (arm >= 2U)
-        return;
-    arm_ik_vertical_enabled[arm] = enable ? 1U : 0U;
-}
-
-static void Arm_ApplyRemotePose(const volatile float pose[2][ARM_JOINT_COUNT], bool preserve_rotation)
-{
-    uint8_t arm = arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
     if (pose == NULL || br_mutex == NULL)
         return;
-    arm_debug_target_source[arm] = 1U;
     osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; joint++)
+    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
     {
-        if (preserve_rotation && joint == ARM_JOINT_ROTATION)
+        if (!include_rs05 && joint == ARM_JOINT_ROTATION)
             continue;
-        arm_target[arm][joint] = pose[arm][joint];
-    }
-    osMutexRelease(br_mutex);
-}
-
-void Arm_ApplySinglePose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
-{
-    if (arm >= 2U || pose == NULL || br_mutex == NULL)
-        return;
-    arm_debug_target_source[arm] = 1U;
-    osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-        arm_target[arm][joint] = pose[joint];
-    osMutexRelease(br_mutex);
-}
-
-void Arm_ApplySinglePosePreserveRotation(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT])
-{
-    if (arm >= 2U || pose == NULL || br_mutex == NULL)
-        return;
-    arm_debug_target_source[arm] = 1U;
-    osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-    {
-        if (joint == ARM_JOINT_ROTATION)
-            continue;
-        arm_target[arm][joint] = pose[joint];
-    }
-    osMutexRelease(br_mutex);
-}
-
-void Arm_ApplyDualPose(const volatile float left_pose[ARM_JOINT_COUNT],
-                              const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
-{
-    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-    {
-        arm_target[ARM_LARM_INDEX][joint] = left_pose[joint];
-        arm_target[ARM_RARM_INDEX][joint] = right_pose[joint];
+        arm_target[ARM_LARM_INDEX][joint] = pose[ARM_LARM_INDEX][joint];
+        arm_target[ARM_RARM_INDEX][joint] = pose[ARM_RARM_INDEX][joint];
     }
     osMutexRelease(br_mutex);
 }
@@ -313,32 +264,6 @@ void Arm_ApplySinglePoseExceptShoulder(uint8_t arm, const volatile float pose[AR
     osMutexRelease(br_mutex);
 }
 
-void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT],
-                                               const volatile float right_pose[ARM_JOINT_COUNT]) /* 按左右机械臂和关节索引存储的预设姿态角 */
-{
-    if (left_pose == NULL || right_pose == NULL || br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-    {
-        if (joint == ARM_JOINT_ROTATION)
-            continue;
-        arm_target[ARM_LARM_INDEX][joint] = left_pose[joint];
-        arm_target[ARM_RARM_INDEX][joint] = right_pose[joint];
-    }
-    osMutexRelease(br_mutex);
-}
-
-void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation)
-{
-    if (br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    arm_target[ARM_LARM_INDEX][ARM_JOINT_ROTATION] = left_rotation;
-    arm_target[ARM_RARM_INDEX][ARM_JOINT_ROTATION] = right_rotation;
-    osMutexRelease(br_mutex);
-}
-
 static void Arm_StartStagedPose(uint8_t arm_mask, const volatile float pose[2][ARM_JOINT_COUNT])
 {
     if (arm_mask == 0U || pose == NULL || br_mutex == NULL)
@@ -349,41 +274,36 @@ static void Arm_StartStagedPose(uint8_t arm_mask, const volatile float pose[2][A
         if ((arm_mask & (uint8_t)(1U << arm)) == 0U)
             continue;
         arm_debug_target_source[arm] = 1U;
-        staged_pose_row[arm] = pose[arm];
         arm_target[arm][ARM_JOINT_SHOULDER] =
             Upper_ClampJointTarget(arm, ARM_JOINT_SHOULDER, pose[arm][ARM_JOINT_SHOULDER]);
     }
     osMutexRelease(br_mutex);
-    staged_pose_mask = arm_mask;
-    staged_pose_deadline = HAL_GetTick() + ARM_STAGED_SHOULDER_LEAD_MS;
-}
-
-static void Arm_CancelStagedPose(void)
-{
-    staged_pose_mask = 0U;
+    staged.pose = pose;
+    staged.mask = arm_mask;
+    staged.deadline = HAL_GetTick() + ARM_STAGED_SHOULDER_LEAD_MS;
 }
 
 static void Arm_ServiceStagedPose(void)
 {
     uint8_t arm_mask;
 
-    if (staged_pose_mask == 0U || (int32_t)(HAL_GetTick() - staged_pose_deadline) < 0)
+    if (staged.mask == 0U || (int32_t)(HAL_GetTick() - staged.deadline) < 0)
         return;
-    arm_mask = staged_pose_mask;
-    staged_pose_mask = 0U;
+    arm_mask = staged.mask;
+    staged.mask = 0U;
     if (br_mutex == NULL)
         return;
     osMutexAcquire(br_mutex, osWaitForever);
     for (uint8_t arm = 0U; arm < 2U; ++arm)
     {
-        if ((arm_mask & (uint8_t)(1U << arm)) == 0U || staged_pose_row[arm] == NULL)
+        if ((arm_mask & (uint8_t)(1U << arm)) == 0U)
             continue;
         arm_debug_target_source[arm] = 1U;
         for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
         {
             if (joint == ARM_JOINT_ROTATION)
                 continue;
-            arm_target[arm][joint] = staged_pose_row[arm][joint];
+            arm_target[arm][joint] = staged.pose[arm][joint];
         }
     }
     osMutexRelease(br_mutex);
@@ -391,18 +311,11 @@ static void Arm_ServiceStagedPose(void)
 
 static void Arm_StartPowerOnZeroing(void)
 {
-    static bool completed;
-
-    if (completed || !m2006_larm.received)
+    if (power_on_zeroing_completed || !m2006_larm.received)
         return;
 
     M2006_ResetSoftwareZero(&m2006_larm);
-    completed = true;
-}
-
-static void Arm_ResetSoftwareZeros(void)
-{
-    M2006_ResetSoftwareZero(&m2006_larm);
+    power_on_zeroing_completed = true;
 }
 
 static void Arm_RequestAllJointMechanicalZeros(void)
@@ -420,13 +333,12 @@ static void Arm_RequestAllJointMechanicalZeros(void)
 static void Arm_ClearArmTargets(void)
 {
     if (br_mutex != NULL)
-    {
         osMutexAcquire(br_mutex, osWaitForever);
-        memset((void *)arm_target, 0, sizeof(arm_target));
+
+    memset((void *)arm_target, 0, sizeof(arm_target));
+
+    if (br_mutex != NULL)
         osMutexRelease(br_mutex);
-    }
-    else
-        memset((void *)arm_target, 0, sizeof(arm_target));
 }
 
 static void Arm_SyncTargetsFromFeedback(void)
@@ -445,30 +357,10 @@ static void Arm_SyncTargetsFromFeedback(void)
 
 static void Arm_DisableRemoteIK(void)
 {
-    Upper_SetArmIKJog(0U, 0U, 0U);
     Arm_AutoExitIK(ARM_LARM_INDEX);
     Arm_AutoExitIK(ARM_RARM_INDEX);
 }
 
-static void Arm_SyncEnableModes(bool enabled)
-{
-    if (br_mutex == NULL)
-        return;
-    osMutexAcquire(br_mutex, osWaitForever);
-    for (uint8_t arm = 0U; arm < 2U; ++arm)
-    {
-        for (uint8_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-        {
-            if (arm == ARM_LARM_INDEX && joint == ARM_JOINT_ROOT)
-                arm_mode[arm][joint] = enabled ? ARM_MODE_POSITION : ARM_MODE_DAMPING;
-            else
-                arm_mode[arm][joint] = enabled ? ARM_MODE_MIT : ARM_MODE_DAMPING;
-            if (!enabled)
-                br_mit_tau[arm][joint] = 0.0f;
-        }
-    }
-    osMutexRelease(br_mutex);
-}
 static void Arm_EnableRemoteIK(void)
 {
     Upper_SetArmIKEnabled(0U, arm_enable != 0U);
@@ -482,31 +374,30 @@ static void Arm_EnableRemoteIK(void)
 
 static bool Arm_DualPoseReached(const volatile float pose[2][ARM_JOINT_COUNT])
 {
-    static const volatile float (*last_pose)[ARM_JOINT_COUNT];
-    static uint32_t start_tick;
-    static bool timer_started;
     uint32_t now;
 
     for (uint8_t arm = 0U; arm < 2U; ++arm)
         for (uint8_t joint = ARM_JOINT_ROOT; joint <= ARM_JOINT_WRIST; ++joint)
-            if (fabsf(arm_feedback_angle[arm][joint] - pose[arm][joint]) > ARM_REACH_TOLERANCE_DEG)
+        {
+            const float error = arm_feedback_angle[arm][joint] - pose[arm][joint];
+            if (!isfinite(error) || fabsf(error) > ARM_REACH_TOLERANCE_DEG)
             {
                 now = HAL_GetTick();
-                if (!timer_started || last_pose != pose)
+                if (pd13.waiting_pose != pose)
                 {
-                    last_pose = pose;
-                    start_tick = now;
-                    timer_started = true;
+                    pd13.waiting_pose = pose;
+                    pd13.start_tick = now;
                 }
-                if ((uint32_t)(now - start_tick) >= ARM_POSE_REACH_TIMEOUT_MS)
+                if ((uint32_t)(now - pd13.start_tick) >= ARM_POSE_REACH_TIMEOUT_MS)
                 {
-                    timer_started = false;
+                    pd13.waiting_pose = NULL;
                     return true;
                 }
                 return false;
             }
+        }
 
-    timer_started = false;
+    pd13.waiting_pose = NULL;
     return true;
 }
 
@@ -528,593 +419,364 @@ bool Arm_SinglePoseReached(const volatile float feedback[ARM_JOINT_COUNT],
     return true;
 }
 
-void Arm_StartXarmPd13Transition(void)
-{
-    Arm_ApplyDualElbowPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
-    xarm_pd13_elbow_pending = true;
-    xarm_pd13_elbow_deadline = HAL_GetTick() + 200U;
-    xarm_pd13_4_shoulder_pending = false;
-    dual_pose_sequence = 1U;
-    dual_pose_sequence_stage = 0U;
-}
-
-void Arm_StartXarmPd13FinalPose(void)
-{
-    xarm_pd13_hold_before_final = false;
-    dual_pose_sequence = 1U;
-    dual_pose_sequence_stage = 6U;
-}
-
-void Arm_StartXarmPd13Pose4Only(void)
-{
-    xarm_pd13_hold_before_final = true;
-    Arm_ApplyDualShoulderPose(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]);
-    xarm_pd13_4_shoulder_pending = true;
-    xarm_pd13_4_shoulder_deadline = HAL_GetTick() + ARM_PD13_SHOULDER_LEAD_MS;
-    dual_pose_sequence = 1U;
-    dual_pose_sequence_stage = 4U;
-}
-
-uint8_t Arm_IsXarmPd13TransitionActive(void)
-{
-    return dual_pose_sequence != 0U ? 1U : 0U;
-}
-
 static void Arm_UpdateDualPoseSequence(void)
 {
-    if (dual_pose_sequence != 1U)
-        return;
-
-    if (dual_pose_sequence_stage == 0U && xarm_pd13_elbow_pending &&
-        (int32_t)(HAL_GetTick() - xarm_pd13_elbow_deadline) >= 0)
+    /* 每个控制周期最多推进一步，肩部动作与最终姿态分开下发。 */
+    switch (pd13.stage)
     {
-        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
-        xarm_pd13_elbow_pending = false;
-        dual_pose_sequence_stage = 1U;
-    }
-    else if (dual_pose_sequence_stage == 1U && Arm_DualPoseReached(xarm_pose_pd13))
-    {
-        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_1[ARM_LARM_INDEX], xarm_pose_pd13_1[ARM_RARM_INDEX]);
-        dual_pose_sequence_stage = 2U;
-    }
-    else if (dual_pose_sequence_stage == 2U &&
-             Arm_DualPoseReached(xarm_pose_pd13_1))
-    {
-        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_2[ARM_LARM_INDEX],
-                          xarm_pose_pd13_2[ARM_RARM_INDEX]);
-        dual_pose_sequence_stage = 3U;
-    }
-    else if (dual_pose_sequence_stage == 3U && Arm_DualPoseReached(xarm_pose_pd13_2))
-    {
-        xarm_pd13_4_shoulder_pending = true;
-        xarm_pd13_4_shoulder_deadline = HAL_GetTick() + ARM_PD13_SHOULDER_LEAD_MS;
-        dual_pose_sequence_stage = 4U;
-    }
-    else if (dual_pose_sequence_stage == 4U && xarm_pd13_4_shoulder_pending &&
-             (int32_t)(HAL_GetTick() - xarm_pd13_4_shoulder_deadline) >= 0)
-    {
-        Arm_ApplyDualShoulderPose(xarm_pose_pd13_3[ARM_LARM_INDEX], xarm_pose_pd13_3[ARM_RARM_INDEX]);
-        xarm_pd13_4_shoulder_pending = false;
-        dual_pose_sequence_stage = 5U;
-    }
-    else if (dual_pose_sequence_stage == 5U)
-    {
-        Arm_ApplyDualPosePreserveRotation(xarm_pose_pd13_4[ARM_LARM_INDEX], xarm_pose_pd13_4[ARM_RARM_INDEX]);
-        dual_pose_sequence_stage = 6U;
-    }
-    else if (dual_pose_sequence_stage == 6U && Arm_DualPoseReached(xarm_pose_pd13_4))
-    {
-        dual_pose_sequence = 0U;
-        dual_pose_sequence_stage = 0U;
-        xarm_pd13_4_shoulder_pending = false;
+    case PD13_WAIT_ELBOW:
+        if ((int32_t)(HAL_GetTick() - pd13.deadline) < 0)
+            break;
+        Arm_SetDualPose(xarm_pose_pd13, false);
+        pd13.stage = PD13_WAIT_INITIAL;
+        break;
+    case PD13_WAIT_INITIAL:
+        if (!Arm_DualPoseReached(xarm_pose_pd13))
+            break;
+        Arm_SetDualPose(xarm_pose_pd13_1, false);
+        pd13.stage = PD13_WAIT_POSE_1;
+        break;
+    case PD13_WAIT_POSE_1:
+        if (!Arm_DualPoseReached(xarm_pose_pd13_1))
+            break;
+        Arm_SetDualPose(xarm_pose_pd13_2, false);
+        pd13.stage = PD13_WAIT_POSE_2;
+        break;
+    case PD13_WAIT_POSE_2:
+        if (Arm_DualPoseReached(xarm_pose_pd13_2))
+        {
+            pd13.deadline = HAL_GetTick() + ARM_PD13_SHOULDER_LEAD_MS;
+            pd13.stage = PD13_WAIT_SHOULDER;
+        }
+        break;
+    case PD13_WAIT_SHOULDER:
+        if ((int32_t)(HAL_GetTick() - pd13.deadline) < 0)
+            break;
+        Arm_SetDualJoint(xarm_pose_pd13_3, ARM_JOINT_SHOULDER);
+        pd13.stage = PD13_APPLY_FINAL;
+        break;
+    case PD13_APPLY_FINAL:
+        Arm_SetDualPose(xarm_pose_pd13_4, false);
+        pd13.stage = PD13_WAIT_FINAL;
+        break;
+    case PD13_WAIT_FINAL:
+        if (Arm_DualPoseReached(xarm_pose_pd13_4))
+            pd13.stage = PD13_IDLE;
+        break;
+    case PD13_IDLE:
+        break;
     }
 }
+
+static void Arm_EnterRemoteIK(void)
+{
+    arm_low_low_mode_enable = 0U;
+    Arm_SeedIKTargetFromFeedback(ARM_LARM_INDEX);
+    Arm_SeedIKTargetFromFeedback(ARM_RARM_INDEX);
+    Arm_EnableRemoteIK();
+    arm_low_low_mode_enable = 1U;
+}
+
+static void Arm_ProcessOutputKeys(uint16_t released_keys, uint8_t arm, bool ik_mode)
+{
+    if (released_keys & (1U << 6))
+        Arm_ToggleOutputPair(&pa8_pair);
+    if (released_keys & (1U << 7))
+    {
+        pa11_rotation_index = (uint8_t)((pa11_rotation_index + 1U) % 3U);
+        float angle = 90.0f * pa11_rotation_index;
+        if (ik_mode && arm < 2U && arm_ik_vertical_enabled[arm] != 0U)
+            angle -= arm_feedback_angle[arm][ARM_JOINT_ROOT];
+        arm_target[arm][ARM_JOINT_ROTATION] = angle;
+    }
+    if (released_keys & (1U << 8))
+        Arm_ToggleOutputPair(&pa12_pair);
+}
+
+static void Arm_ProcessPhotoSensor(uint16_t released_keys)
+{
+    const uint8_t sample = (uint8_t)WUSESHI_JIGUANG;
+    if (released_keys & (uint16_t)~(1U << 5))
+    {
+        photo.mode = PHOTO_PAUSED;
+        return;
+    }
+    if ((released_keys & (1U << 5)) || photo.mode == PHOTO_INIT)
+    {
+        photo.mode = PHOTO_ACTIVE;
+        photo.stable = sample;
+        photo.count = 0U;
+        return;
+    }
+    if (photo.mode == PHOTO_PAUSED)
+        return;
+    /* 光电输入只有两种电平，连续三次不同于稳定值即可确认翻转。 */
+    if (sample == photo.stable)
+    {
+        photo.count = 0U;
+        return;
+    }
+    if (++photo.count < 3U)
+        return;
+    photo.count = 0U;
+    photo.stable = sample;
+    arm_photo_triggered = sample;
+    if (sample != 0U)
+        ++arm_photo_edge_count;
+}
+
+static void Arm_ProcessSinglePoseKeys(uint16_t released_keys, uint8_t arm, single_pose_state_t *state)
+{
+    volatile uint8_t *hold = arm == ARM_LARM_INDEX ? &gpio_pd0 : &gpio_pc11;
+    if (released_keys & (1U << 3))
+    {
+        if (state->stage == SINGLE_IDLE)
+        {
+            *hold = 1U;
+            Arm_SetSinglePose(arm, arm_pose_pd13[arm], false);
+            state->stage = SINGLE_PD13_READY;
+        }
+        else if (state->stage == SINGLE_PD13_READY)
+        {
+            Arm_SetSinglePose(arm, arm_pose_pd13_1[arm], false);
+            state->start_ms = HAL_GetTick();
+            state->stage = SINGLE_PD13_WAIT;
+        }
+        state->pd15_alternate = false;
+    }
+    if (released_keys & (1U << 4))
+    {
+        Arm_StartStagedPose((uint8_t)(1U << arm), arm_pose_pd14);
+        state->stage = SINGLE_IDLE;
+        state->pd15_alternate = false;
+    }
+    if (state->stage == SINGLE_PD13_WAIT &&
+        Arm_SinglePoseReached(arm_feedback_angle[arm], arm_pose_pd13_1[arm], HAL_GetTick() - state->start_ms))
+    {
+        Arm_SetSinglePose(arm, arm_pose_pd14[arm], true);
+        state->stage = SINGLE_IDLE;
+    }
+    if (released_keys & (1U << 5))
+    {
+        Arm_SetSinglePose(arm, state->pd15_alternate ? arm_pose_pd15_1[arm] : arm_pose_pd15[arm], false);
+        state->pd15_alternate = !state->pd15_alternate;
+        state->stage = SINGLE_IDLE;
+    }
+    if (released_keys & (1U << 1))
+    {
+        Arm_StartStagedPose((uint8_t)(1U << arm), arm_pose_pd11);
+        *hold = 0U;
+        state->stage = SINGLE_IDLE;
+        state->pd15_alternate = false;
+    }
+}
+
+static void Arm_ProcessRemoteIK(uint16_t held_keys, uint16_t released_keys)
+{
+    uint8_t arm = arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
+    const uint16_t ik_reenter_keys =
+        (uint16_t)((held_keys | released_keys) & (uint16_t)~((1U << 1) | (1U << 2)));
+    if (arm_low_low_mode_enable == 0U)
+    {
+        if (ik_reenter_keys == 0U)
+        {
+            if ((released_keys & (1U << 2)) != 0U)
+            {
+                arm_enable ^= 1U;
+                Arm_SyncEnableModes(arm_enable != 0U);
+                arm_low_low_mode_enable = arm_enable;
+                if (arm_enable != 0U)
+                {
+                    Arm_SeedIKTargetFromFeedback(arm);
+                    Arm_EnableRemoteIK();
+                }
+                else
+                {
+                    Arm_DisableRemoteIK();
+                }
+            }
+            Upper_SetArmIKJog(0U, 0U, 0U);
+            return;
+        }
+        Arm_EnterRemoteIK();
+    }
+    if (released_keys & (1U << 0))
+    {
+        Upper_RequestArmIKHold(arm);
+        arm_remote_select ^= 1U;
+        arm = arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
+        Upper_ClearArmIKHold(arm);
+    }
+    if (released_keys & (1U << 1))
+    {
+        Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
+        Arm_DisableRemoteIK();
+        arm_low_low_mode_enable = 0U;
+        gpio_pd5 = 0U;
+        pd13.stage = PD13_IDLE;
+    }
+    if (released_keys & (1U << 4))
+    {
+        arm_ik_vertical_enabled[arm] ^= 1U;
+    }
+
+    if (released_keys & (1U << 2))
+    {
+        arm_enable ^= 1U;
+        Arm_SyncEnableModes(arm_enable != 0U);
+        Arm_EnableRemoteIK();
+    }
+
+    uint8_t positive_axes = 0U, negative_axes = 0U;
+    if ((held_keys & (1U << 12)) != 0U)
+        positive_axes |= (uint8_t)(1U << 0);
+    if ((held_keys & (1U << 9)) != 0U)
+        negative_axes |= (uint8_t)(1U << 0);
+    if ((held_keys & (1U << 13)) != 0U)
+        positive_axes |= (uint8_t)(1U << 1);
+    if ((held_keys & (1U << 11)) != 0U)
+        negative_axes |= (uint8_t)(1U << 1);
+
+    if ((released_keys & (1U << 10)) != 0U)
+    {
+        ik_z_positive[arm] = !ik_z_positive[arm];
+    }
+    if ((held_keys & (1U << 10)) != 0U)
+    {
+        if (ik_z_positive[arm])
+            positive_axes |= (uint8_t)(1U << 2);
+        else
+            negative_axes |= (uint8_t)(1U << 2);
+    }
+    Upper_SetArmIKJog(arm, positive_axes, negative_axes);
+    if (released_keys & (1U << 3))
+        arm_ik_second_rs00_prefer_small[arm] ^= 1U;
+    Arm_ProcessOutputKeys(released_keys, arm, true);
+}
+
 static void Arm_ProcessRemote(const send_to_arm_t *status)
 {
-    static uint16_t previous_keys;
-    static bool previous_keys_valid;
-    static uint8_t pd14_11_index = 1U;
-    static uint8_t pd14_10_index;
-    static uint8_t pd15_11_index;
-    static uint8_t pd13_11_by_arm[2]; /* 按左右机械臂索引存储的控制状态 */
-    static uint32_t pd13_pose_start_ms[2]; /* 左右臂分别记录本次下发时间。 */
-    static uint8_t pd13_wait_gpio_low[2]; /* 按索引存储的 pd13_wait_gpio_low 数据数组 */
-    static uint8_t pd14_11_by_arm[2] = {1U, 1U}; /* 按左右机械臂索引存储的控制状态 */
-    static uint8_t pd15_11_by_arm[2]; /* 按左右机械臂索引存储的控制状态 */
-    static uint8_t pd15_10_index;
-    static uint8_t pd13_10_index;
-    static uint8_t pa11_rotation_index;
-    static uint8_t previous_pa4;
-    static bool previous_pa4_valid;
-    static bool previous_pose_mode_valid;
-    static bool previous_pa6_low_mode;
-    static bool previous_pa5_low_mode;
-    static bool previous_mode_valid;
-    static bool previous_pc3_low_mode;
-    static bool previous_pc3_valid;
-    static uint8_t guangdian_candidate, guangdian_stable, guangdian_count, guangdian_action;
-    static bool guangdian_mode_active, guangdian_interrupted;
-    uint16_t current_keys, pressed_keys;
-    uint8_t current_pa4;
-    bool pa5_low_mode;
-    bool entering_manual_mode;
     if (status == NULL)
         return;
 
-    entering_manual_mode = previous_pc3_valid && previous_pc3_low_mode && !pc3_low_mode;
-    previous_pc3_low_mode = pc3_low_mode;
-    previous_pc3_valid = true;
-
-    if (entering_manual_mode)
+    const bool first_frame = !previous.initialized;
+    const bool automatic = pc3_low_mode != 0U;
+    const uint8_t switches = status->remote.switch_state;
+    const uint8_t changed = switches ^ previous.switches;
+    const bool was_ik = previous.mode_valid && (previous.switches & 3U) == 3U;
+    if (previous.pc3_low_mode && !automatic)
     {
         Arm_SyncTargetsFromFeedback();
         Arm_DisableRemoteIK();
         arm_low_low_mode_enable = 0U;
     }
+    previous.pc3_low_mode = automatic;
+    previous.switches = switches;
+    previous.initialized = true;
 
-    current_pa4 = (uint8_t)((status->remote.switch_state >> 2U) & 1U);
-    if (previous_pa4_valid && current_pa4 != previous_pa4)
+    if (!first_frame && (changed & (1U << 2)))
     {
-        Arm_ResetSoftwareZeros();
+        /* 置零时取消尚未执行的姿态，防止旧目标在延时结束后重新下发。 */
+        pd13 = (arm_pd13_state_t){0};
+        staged.mask = 0U;
+        for (uint8_t arm = 0U; arm < 2U; ++arm)
+            single_pose[arm].stage = SINGLE_IDLE;
+
+        M2006_ResetSoftwareZero(&m2006_larm);
         RS01_ResetSoftwareZero(&rs01_rarm);
         Arm_RequestAllJointMechanicalZeros();
         Arm_ClearArmTargets();
     }
-    previous_pa4 = current_pa4;
-    previous_pa4_valid = true;
-
-    if (pc3_low_mode)
+    if (automatic)
     {
-        previous_keys_valid = false;
-        previous_mode_valid = false;
-        previous_pose_mode_valid = false;
-        dual_pose_sequence = 0U;
-        dual_pose_sequence_stage = 0U;
-        Arm_CancelStagedPose();
+        previous.previous_held = 0U;
+        previous.mode_valid = false;
+        pd13.stage = PD13_IDLE;
+        staged.mask = 0U;
         Upper_SetArmIKJog(0U, 0U, 0U);
         return;
     }
 
-    current_keys = (uint16_t)status->remote.key[0] |
-                   ((uint16_t)(status->remote.key[1] & 1U) << 8) |
-                   ((uint16_t)status->remote.key[2] << 9);
-    bool pa6_low_mode = ((status->remote.switch_state & (1U << 0U)) != 0U);
-    if (!previous_keys_valid)
-    {
-        if (entering_manual_mode)
-        {
-            previous_keys = 0U;
-            previous_keys_valid = true;
-        }
-        else
-        {
-            previous_keys = current_keys;
-            previous_keys_valid = true;
-            return;
-        }
-    }
-    pressed_keys = (uint16_t)(current_keys & (uint16_t)~previous_keys);
-    pa5_low_mode = ((status->remote.switch_state & (1U << 1U)) != 0U);
+    const uint16_t held_keys = Remote_UpperHeld(&status->remote);
+    /* 切换控制模式时不把旧模式下的松键传给新模式。 */
+    if (changed & 3U)
+        previous.previous_held = 0U;
+    const uint16_t released_keys = Remote_Released(&previous.previous_held, held_keys, status->remote.online);
+    if (first_frame)
+        return;
 
+    const bool pa6_low_mode = (switches & (1U << 0)) != 0U;
+    const bool pa5_low_mode = (switches & (1U << 1)) != 0U;
+    const bool ik_mode = pa6_low_mode && pa5_low_mode;
     if (!pa6_low_mode && pa5_low_mode)
     {
-        uint8_t sample = (uint8_t)WUSESHI_JIGUANG;
-        uint16_t other_pressed_keys = (uint16_t)(pressed_keys & (uint16_t)~(1U << 5));
-        if (other_pressed_keys != 0U)
-        {
-            guangdian_mode_active = false;
-            guangdian_interrupted = true;
-            guangdian_action = 0U;
-        }
-        else if ((pressed_keys & (1U << 5)) != 0U)
-        {
-            guangdian_mode_active = true; guangdian_interrupted = false;
-            guangdian_candidate = sample; guangdian_stable = sample;
-            guangdian_count = 0U; guangdian_action = 0U;
-        }
-        else if (!guangdian_mode_active && !guangdian_interrupted)
-        {
-            guangdian_mode_active = true; guangdian_candidate = sample;
-            guangdian_stable = sample; guangdian_count = 0U; guangdian_action = 0U;
-        }
-        if (guangdian_mode_active && !guangdian_interrupted)
-        {
-            if (sample != guangdian_candidate) { guangdian_candidate = sample; guangdian_count = 1U; }
-            else if (guangdian_count < 3U) guangdian_count++;
-            if (guangdian_count >= 3U && guangdian_stable == 0U && guangdian_candidate != 0U)
-            {
-                guangdian_stable = guangdian_candidate;
-                guangdian_action = 2U;
-                arm_photo_triggered = 1U;
-                arm_photo_edge_count++;
-            }
-            else if (guangdian_count >= 3U && guangdian_stable != guangdian_candidate)
-            {
-                guangdian_stable = guangdian_candidate;
-                if (guangdian_stable == 0U)
-                    arm_photo_triggered = 0U;
-            }
-            else if (guangdian_count >= 3U && guangdian_action == 0U && guangdian_stable == 0U)
-                guangdian_action = 1U;
-        }
+        Arm_ProcessPhotoSensor(released_keys);
+        if ((released_keys & (uint16_t)~((1U << 0) | (1U << 2) | (1U << 6) | (1U << 7) | (1U << 8))) != 0U)
+            pd13.stage = PD13_IDLE;
     }
 
-    if (!pa6_low_mode && pa5_low_mode && dual_pose_sequence == 1U &&
-        (pressed_keys & (uint16_t)~((1U << 0) | (1U << 2) | (1U << 6) | (1U << 7) | (1U << 8))) != 0U)
-    {
-        dual_pose_sequence = 0U;
-        dual_pose_sequence_stage = 0U;
-    }
-
-    if (previous_mode_valid &&
-        (previous_pa6_low_mode != pa6_low_mode ||
-         previous_pa5_low_mode != pa5_low_mode))
+    if (previous.mode_valid && (changed & 3U))
     {
         arm_remote_select = 0U;
-        dual_pose_sequence = 0U;
-        dual_pose_sequence_stage = 0U;
-        pd14_11_index = 0U;
-        pd15_11_index = 0U;
-        pd13_10_index = 0U;
-        pd14_10_index = 0U;
-        pd15_10_index = 0U;
+        pd13.stage = PD13_IDLE;
         pa11_rotation_index = 0U;
-        dual_pose_sequence = 0U;
-        dual_pose_sequence_stage = 0U;
-        Arm_CancelStagedPose();
+        staged.mask = 0U;
     }
-
-    if (previous_mode_valid && previous_pa6_low_mode && previous_pa5_low_mode && !(pa6_low_mode && pa5_low_mode))
+    if (was_ik && !ik_mode)
         Arm_DisableRemoteIK();
-    if (pa6_low_mode && pa5_low_mode &&
-        (!previous_mode_valid || !previous_pa6_low_mode || !previous_pa5_low_mode))
+    if (!was_ik && ik_mode)
+        Arm_EnterRemoteIK();
+    if (!pa6_low_mode && (!previous.mode_valid || (changed & (1U << 0))))
     {
-        arm_low_low_mode_enable = 0U;
-        Arm_SeedIKTargetFromFeedback(ARM_LARM_INDEX);
-        Arm_SeedIKTargetFromFeedback(ARM_RARM_INDEX);
-        Arm_EnableRemoteIK();
-        arm_low_low_mode_enable = 1U;
+        for (uint8_t arm = 0U; arm < 2U; ++arm)
+            single_pose[arm].stage = SINGLE_IDLE;
     }
-    previous_mode_valid = true;
-
-    if (!pa6_low_mode &&
-        (!previous_pose_mode_valid || previous_pa6_low_mode != pa6_low_mode))
+    previous.mode_valid = true;
+    if (ik_mode)
     {
-        memset(pd13_11_by_arm, 0, sizeof(pd13_11_by_arm));
-        memset(pd13_wait_gpio_low, 0, sizeof(pd13_wait_gpio_low));
-        pd14_11_index = 0U;
-        pd15_11_index = 0U;
-    }
-    previous_pa6_low_mode = pa6_low_mode;
-    previous_pa5_low_mode = pa5_low_mode;
-    previous_pose_mode_valid = true;
-    if (pa6_low_mode && pa5_low_mode)
-    {
-        uint16_t ik_reenter_keys =
-            (uint16_t)(pressed_keys & (uint16_t)~((1U << 1) | (1U << 2)));
-        if (arm_low_low_mode_enable == 0U)
-        {
-            if (ik_reenter_keys == 0U)
-            {
-                if ((pressed_keys & (1U << 2)) != 0U)
-                {
-                    arm_enable ^= 1U;
-                    Arm_SyncEnableModes(arm_enable != 0U);
-                    arm_low_low_mode_enable = arm_enable;
-                    if (arm_enable != 0U)
-                    {
-                        Arm_SeedIKTargetFromFeedback(Arm_SelectedRemoteArm());
-                        Arm_EnableRemoteIK();
-                    }
-                    else
-                    {
-                        Arm_DisableRemoteIK();
-                    }
-                }
-                Upper_SetArmIKJog(0U, 0U, 0U);
-                previous_keys = current_keys;
-                return;
-            }
-            arm_low_low_mode_enable = 0U;
-            Arm_SeedIKTargetFromFeedback(ARM_LARM_INDEX);
-            Arm_SeedIKTargetFromFeedback(ARM_RARM_INDEX);
-            Arm_EnableRemoteIK();
-            arm_low_low_mode_enable = 1U;
-        }
-        uint8_t arm = Arm_SelectedRemoteArm();
-        if (pressed_keys & (1U << 0))
-        {
-            const uint8_t previous_arm = arm;
-            Upper_RequestArmIKHold(previous_arm);
-            arm_remote_select ^= 1U;
-            arm = Arm_SelectedRemoteArm();
-            Upper_ClearArmIKHold(arm);
-        }
-        if (pressed_keys & (1U << 1))
-        {
-            Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
-            Arm_DisableRemoteIK();
-            arm_low_low_mode_enable = 0U;
-            gpio_pd5 = 0U;
-            pd13_10_index = 0U;
-            pd14_10_index = 0U;
-            pd15_10_index = 0U;
-            dual_pose_sequence = 0U;
-            dual_pose_sequence_stage = 0U;
-        }
-        if (pressed_keys & (1U << 4))
-        {
-            arm_ik_vertical_enabled[arm] ^= 1U;
-        }
-
-        if (pressed_keys & (1U << 2))
-        {
-            arm_enable ^= 1U;
-            Arm_SyncEnableModes(arm_enable != 0U);
-            Arm_EnableRemoteIK();
-        }
-
-
-        uint8_t positive_axes = 0U, negative_axes = 0U;
-        if ((current_keys & (1U << 12)) != 0U)
-            positive_axes |= (uint8_t)(1U << 0);
-        if ((current_keys & (1U << 9)) != 0U)
-            negative_axes |= (uint8_t)(1U << 0);
-        if ((current_keys & (1U << 13)) != 0U)
-            positive_axes |= (uint8_t)(1U << 1);
-        if ((current_keys & (1U << 11)) != 0U)
-            negative_axes |= (uint8_t)(1U << 1);
-
-        if ((pressed_keys & (1U << 10)) != 0U)
-        {
-            arm_ik_target_direction[arm][2] =
-                (int8_t)-arm_ik_target_direction[arm][2];
-        }
-        if ((current_keys & (1U << 10)) != 0U)
-        {
-            if (arm_ik_target_direction[arm][2] > 0)
-                positive_axes |= (uint8_t)(1U << 2);
-            else
-                negative_axes |= (uint8_t)(1U << 2);
-        }
-        Upper_SetArmIKJog(arm, positive_axes, negative_axes);
-        if (pressed_keys & (1U << 3))
-            arm_ik_second_rs00_prefer_small[arm] ^= 1U;
-        if ((pressed_keys & (1U << 6)) != 0U)
-        {
-            if (gpio_pd0 == gpio_pd11)
-            {
-                gpio_pd0 = 1U; gpio_pd11 = 0U;
-                pa8_pulse_active = 0U;
-            }
-            else
-            {
-                gpio_pd0 ^= 1U; gpio_pd11 ^= 1U;
-                if (gpio_pd11 != 0U)
-                {
-                    pa8_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
-                    pa8_pulse_active = 1U;
-                }
-                else
-                {
-                    pa8_pulse_active = 0U;
-                }
-            }
-        }
-        if (pressed_keys & (1U << 7))
-        {
-            float rotation_base;
-            if (pa11_rotation_index == 0U)
-            {
-                rotation_base = 90.0f; pa11_rotation_index = 1U;
-            }
-            else if (pa11_rotation_index == 1U)
-            {
-                rotation_base = 180.0f; pa11_rotation_index = 2U;
-            }
-            else
-            {
-                rotation_base = 0.0f; pa11_rotation_index = 0U;
-            }
-            arm_target[arm][ARM_JOINT_ROTATION] = Arm_RotationCommand(arm, rotation_base);
-        }
-
-        if (pressed_keys & (1U << 8))
-        {
-            if (gpio_pc11 == gpio_pc10)
-            {
-                gpio_pc11 = 1U; gpio_pc10 = 0U;
-                pa12_pulse_active = 0U;
-            }
-            else
-            {
-                gpio_pc11 ^= 1U; gpio_pc10 ^= 1U;
-                if (gpio_pc10 != 0U)
-                {
-                    pa12_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
-                    pa12_pulse_active = 1U;
-                }
-                else
-                {
-                    pa12_pulse_active = 0U;
-                }
-            }
-        }
-
-        previous_keys = current_keys;
+        Arm_ProcessRemoteIK(held_keys, released_keys);
         return;
     }
 
-    if (!pa6_low_mode && (pressed_keys & (1U << 0)) != 0U)
+    if (!pa6_low_mode && (released_keys & (1U << 0)) != 0U)
     {
         arm_remote_select ^= 1U;
-        pd14_11_index = 0U;
-        pd15_11_index = 0U;
         pa11_rotation_index = 0U;
     }
-    if (!pa6_low_mode && (pressed_keys & (1U << 2)) != 0U)
+    if (!pa6_low_mode && (released_keys & (1U << 2)) != 0U)
     {
         arm_enable ^= 1U;
         Arm_SyncEnableModes(arm_enable != 0U);
     }
-    if (!pa6_low_mode && !pa5_low_mode)
-    {
-        uint8_t arm = Arm_SelectedRemoteArm();
-        if ((pressed_keys & (uint16_t)~((1U << 0) | (1U << 1))) != 0U)
-            Arm_CancelStagedPose();
-        if ((pressed_keys & (1U << 3)) != 0U)
-        {
-            if (pd13_11_by_arm[arm] == 0U && pd13_wait_gpio_low[arm] == 0U)
-            {
-                if (arm == ARM_LARM_INDEX)
-                    gpio_pd0 = 1U;
-                else
-                    gpio_pc11 = 1U;
-                Arm_ApplyRemotePose(arm_pose_pd13, true);
-                pd13_11_by_arm[arm] = 1U;
-            }
-            else if (pd13_11_by_arm[arm] == 1U && pd13_wait_gpio_low[arm] == 0U)
-            {
-                Arm_ApplyRemotePose(arm_pose_pd13_1, true);
-                pd13_pose_start_ms[arm] = HAL_GetTick();
-                pd13_wait_gpio_low[arm] = 1U;
-                pd13_11_by_arm[arm] = 0U;
-            }
-            pd15_11_by_arm[arm] = 0U;
-        }
-        if ((pressed_keys & (1U << 4)) != 0U)
-        {
-            Arm_StartStagedPose((uint8_t)(1U << arm), arm_pose_pd14);
-            pd13_11_by_arm[arm] = 0U;
-            pd13_wait_gpio_low[arm] = 0U;
-            pd15_11_by_arm[arm] = 0U;
-        }
-        if (pd13_wait_gpio_low[arm] != 0U &&
-            Arm_SinglePoseReached(arm_feedback_angle[arm], arm_pose_pd13_1[arm],
-                                  (uint32_t)(HAL_GetTick() - pd13_pose_start_ms[arm])))
-        {
-            Arm_ApplySinglePosePreserveRotation(arm, arm_pose_pd14[arm]);
-            pd13_wait_gpio_low[arm] = 0U;
-        }
-        if ((pressed_keys & (1U << 5)) != 0U)
-        {
-            if (pd15_11_by_arm[arm] == 0U)
-            {
-                Arm_ApplyRemotePose(arm_pose_pd15, true);
-            }
-            else
-            {
-                Arm_ApplyRemotePose(arm_pose_pd15_1, true);
-            }
-            pd15_11_by_arm[arm] = (uint8_t)((pd15_11_by_arm[arm] + 1U) % 2U);
-            pd13_11_by_arm[arm] = 0U;
-            pd13_wait_gpio_low[arm] = 0U;
-            pd14_11_by_arm[arm] = 0U;
-        }
-        if ((pressed_keys & (1U << 1)) != 0U)
-        {
-            Arm_StartStagedPose((uint8_t)(1U << arm), arm_pose_pd11);
-            if (arm == ARM_LARM_INDEX)
-                gpio_pd0 = 0U;
-            else
-                gpio_pc11 = 0U;
-            pd13_11_by_arm[arm] = 0U;
-            pd14_11_by_arm[arm] = 0U;
-            pd13_wait_gpio_low[arm] = 0U;
-            pd15_11_by_arm[arm] = 0U;
-        }
-    }
-    else if (!pa6_low_mode && pa5_low_mode)
-    {
-        if ((pressed_keys & (uint16_t)~((1U << 0) | (1U << 1))) != 0U)
-            Arm_CancelStagedPose();
-        if ((pressed_keys & (1U << 3)) != 0U)
-        {
-            Arm_ApplyDualElbowPose(xarm_pose_pd13[ARM_LARM_INDEX], xarm_pose_pd13[ARM_RARM_INDEX]);
-            xarm_pd13_elbow_pending = true;
-            xarm_pd13_elbow_deadline = HAL_GetTick() + 200U;
-            dual_pose_sequence = 1U;
-            dual_pose_sequence_stage = 0U;
-            pd13_10_index = 0U;
-            pd14_10_index = 0U;
-            pd15_10_index = 0U;
-        }
-        if ((pressed_keys & (1U << 4)) != 0U)
-        {
-        }
-        if ((pressed_keys & (1U << 5)) != 0U && (pressed_keys & (uint16_t)~(1U << 5)) == 0U)
-        {
-            guangdian_mode_active = true; guangdian_interrupted = false;
-            guangdian_candidate = (uint8_t)WUSESHI_JIGUANG;
-            guangdian_stable = guangdian_candidate; guangdian_count = 0U; guangdian_action = 0U;
-            pd13_10_index = 0U; pd14_10_index = 0U;
-            dual_pose_sequence = 0U; dual_pose_sequence_stage = 0U;
-        }
-        if ((pressed_keys & (1U << 1)) != 0U)
-        {
-            Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
-            gpio_pd5 = 0U;
-            pd13_10_index = 0U;
-            pd14_10_index = 0U;
-            pd15_10_index = 0U;
-            dual_pose_sequence = 0U;
-            dual_pose_sequence_stage = 0U;
-        }
-    }
     if (!pa6_low_mode)
     {
-        if ((pressed_keys & (1U << 6)) != 0U)
+        uint8_t arm = arm_remote_select != 0U ? ARM_RARM_INDEX : ARM_LARM_INDEX;
+        if ((released_keys & (uint16_t)~((1U << 0) | (1U << 1))) != 0U)
+            staged.mask = 0U;
+        if (pa5_low_mode)
         {
-            if (gpio_pd0 == gpio_pd11)
+            if (released_keys & (1U << 3))
             {
-                gpio_pd0 = 1U; gpio_pd11 = 0U;
-                pa8_pulse_active = 0U;
+                Arm_SetDualJoint(xarm_pose_pd13, ARM_JOINT_ELBOW);
+                /* 每次启动都清除上一次到位等待的目标和计时。 */
+                pd13 = (arm_pd13_state_t){
+                    .stage = PD13_WAIT_ELBOW,
+                    .deadline = HAL_GetTick() + 200U
+                };
             }
-            else
+            if (released_keys & (1U << 1))
             {
-                gpio_pd0 ^= 1U; gpio_pd11 ^= 1U;
-                if (gpio_pd11 != 0U)
-                {
-                    pa8_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
-                    pa8_pulse_active = 1U;
-                }
-                else
-                {
-                    pa8_pulse_active = 0U;
-                }
+                Arm_StartStagedPose((uint8_t)((1U << ARM_LARM_INDEX) | (1U << ARM_RARM_INDEX)), arm_pose_pd11);
+                gpio_pd5 = 0U;
+                pd13.stage = PD13_IDLE;
             }
         }
-        if ((pressed_keys & (1U << 7)) != 0U)
-        {
-            uint8_t arm = Arm_SelectedRemoteArm();
-            if (pa11_rotation_index == 0U) { arm_target[arm][ARM_JOINT_ROTATION] = 90.0f; pa11_rotation_index = 1U; }
-            else if (pa11_rotation_index == 1U) { arm_target[arm][ARM_JOINT_ROTATION] = 180.0f; pa11_rotation_index = 2U; }
-            else { arm_target[arm][ARM_JOINT_ROTATION] = 0.0f; pa11_rotation_index = 0U; }
-        }
-        if ((pressed_keys & (1U << 8)) != 0U)
-        {
-            if (gpio_pc11 == gpio_pc10)
-            {
-                gpio_pc11 = 1U; gpio_pc10 = 0U;
-                pa12_pulse_active = 0U;
-            }
-            else
-            {
-                gpio_pc11 ^= 1U; gpio_pc10 ^= 1U;
-                if (gpio_pc10 != 0U)
-                {
-                    pa12_pulse_deadline = HAL_GetTick() + ARM_PAIR_PULSE_MS;
-                    pa12_pulse_active = 1U;
-                }
-                else
-                {
-                    pa12_pulse_active = 0U;
-                }
-            }
-        }
+        else
+            Arm_ProcessSinglePoseKeys(released_keys, arm, &single_pose[arm]);
+        Arm_ProcessOutputKeys(released_keys, arm, false);
     }
-    previous_keys = current_keys;
 }
+
 void Arm_Task(void *argument)
 {
     uint32_t next = osKernelGetTickCount();
@@ -1123,15 +785,14 @@ void Arm_Task(void *argument)
     (void)argument;
     for (;;)
     {
-        send_to_arm_t received_status;
-        if (osMessageQueueGet(Arm_QueueHandle, &received_status, NULL, 0U) == osOK)
+        if (osMessageQueueGet(Arm_QueueHandle, &latest_status, NULL, 0U) == osOK)
         {
-            latest_status = received_status;
             latest_status_valid = true;
         }
         if (latest_status_valid)
             Arm_ProcessRemote(&latest_status);
-        Arm_ServiceOutputPairs();
+        Arm_ServiceOutputPair(&pa8_pair);
+        Arm_ServiceOutputPair(&pa12_pair);
         Arm_UpdateDualPoseSequence();
         Arm_ServiceStagedPose();
         Upper_Service(HAL_GetTick());
@@ -1193,14 +854,14 @@ void Arm_LinkTxService(uint32_t now_ms)
     }
     if (huart10.gState != HAL_UART_STATE_READY)
     {
-        return;                                                                                                                                                                                                                                                                                                                                 
+        return;
     }
     arm_link_last_ms = now_ms;
 
     arm_link_frame[index++] = 0xAAu;
     arm_link_frame[index++] = 0x55u;
-    arm_link_frame[index++] = 0x01u;                                     
-    arm_link_frame[index++] = 0x01u;                                                                                                                       
+    arm_link_frame[index++] = 0x01u;
+    arm_link_frame[index++] = 0x01u;
     arm_link_frame[index++] = (uint8_t)(arm_link_seq & 0xFFu);
     arm_link_frame[index++] = (uint8_t)((arm_link_seq >> 8) & 0xFFu);
     arm_link_frame[index++] = (uint8_t)ARM_LINK_PAYLOAD_LEN;

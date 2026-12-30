@@ -153,12 +153,12 @@ static void Status_ReadAll(void)
     common.stp23l_down_distance_cm = 0.0f;
     common.sequence = 0U;
     Remote_GetState(&common.remote);
-    common.upper_load = KEY_PE4;
+    common.upper_load = Remote_KeyHeld(&common.remote, REMOTE_KEY_PE4);
 
     pc3_low_mode = (common.remote.switch_state & (1U << 5U)) != 0U;
     common.current_yaw = g_imu.euler.yaw / CHASSIS_RAD_TO_DEG;
     motor_to_world_speed(&DJI_Board_FeedBack, &common);
-    DatasetCapture_Poll(common.remote.switch_state, (uint8_t)((common.remote.key[0] >> 4U) & 1U), common.current_speed.vx, common.current_speed.vy, common.current_speed.vw);
+    DatasetCapture_Poll(&common.remote, common.current_speed.vx, common.current_speed.vy, common.current_speed.vw);
     if ((g_imu.update_count != 0U) && !planned_yaw_initialized)
     {
         common.target_yaw = common.current_yaw;

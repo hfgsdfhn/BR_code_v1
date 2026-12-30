@@ -15,11 +15,11 @@
 #include <stddef.h>
 #include <string.h>
 
-volatile float pd13_stp_normal_speed_rad_s = 25.0f; /* 与 f 对应的控制或状态参数 */
-volatile float pd13_stp_decel_speed_rad_s = 20.0f; /* 与 f 对应的控制或状态参数 */
-volatile float pd13_stp_decel_distance_cm = 8.0f; /* 与 f 对应的控制或状态参数 */
-volatile float pd13_stp_upper_stop_distance_cm = 3.6f; /* 与 f 对应的控制或状态参数 */
-volatile float pd13_stp_lower_stop_distance_cm = 2.6f; /* 与 f 对应的控制或状态参数 */
+volatile float pd13_stp_normal_speed_rad_s = 25.0f; /* 正常推进角速度，单位为弧度每秒 */
+volatile float pd13_stp_decel_speed_rad_s = 20.0f; /* 减速后的推进角速度，单位为弧度每秒 */
+volatile float pd13_stp_decel_distance_cm = 8.0f; /* 减速距离，单位为厘米 */
+volatile float pd13_stp_upper_stop_distance_cm = 3.6f; /* 上层停止距离，单位为厘米 */
+volatile float pd13_stp_lower_stop_distance_cm = 2.6f; /* 下层停止距离，单位为厘米 */
 
 volatile uint8_t suction_enable = 1U; /* 吸盘机构总使能状态 */
 volatile uint8_t j4310_ucup_control_parameter = 0U; /* 上层 J4310 吸盘控制参数选择 */
@@ -29,53 +29,47 @@ volatile uint32_t cup_command_epoch = 0U; /* 杯体控制命令版本计数 */
 volatile uint8_t stp23l_state; /* 杯体机构执行器控制参数 */
 bool stp23l_started[2]; /* 功能使能或流程状态标志 */
 bool stp23l_done[2]; /* 功能使能或流程状态标志 */
-static bool stp23l_drive_speed[2]; /* 执行器速度参数 */
-#define STP23L_ENCODER_STALL_TIMEOUT_MS 500U
-static int32_t stp23l_last_encoder[2];
-static uint32_t stp23l_encoder_change_tick[2];
-static bool stp23l_encoder_watch_valid[2];
+static cup_encoder_watch_t encoder_watch[2];
 
-static cup_action_t cup_act; /* 杯体机构执行器控制参数 */
-volatile uint8_t cup_act_step; /* 杯体机构执行器控制参数 */
-volatile bool cup_drive_allowed; /* 杯体机构驱动是否允许 */
-static uint8_t pd13_press_step, pd14_press_step, pd15_press_step, pa8_press_step, k0_press_step; /* 与 k0_press_step 对应的控制或状态参数 */
-static uint32_t pd10_release_tick; /* 动作定时基准或截止时间 */
-static cup_reach_timer_t pd11_reach_timer; /* 执行器轨迹规划时间 */
-static cup_reach_timer_t pd12_reach_timer; /* 执行器轨迹规划时间 */
-static uint32_t pd11_delay_tick; /* 动作定时基准或截止时间 */
-static uint32_t pd12_delay_tick; /* 动作定时基准或截止时间 */
-static bool pa11_second_press_ready; /* 功能使能或流程状态标志 */
-static bool pa12_second_press_ready; /* 功能使能或流程状态标志 */
+/* 同一时间只执行一个按键动作，延时和下层到位计时可共用。 */
+static cup_action_t cup_act;
+volatile uint8_t cup_act_step;
+volatile bool cup_drive_allowed;
+static uint32_t action_tick;
+static cup_reach_timer_t release_timer;
+static bool dcup_delay_pending;
+static bool pd13_second_press;
+static bool pa8_second_press;
+static cup_action_t placement_second_press; /* 记录等待再次按下的放置键 */
+static bool pa8_initial_home_pose_done;
+volatile bool pd13_prepare_done;
+volatile bool pd13_prepare_pending;
 
-volatile bool pd13_prepare_done; /* 功能使能或流程状态标志 */
-volatile bool pd13_prepare_pending; /* 功能使能或流程状态标志 */
-static bool pa8_home_pose_pending; /* 机械臂预设姿态关节角数组 */
-static bool pa8_initial_home_pose_done; /* 机械臂预设姿态关节角数组 */
-static bool pa8_dcup_delay_pending; /* 功能使能或流程状态标志 */
-static uint32_t pa8_dcup_delay_tick; /* 动作定时基准或截止时间 */
-static bool pd13_dcup_delay_pending; /* 功能使能或流程状态标志 */
-static uint32_t pd13_dcup_delay_tick; /* 动作定时基准或截止时间 */
-static void Cup_ServiceAction(void);
-bool Cup_Reached(float ux, float dx, float uy, float dy);
-static bool suction_position_hold; /* 夹持或吸盘控制状态 */
-static bool suction_previous_pc3; /* 夹持或吸盘控制状态 */
-static bool suction_previous_pc3_valid; /* 夹持或吸盘控制状态 */
-static bool m3508_zero_complete_previous; /* 关节零点标定状态 */
-static float suction_pc3_targets[2][3]; /* 按执行器和关节索引存储的目标值 */
+/* 四轴、单轴、区间和上层翻转到位查询分别计时。 */
+static cup_reach_timer_t pose_timer, range_timer;
+static float pose_target[4], range_target[2];
+static cup_axis_wait_t j4310_wait[2]; /* 手动和自动流程分别计时 */
+
+static cup_history_t previous;
+static uint32_t last_send_tick;
+static bool suction_position_hold;
+static float suction_pc3_targets[2][3];
+static float previous_target[2][3];
 static volatile uint8_t cup_remote_switch_state;
 
 __ALIGNED(32) volatile float suction_feedback_angle[2][3];
-volatile float stp23l_up_distance_cm; /* 杯体机构执行器控制参数 */
-volatile float stp23l_down_distance_cm; /* 杯体机构执行器控制参数 */
+volatile float stp23l_up_distance_cm;
+volatile float stp23l_down_distance_cm;
 
 static STP23L_Handle up_stp23l; /* 杯体机构执行器控制参数 */
 static STP23L_Handle down_stp23l; /* 杯体机构执行器控制参数 */
 
-volatile uint32_t cup_diag_stp_state; /* 杯体机构执行器控制参数 */
-volatile uint32_t cup_diag_ucup_skip_offline; /* 对应执行器 PID 控制增益 */
-volatile uint32_t cup_diag_ucup_skip_idle; /* 对应执行器 PID 控制增益 */
-volatile uint32_t cup_diag_ucup_drive; /* 杯体机构执行器控制参数 */
-volatile float    cup_diag_ucup_distance; /* 杯体机构执行器控制参数 */
+/* 保留测距推进的调试观测量。 */
+volatile uint32_t cup_diag_stp_state;
+volatile uint32_t cup_diag_ucup_skip_offline; /* 上层电机离线或未完成校零的次数 */
+volatile uint32_t cup_diag_ucup_skip_idle; /* 上层尚未启动或已停止的次数 */
+volatile uint32_t cup_diag_ucup_drive; /* 上层速度指令下发次数 */
+volatile float cup_diag_ucup_distance; /* 上层测距值，单位为厘米 */
 
 void SuctionCup_Init(void)
 {
@@ -117,8 +111,8 @@ bool Cup_ServiceStp23lDistance(void)
 
     if (stp23l_state != 2U)
     {
-        stp23l_drive_speed[0] = false;
-        stp23l_drive_speed[1] = false;
+        encoder_watch[0].drive_speed = false;
+        encoder_watch[1].drive_speed = false;
     }
 
     gpio_pd7 = 1U;
@@ -133,7 +127,7 @@ bool Cup_ServiceStp23lDistance(void)
         Cup_SetTarget(10.0f, 545.0f, 99.0f, 96.0f);
         stp23l_state = 1U;
     }
-    else if (stp23l_state == 1U && Cup_AxisReached(dcup, 0U, 545.0f))
+    else if (stp23l_state == 1U && Cup_Reached(10.0f, 545.0f, 99.0f, 96.0f))
     {
         stp23l_state = 2U;
     }
@@ -152,7 +146,7 @@ bool Cup_ServiceStp23lDistance(void)
             {
                 if (side == 0U)
                     cup_diag_ucup_skip_offline++;
-                stp23l_drive_speed[side] = false;
+                encoder_watch[side].drive_speed = false;
                 continue;
             }
             if (!stp23l_started[side] && distance > 0.0f && distance <= 25.0f)
@@ -161,45 +155,40 @@ bool Cup_ServiceStp23lDistance(void)
             {
                 if (side == 0U)
                     cup_diag_ucup_skip_idle++;
-                stp23l_drive_speed[side] = false;
+                encoder_watch[side].drive_speed = false;
                 continue;
             }
-            if (distance <= (side == 0U ? pd13_stp_upper_stop_distance_cm : pd13_stp_lower_stop_distance_cm) ||
-                (stp23l_has_limit && motor->position_rad >= stp23l_limit_deg * M2006_DEG_TO_RAD))
-            {
-                float hold_target = M2006_ClampPositionDegrees(motor, motor->position_rad * ARM_RAD_TO_DEG);
-                M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, hold_target);
-                suction_target[side == 0U ? ucup : dcup][0U] = hold_target;
-                stp23l_done[side] = true;
-                stp23l_drive_speed[side] = false;
-            }
-            else
+            const float stop_cm = side == ucup ? pd13_stp_upper_stop_distance_cm : pd13_stp_lower_stop_distance_cm;
+            const bool at_limit = stp23l_has_limit && motor->position_rad >= stp23l_limit_deg * M2006_DEG_TO_RAD;
+            cup_encoder_watch_t *watch = &encoder_watch[side];
+            if (!(distance <= stop_cm || at_limit))
             {
                 uint32_t now = HAL_GetTick();
-                float speed = (distance <= pd13_stp_decel_distance_cm ||
-                               (stp23l_has_limit &&
-                                motor->position_rad >= (stp23l_limit_deg - pd13_stp_decel_distance_cm) * M2006_DEG_TO_RAD))
-                                  ? pd13_stp_decel_speed_rad_s : pd13_stp_normal_speed_rad_s;
-                if (!stp23l_encoder_watch_valid[side] || stp23l_last_encoder[side] != motor->total_encoder)
+                if (!watch->valid || watch->last_encoder != motor->total_encoder)
                 {
-                    stp23l_last_encoder[side] = motor->total_encoder;
-                    stp23l_encoder_change_tick[side] = now;
-                    stp23l_encoder_watch_valid[side] = true;
+                    watch->last_encoder = motor->total_encoder;
+                    watch->change_tick = now;
+                    watch->valid = true;
                 }
-                if ((uint32_t)(now - stp23l_encoder_change_tick[side]) >= STP23L_ENCODER_STALL_TIMEOUT_MS)
+                if ((uint32_t)(now - watch->change_tick) < STP23L_ENCODER_STALL_TIMEOUT_MS)
                 {
-                    float hold_target = M2006_ClampPositionDegrees(motor, motor->position_rad * ARM_RAD_TO_DEG);
-                    M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, hold_target);
-                    suction_target[side == 0U ? ucup : dcup][0U] = hold_target;
-                    stp23l_done[side] = true;
-                    stp23l_drive_speed[side] = false;
+                    bool slow = distance <= pd13_stp_decel_distance_cm ||
+                                (stp23l_has_limit && motor->position_rad >=
+                                 (stp23l_limit_deg - pd13_stp_decel_distance_cm) * M2006_DEG_TO_RAD);
+                    float speed = slow ? pd13_stp_decel_speed_rad_s : pd13_stp_normal_speed_rad_s;
+                    M2006_SetTargetDeferred(motor, M2006_MODE_SPEED, speed);
+                    if (side == ucup)
+                        cup_diag_ucup_drive++;
+                    watch->drive_speed = true;
                     continue;
                 }
-                M2006_SetTargetDeferred(motor, M2006_MODE_SPEED, speed);
-                if (side == 0U)
-                    cup_diag_ucup_drive++;
-                stp23l_drive_speed[side] = true;
             }
+            /* 达到停止距离、触及行程限制或编码器停滞时保持当前位置。 */
+            float hold_target = M2006_ClampPositionDegrees(motor, motor->position_rad * ARM_RAD_TO_DEG);
+            M2006_SetTargetDeferred(motor, M2006_MODE_POSITION, hold_target);
+            suction_target[side][0U] = hold_target;
+            stp23l_done[side] = true;
+            watch->drive_speed = false;
         }
         if (stp23l_done[1])
             stp23l_state = 3U;
@@ -213,12 +202,8 @@ void Cup_ResetAction(void)
     ++cup_command_epoch;
     cup_act = CUP_ACT_NONE;
     cup_act_step = 0U;
-    pd11_reach_timer.started = 0U;
-    pd12_reach_timer.started = 0U;
-    pa11_second_press_ready = false;
-    pa12_second_press_ready = false;
-    pa8_dcup_delay_pending = false;
-    pd13_dcup_delay_pending = false;
+    release_timer.started = 0U;
+    dcup_delay_pending = false;
     pd13_prepare_pending = false;
     pd13_prepare_done = false;
     stp23l_state = 0U;
@@ -226,8 +211,8 @@ void Cup_ResetAction(void)
     stp23l_started[1] = false;
     stp23l_done[0] = false;
     stp23l_done[1] = false;
-    stp23l_drive_speed[0] = false;
-    stp23l_drive_speed[1] = false;
+    encoder_watch[0].drive_speed = false;
+    encoder_watch[1].drive_speed = false;
 }
 
 static bool SuctionCup_StartupZeroActive(void)
@@ -283,7 +268,6 @@ static void SuctionCup_SendGroupFrames(void)
     can_frame_t frame;
     int16_t can2_current[4] = {0}; /* 按 CAN 通道和电机索引存储的电流数据 */
     int16_t can2_high_current[4] = {0}; /* 按 CAN 通道和电机索引存储的电流数据 */
-    static uint32_t last_send_tick;
     uint32_t now = HAL_GetTick();
     float dt_s = M2006_TARGET_UPDATE_PERIOD_S;
 
@@ -331,53 +315,35 @@ static bool SuctionCup_TargetsChanged(void)
     return false;
 }
 
-static bool SuctionCup_PositionControlAllowed(void)
+static bool SuctionCup_PositionControlAllowed(bool automatic)
 {
-    unsigned side;
-    unsigned axis;
-
-    if (!suction_previous_pc3_valid)
+    if (previous.pc3_valid && automatic != previous.pc3_low_mode)
     {
-        suction_previous_pc3 = pc3_low_mode;
-        suction_previous_pc3_valid = true;
-    }
-    else if (pc3_low_mode != suction_previous_pc3)
-    {
-        if (!pc3_low_mode)
+        /* 转手动时只同步有反馈的轴，转自动时记录目标并等待新命令。 */
+        suction_position_hold = automatic;
+        for (unsigned side = 0U; side < 2U; ++side)
         {
-            /* 自动切换到手动时用当前反馈同步目标，避免机构产生跳变。 */
-            for (side = 0U; side < 2U; ++side)
+            for (unsigned axis = 0U; axis < 3U; ++axis)
             {
-                for (axis = 0U; axis < 3U; ++axis)
+                if (automatic)
                 {
-                    bool feedback_online =
-                        (side == ucup && ((axis == 0U && m2006_ucup[0].feedback_online) ||
-                                         (axis == 1U && rs05_ucup.feedback_valid))) ||
-                        (side == dcup && ((axis < 2U && m2006_dcup[axis].feedback_online) ||
-                                          (axis == 2U && m3508_dcup[0].feedback_online)));
-                    if (feedback_online)
-                        suction_target[side][axis] = suction_feedback_angle[side][axis];
                     suction_pc3_targets[side][axis] = suction_target[side][axis];
+                    continue;
                 }
-            }
-            suction_position_hold = false;
-        }
-        else
-        {
-            suction_position_hold = true;
-            for (side = 0U; side < 2U; ++side)
-            {
-                for (axis = 0U; axis < 3U; ++axis)
-                    suction_pc3_targets[side][axis] = suction_target[side][axis];
+                bool online = side == ucup
+                    ? ((axis == 0U && m2006_ucup[0].feedback_online) || (axis == 1U && rs05_ucup.feedback_valid))
+                    : (axis < 2U ? m2006_dcup[axis].feedback_online : m3508_dcup[0].feedback_online);
+                if (online)
+                    suction_target[side][axis] = suction_feedback_angle[side][axis];
             }
         }
-        suction_previous_pc3 = pc3_low_mode;
     }
+    previous.pc3_low_mode = automatic;
+    previous.pc3_valid = true;
     if (suction_position_hold && SuctionCup_TargetsChanged())
         suction_position_hold = false;
     return SuctionCup_StartupZeroActive() || !suction_position_hold;
 }
-
 
 bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached)
 {
@@ -409,17 +375,13 @@ bool Cup_ReachTimed(cup_reach_timer_t *timer, bool reached)
 
 bool Cup_Reached(float ux, float dx, float uy, float dy)
 {
-    static cup_reach_timer_t timer;
-    static float last_target[4]; /* 按执行器和关节索引存储的目标值 */
-    static bool target_valid;
-
-    if (!target_valid || last_target[0] != ux || last_target[1] != dx ||
-        last_target[2] != uy || last_target[3] != dy)
+    if (pose_target[0] != ux || pose_target[1] != dx || pose_target[2] != uy || pose_target[3] != dy)
     {
-        last_target[0] = ux; last_target[1] = dx;
-        last_target[2] = uy; last_target[3] = dy;
-        target_valid = true;
-        timer.started = 0U;
+        pose_target[0] = ux;
+        pose_target[1] = dx;
+        pose_target[2] = uy;
+        pose_target[3] = dy;
+        pose_timer.started = 0U;
     }
 
     bool reached = fabsf(suction_feedback_angle[ucup][0U] - ux) <= CUP_REACH_TOLERANCE_DEG &&
@@ -427,69 +389,32 @@ bool Cup_Reached(float ux, float dx, float uy, float dy)
                    fabsf(suction_feedback_angle[ucup][1U] - uy) <= CUP_REACH_TOLERANCE_DEG &&
                    fabsf(suction_feedback_angle[dcup][1U] - dy) <= CUP_REACH_TOLERANCE_DEG;
 
-    return Cup_ReachTimed(&timer, reached);
-}
-
-bool Cup_AxisReached(unsigned side, unsigned axis, float target)
-{
-    static cup_reach_timer_t timers[2][3]; /* 到位判定使用的历史目标或计时器数组 */
-    static float last_target[2][3]; /* 按执行器和关节索引存储的目标值 */
-    static bool target_valid[2][3]; /* 按执行器和关节索引存储的目标值 */
-    bool reached;
-
-    if ((side >= 2U) || (axis >= 3U))
-        return false;
-
-    if (!target_valid[side][axis] || last_target[side][axis] != target)
-    {
-        last_target[side][axis] = target;
-        target_valid[side][axis] = true;
-        timers[side][axis].started = 0U;
-    }
-
-    reached = fabsf(suction_feedback_angle[side][axis] - target) <= CUP_REACH_TOLERANCE_DEG;
-
-    return Cup_ReachTimed(&timers[side][axis], reached);
+    return Cup_ReachTimed(&pose_timer, reached);
 }
 
 bool Cup_M3508Reached(float minimum, float maximum)
 {
-    static cup_reach_timer_t timer;
-    static float last_minimum;
-    static float last_maximum;
-    static bool target_valid;
-
-    if (!target_valid || last_minimum != minimum || last_maximum != maximum)
+    if (range_target[0] != minimum || range_target[1] != maximum)
     {
-        last_minimum = minimum;
-        last_maximum = maximum;
-        target_valid = true;
-        timer.started = 0U;
+        range_target[0] = minimum;
+        range_target[1] = maximum;
+        range_timer.started = 0U;
     }
-
-    bool reached = suction_feedback_angle[dcup][2U] >= minimum && /* 按执行器和关节索引存储的反馈角度 */
-                   suction_feedback_angle[dcup][2U] <= maximum &&
-                   (maximum - minimum) <= 20.0f;
-
-    return Cup_ReachTimed(&timer, reached);
+    bool reached = suction_feedback_angle[dcup][2U] >= minimum &&
+                   suction_feedback_angle[dcup][2U] <= maximum && maximum - minimum <= 20.0f;
+    return Cup_ReachTimed(&range_timer, reached);
 }
 
 bool Cup_J4310Reached(float target)
 {
-    static cup_reach_timer_t timer;
-    static float last_target;
-    static bool target_valid;
-
-    if (!target_valid || last_target != target)
+    cup_axis_wait_t *wait = &j4310_wait[pc3_low_mode != 0U];
+    if (wait->target != target)
     {
-        last_target = target;
-        target_valid = true;
-        timer.started = 0U;
+        wait->target = target;
+        wait->timer.started = 0U;
     }
-
-    bool reached = fabsf(suction_feedback_angle[ucup][2U] - target) <= 5.0f;
-
-    return Cup_ReachTimed(&timer,reached);
+    return Cup_ReachTimed(&wait->timer,
+                          fabsf(suction_feedback_angle[ucup][2U] - target) <= CUP_REACH_TOLERANCE_DEG);
 }
 
 static void Cup_ToggleValveGroups(void)
@@ -524,12 +449,10 @@ void Cup_SetTarget(float ux, float dx, float uy, float dy)
     suction_target[dcup][0U] = dx;
     suction_target[ucup][1U] = uy;
     suction_target[dcup][1U] = dy;
-
 }
 
 static void Cup_ServiceAction(void)
 {
-
     if (pc3_low_mode ||
         ((cup_remote_switch_state & (1U << 0U)) == 0U) ||
         ((cup_remote_switch_state & (1U << 1U)) != 0U))
@@ -539,7 +462,7 @@ static void Cup_ServiceAction(void)
 
     if (cup_act == CUP_ACT_PD11)
     {
-        if (cup_act_step == 0U && Cup_AxisReached(ucup, 2U, 0.0f))
+        if (cup_act_step == 0U && Cup_J4310Reached(0.0f))
         {
             gpio_pd3 = 0U;
             Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f);
@@ -548,16 +471,16 @@ static void Cup_ServiceAction(void)
         return;
     }
 
+    if (dcup_delay_pending && (cup_act == CUP_ACT_PD13 || cup_act == CUP_ACT_PA8) &&
+        (HAL_GetTick() - action_tick) >= CUP_DCUP_SECOND_PRESS_DELAY_MS)
+    {
+        suction_target[dcup][2U] = 600.0f;
+        dcup_delay_pending = false;
+    }
+
     if (cup_act == CUP_ACT_PD13)
     {
-        if (pd13_dcup_delay_pending &&
-            (HAL_GetTick() - pd13_dcup_delay_tick) >= CUP_DCUP_SECOND_PRESS_DELAY_MS)
-        {
-            suction_target[dcup][2U] = 600.0f;
-            pd13_dcup_delay_pending = false;
-        }
-
-        if (cup_act_step == 0U && Cup_AxisReached(ucup, 2U, 0.0f))
+        if (cup_act_step == 0U && Cup_J4310Reached(0.0f))
         {
             if (!pd13_prepare_done)
             {
@@ -590,288 +513,244 @@ static void Cup_ServiceAction(void)
         return;
     }
 
-    if (cup_act == CUP_ACT_PD14)
+    if (cup_act == CUP_ACT_PD14 || cup_act == CUP_ACT_PD15)
     {
-        if (cup_act_step == 0U && Cup_AxisReached(ucup, 2U, 0.0f))
+        if (cup_act_step == 0U && Cup_J4310Reached(0.0f))
         {
-            Cup_SetTarget(330.0f, 830.0f, 189.0f, 186.0f);
+            if (cup_act == CUP_ACT_PD14)
+                Cup_SetTarget(330.0f, 830.0f, 189.0f, 186.0f);
+            else
+                Cup_SetTarget(330.0f, 830.0f, 9.0f, 6.0f);
             cup_act_step = 1U;
         }
         else if (cup_act_step == 2U && Cup_M3508Reached(0.0f, 10.0f))
             cup_act_step = 3U;
-        else if (cup_act_step == 4U && (HAL_GetTick() - pd10_release_tick) >= 400U)
+        else if (cup_act_step == 4U && (HAL_GetTick() - action_tick) >= 400U)
         {
-            gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U; cup_act_step = 5U;
+            gpio_pd7 = 0U;
+            gpio_pb6 = 0U;
+            gpio_pb7 = 0U;
+            gpio_pd4 = 0U;
+            cup_act_step = 5U;
         }
-        else if (cup_act_step == 5U && (HAL_GetTick() - pd10_release_tick) >= 500U)
+        else if (cup_act_step == 5U && (HAL_GetTick() - action_tick) >= 500U)
         {
-            Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f); cup_act = CUP_ACT_NONE; cup_act_step = 0U;
-        }
-        return;
-    }
-
-    if (cup_act == CUP_ACT_PD15)
-    {
-        if (cup_act_step == 0U && Cup_AxisReached(ucup, 2U, 0.0f))
-        {
-            Cup_SetTarget(330.0f, 830.0f, 9.0f, 6.0f); cup_act_step = 1U;
-        }
-        else if (cup_act_step == 2U && Cup_M3508Reached(0.0f, 10.0f))
-            cup_act_step = 3U;
-        else if (cup_act_step == 4U && (HAL_GetTick() - pd10_release_tick) >= 400U)
-        {
-            gpio_pd7 = 0U; gpio_pb6 = 0U; gpio_pb7 = 0U; gpio_pd4 = 0U; cup_act_step = 5U;
-        }
-        else if (cup_act_step == 5U && (HAL_GetTick() - pd10_release_tick) >= 500U)
-        {
-            Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f); cup_act = CUP_ACT_NONE; cup_act_step = 0U;
+            Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f);
+            cup_act = CUP_ACT_NONE;
+            cup_act_step = 0U;
         }
         return;
     }
 
     if (cup_act == CUP_ACT_PA8)
     {
-        if (pa8_dcup_delay_pending &&
-            (HAL_GetTick() - pa8_dcup_delay_tick) >= CUP_DCUP_SECOND_PRESS_DELAY_MS)
+        if (cup_act_step == 0U && Cup_Reached(10.0f, 125.0f, 99.0f, 96.0f))
         {
-            suction_target[dcup][2U] = 600.0f;
-            pa8_dcup_delay_pending = false;
-        }
-
-        if (cup_act_step == 0U &&
-            (!pa8_home_pose_pending || Cup_Reached(10.0f, 125.0f, 99.0f, 96.0f)))
-        {
-            pa8_home_pose_pending = false;
             Cup_SetTarget(435.0f, 780.0f, 99.0f, 96.0f);
             cup_act_step = 1U;
         }
         else if (cup_act_step == 2U && Cup_M3508Reached(820.0f, 840.0f))
         {
-
             Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f);
             cup_act_step = 3U;
         }
         return;
     }
 
-    if (cup_act == CUP_ACT_PA11)
+    if (cup_act != CUP_ACT_PA11 && cup_act != CUP_ACT_PA12)
+        return;
+    if (pc3_low_mode)
     {
-        if (pc3_low_mode)
-        {
-            Cup_ResetAction();
-            return;
-        }
-
-        switch (cup_act_step)
-        {
-            case CUP_WAIT_INITIAL_125:
-                if (Cup_Reached(610.0f, 125.0f, 99.0f, 96.0f))
-                {
-                    Cup_SetTarget(610.0f, 780.0f, 99.0f, 96.0f);
-                    cup_act_step = CUP_WAIT_780;
-                }
-                break;
-            case CUP_WAIT_780:
-                if (Cup_Reached(610.0f, 780.0f, 99.0f, 96.0f))
-                {
-                    suction_target[dcup][2U] = 200.0f;
-                    cup_act_step = CUP_WAIT_DCUP_200;
-                }
-                break;
-            case CUP_WAIT_DCUP_200:
-                if (Cup_ReachTimed(&pd11_reach_timer, fabsf(suction_feedback_angle[dcup][2U] - 200.0f) <= CUP_REACH_TOLERANCE_DEG))
-                {
-                    Cup_SetTarget(610.0f, 50.0f, 99.0f, 96.0f);
-                    gpio_pd7 = 1U;
-                    cup_act_step = CUP_WAIT_50;
-                }
-                break;
-            case CUP_WAIT_50:
-                if (Cup_Reached(610.0f, 50.0f, 99.0f, 96.0f))
-                {
-                    suction_target[dcup][2U] = 360.0f;
-                    cup_act_step = CUP_WAIT_DCUP_360;
-                }
-                break;
-            case CUP_WAIT_DCUP_360:
-                if (Cup_ReachTimed(&pd11_reach_timer, fabsf(suction_feedback_angle[dcup][2U] - 360.0f) <= CUP_REACH_TOLERANCE_DEG))
-                {
-                    pd11_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_BEFORE_RELEASE;
-                }
-                break;
-            case CUP_WAIT_BEFORE_RELEASE:
-                if ((HAL_GetTick() - pd11_delay_tick) >= 500U)
-                {
-                    gpio_pb6 = 0U;
-                    gpio_pd4 = 1U;
-                    suction_target[ucup][2U] = 0.0f;
-                    pd11_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_AFTER_RELEASE;
-                }
-                break;
-            case CUP_WAIT_AFTER_RELEASE:
-                if ((HAL_GetTick() - pd11_delay_tick) >= 500U)
-                {
-                    gpio_pd4 = 0U;
-                    suction_target[dcup][2U] = 5.0f;
-                    Cup_SetTarget(330.0f, 125.0f, 9.0f, 6.0f);
-                    pa11_second_press_ready = true;
-                    cup_act_step = CUP_WAIT_SECOND_PRESS;
-                }
-                break;
-            case CUP_WAIT_PA12_FINAL:
-                if (Cup_Reached(10.0f, 125.0f, 99.0f, 96.0f))
-                {
-                    gpio_pd3 = 0U;
-                    pa12_second_press_ready = true;
-                    cup_act_step = CUP_WAIT_SECOND_PRESS;
-                }
-                break;
-            case CUP_WAIT_SECOND_PD7:
-                if ((HAL_GetTick() - pd11_delay_tick) >= 500U)
-                {
-                    gpio_pd7 = 0U;
-                    gpio_pb7 = 1U;
-                    pd11_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_SECOND_PB7;
-                }
-                break;
-            case CUP_WAIT_SECOND_PA11_PD7:
-                if ((HAL_GetTick() - pd11_delay_tick) >= 700U)
-                {
-                    gpio_pd7 = 0U;
-                    gpio_pb7 = 1U;
-                    pd11_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_SECOND_PB7;
-                }
-                break;
-            case CUP_WAIT_SECOND_PB7:
-                if ((HAL_GetTick() - pd11_delay_tick) >= 100U)
-                {
-                    gpio_pb7 = 0U;
-                    Cup_ResetAction();
-                }
-                break;
-            default:
-                break;
-        }
+        Cup_ResetAction();
+        return;
     }
 
-    if (cup_act == CUP_ACT_PA12)
+    switch (cup_act_step)
     {
-        if (pc3_low_mode)
-        {
-            Cup_ResetAction();
-            return;
-        }
-
-        switch (cup_act_step)
-        {
-            case CUP_WAIT_INITIAL_125:
-                if (Cup_Reached(610.0f, 125.0f, 99.0f, 96.0f))
+        case CUP_WAIT_INITIAL_125:
+            if (Cup_Reached(610.0f, 125.0f, 99.0f, 96.0f))
+            {
+                Cup_SetTarget(610.0f, 780.0f, 99.0f, 96.0f);
+                cup_act_step = CUP_WAIT_780;
+            }
+            break;
+        case CUP_WAIT_780:
+            if (Cup_Reached(610.0f, 780.0f, 99.0f, 96.0f))
+            {
+                suction_target[dcup][2U] = 200.0f;
+                cup_act_step = CUP_WAIT_DCUP_200;
+            }
+            break;
+        case CUP_WAIT_DCUP_200:
+            if (Cup_ReachTimed(&release_timer, fabsf(suction_feedback_angle[dcup][2U] - 200.0f) <= CUP_REACH_TOLERANCE_DEG))
+            {
+                Cup_SetTarget(610.0f, 50.0f, 99.0f, 96.0f);
+                gpio_pd7 = 1U;
+                cup_act_step = CUP_WAIT_50;
+            }
+            break;
+        case CUP_WAIT_50:
+            if (Cup_Reached(610.0f, 50.0f, 99.0f, 96.0f))
+            {
+                suction_target[dcup][2U] = 360.0f;
+                cup_act_step = CUP_WAIT_DCUP_360;
+            }
+            break;
+        case CUP_WAIT_DCUP_360:
+            if (Cup_ReachTimed(&release_timer, fabsf(suction_feedback_angle[dcup][2U] - 360.0f) <= CUP_REACH_TOLERANCE_DEG))
+            {
+                action_tick = HAL_GetTick();
+                cup_act_step = CUP_WAIT_BEFORE_RELEASE;
+            }
+            break;
+        case CUP_WAIT_BEFORE_RELEASE:
+            if ((HAL_GetTick() - action_tick) >= 500U)
+            {
+                gpio_pb6 = 0U;
+                gpio_pd4 = 1U;
+                suction_target[ucup][2U] = 0.0f;
+                action_tick = HAL_GetTick();
+                cup_act_step = CUP_WAIT_AFTER_RELEASE;
+            }
+            break;
+        case CUP_WAIT_AFTER_RELEASE:
+            if ((HAL_GetTick() - action_tick) >= 500U)
+            {
+                gpio_pd4 = 0U;
+                suction_target[dcup][2U] = 5.0f;
+                if (cup_act == CUP_ACT_PA11)
                 {
-                    Cup_SetTarget(610.0f, 780.0f, 99.0f, 96.0f);
-                    cup_act_step = CUP_WAIT_780;
+                    Cup_SetTarget(330.0f, 125.0f, 9.0f, 6.0f);
+                    cup_act_step = CUP_WAIT_SECOND_PRESS;
                 }
-                break;
-            case CUP_WAIT_780:
-                if (Cup_Reached(610.0f, 780.0f, 99.0f, 96.0f))
+                else
                 {
-                    suction_target[dcup][2U] = 200.0f;
-                    cup_act_step = CUP_WAIT_DCUP_200;
-                }
-                break;
-            case CUP_WAIT_DCUP_200:
-                if (Cup_ReachTimed(&pd12_reach_timer, fabsf(suction_feedback_angle[dcup][2U] - 200.0f) <= CUP_REACH_TOLERANCE_DEG))
-                {
-                    Cup_SetTarget(610.0f, 50.0f, 99.0f, 96.0f);
-                    gpio_pd7 = 1U;
-                    cup_act_step = CUP_WAIT_50;
-                }
-                break;
-            case CUP_WAIT_50:
-                if (Cup_Reached(610.0f, 50.0f, 99.0f, 96.0f))
-                {
-                    suction_target[dcup][2U] = 360.0f;
-                    cup_act_step = CUP_WAIT_DCUP_360;
-                }
-                break;
-            case CUP_WAIT_DCUP_360:
-                if (Cup_ReachTimed(&pd12_reach_timer, fabsf(suction_feedback_angle[dcup][2U] - 360.0f) <= CUP_REACH_TOLERANCE_DEG))
-                {
-                    pd12_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_BEFORE_RELEASE;
-                }
-                break;
-            case CUP_WAIT_BEFORE_RELEASE:
-                if ((HAL_GetTick() - pd12_delay_tick) >= 500U)
-                {
-                    gpio_pb6 = 0U;
-                    gpio_pd4 = 1U;
-                    suction_target[ucup][2U] = 0.0f;
-                    pd12_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_AFTER_RELEASE;
-                }
-                break;
-            case CUP_WAIT_AFTER_RELEASE:
-                if ((HAL_GetTick() - pd12_delay_tick) >= 500U)
-                {
-                    gpio_pd4 = 0U;
-                    suction_target[dcup][2U] = 5.0f;
                     Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f);
                     cup_act_step = CUP_WAIT_PA12_FINAL;
                 }
-                break;
-            case CUP_WAIT_PA12_FINAL:
-                if (Cup_Reached(10.0f, 125.0f, 99.0f, 96.0f))
-                {
-                    gpio_pd3 = 0U;
-                    pa12_second_press_ready = true;
-                    cup_act_step = CUP_WAIT_SECOND_PRESS;
-                }
-                break;
-            case CUP_WAIT_SECOND_PD7:
-                if ((HAL_GetTick() - pd12_delay_tick) >= 500U)
-                {
-                    gpio_pd7 = 0U;
-                    gpio_pb7 = 1U;
-                    pd12_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_SECOND_PB7;
-                }
-                break;
-            case CUP_WAIT_SECOND_PA11_PD7:
-                if ((HAL_GetTick() - pd12_delay_tick) >= 700U)
-                {
-                    gpio_pd7 = 0U;
-                    gpio_pb7 = 1U;
-                    pd12_delay_tick = HAL_GetTick();
-                    cup_act_step = CUP_WAIT_SECOND_PB7;
-                }
-                break;
-            case CUP_WAIT_SECOND_PB7:
-                if ((HAL_GetTick() - pd12_delay_tick) >= 100U)
-                {
-                    gpio_pb7 = 0U;
-                    Cup_ResetAction();
-                }
-                break;
-            default:
-                break;
+            }
+            break;
+        case CUP_WAIT_PA12_FINAL:
+            if (Cup_Reached(10.0f, 125.0f, 99.0f, 96.0f))
+            {
+                gpio_pd3 = 0U;
+                cup_act_step = CUP_WAIT_SECOND_PRESS;
+            }
+            break;
+        case CUP_WAIT_SECOND_PA11_PD7:
+            if ((HAL_GetTick() - action_tick) >= 700U)
+            {
+                gpio_pd7 = 0U;
+                gpio_pb7 = 1U;
+                action_tick = HAL_GetTick();
+                cup_act_step = CUP_WAIT_SECOND_PB7;
+            }
+            break;
+        case CUP_WAIT_SECOND_PB7:
+            if ((HAL_GetTick() - action_tick) >= 100U)
+            {
+                gpio_pb7 = 0U;
+                Cup_ResetAction();
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+static void Cup_StartPickup(cup_action_t action)
+{
+    const bool is_pd13 = action == CUP_ACT_PD13;
+    const bool second = is_pd13 ? pd13_second_press : pa8_second_press;
+    const bool prepared = pd13_prepare_done;
+    Cup_ResetAction();
+    if (is_pd13)
+        pd13_prepare_done = prepared;
+    pd13_second_press = is_pd13 && !second;
+    pa8_second_press = !is_pd13 && !second;
+    placement_second_press = CUP_ACT_NONE;
+    cup_act = action;
+    cup_act_step = second ? 2U : 0U;
+    gpio_pd7 = 1U;
+    gpio_pb6 = 1U;
+    gpio_pb7 = 0U;
+    gpio_pd4 = 0U;
+    gpio_pd3 = second ? 1U : 0U;
+    suction_target[ucup][2U] = second ? 78.0f : 0.0f;
+    if (second)
+    {
+        action_tick = HAL_GetTick();
+        dcup_delay_pending = true;
+    }
+    else
+        suction_target[dcup][2U] = 0.0f;
+
+    if (!is_pd13 && !pa8_initial_home_pose_done)
+    {
+        pa8_initial_home_pose_done = true;
+        Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f);
+    }
+}
+
+static void Cup_StartPlacement(cup_action_t action)
+{
+    const bool second = placement_second_press == action;
+    placement_second_press = second ? CUP_ACT_NONE : action;
+    Cup_ResetAction();
+    pa8_second_press = false;
+    gpio_pd3 = second ? 0U : 1U;
+    suction_target[ucup][2U] = 0.0f;
+    suction_target[dcup][2U] = second ? 0.0f : 280.0f;
+    if (!second)
+        Cup_SetTarget(330.0f, 830.0f, 99.0f, 96.0f);
+    cup_act = action;
+    cup_act_step = second ? 2U : 0U;
+}
+
+static void Cup_ProcessReleaseKey(cup_action_t action)
+{
+    if (cup_act != action)
+    {
+        Cup_ResetAction();
+        pa8_second_press = false;
+        if (action == CUP_ACT_PA12)
+        {
+            pd13_second_press = false;
+            placement_second_press = CUP_ACT_NONE;
         }
+        cup_act = action;
+        cup_act_step = CUP_WAIT_INITIAL_125;
+        gpio_pd7 = 0U;
+        gpio_pb6 = 1U;
+        gpio_pb7 = 0U;
+        gpio_pd4 = 0U;
+        suction_target[ucup][2U] = -98.0f;
+        gpio_pd3 = 1U;
+        Cup_SetTarget(610.0f, 125.0f, 99.0f, 96.0f);
+        return;
     }
 
+    /* 再次松键允许在释放过程中重新开始计时。 */
+    if (cup_act_step != CUP_WAIT_SECOND_PRESS && cup_act_step != CUP_WAIT_SECOND_PA11_PD7 &&
+        cup_act_step != CUP_WAIT_SECOND_PB7)
+        return;
+    if (action == CUP_ACT_PA11)
+    {
+        gpio_pd3 = 0U;
+        action_tick = HAL_GetTick();
+        cup_act_step = CUP_WAIT_SECOND_PA11_PD7;
+    }
+    else
+    {
+        gpio_pd7 = 0U;
+        gpio_pb7 = 1U;
+        action_tick = HAL_GetTick();
+        cup_act_step = CUP_WAIT_SECOND_PB7;
+    }
 }
 
 static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
 {
-    static uint16_t previous_keys;
-    static bool previous_keys_valid;
-    static bool previous_pa5;
-    uint16_t keys;
-    uint16_t pressed;
-    bool pa5;
-
     if (status == NULL)
         return;
 
@@ -879,47 +758,34 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
 
     if (pc3_low_mode)
     {
-        previous_keys_valid = false;
+        previous.previous_held = 0U;
         return;
     }
 
-    bool pa6_low_mode = (status->remote.switch_state & (1U << 0U)) != 0U;
-    bool pa5_high_mode = (status->remote.switch_state & (1U << 1U)) == 0U;
-    if (!pa6_low_mode || !pa5_high_mode)
+    const bool pa6_low_mode = (cup_remote_switch_state & 1U) != 0U;
+    const bool pa5_low_mode = (cup_remote_switch_state & 2U) != 0U;
+    if (!pa6_low_mode || pa5_low_mode)
     {
-        previous_keys_valid = false;
+        previous.previous_held = 0U;
         Cup_ResetAction();
         return;
     }
 
-    keys = (uint16_t)status->remote.key[0];
-    keys |= (uint16_t)((status->remote.key[1] & 1U) << 8U);
+    const uint16_t held = Remote_UpperHeld(&status->remote) & 0x01FFU;
+    /* 松开时只推进一次，长按期间不重置吸盘动作计时。 */
+    const uint16_t released = Remote_Released(&previous.previous_held, held, status->remote.online);
 
-    if (!previous_keys_valid)
-    {
-        previous_keys = keys;
-        previous_keys_valid = true;
-        return;
-    }
-
-    pressed = (uint16_t)(keys & (uint16_t)~previous_keys);
-    pa5 = ((status->remote.switch_state & (1U << 1U)) != 0U);
-    if (pa5 != previous_pa5)
-        Cup_ResetAction();
-    previous_pa5 = pa5;
-
-    if ((pressed & (1U << 2U)) != 0U)
+    if ((released & (1U << 2U)) != 0U)
         suction_enable ^= 1U;
 
-    if ((pressed & (1U << 0U)) != 0U)
+    if ((released & (1U << 0U)) != 0U)
     {
         bool cup_release_wait = ((cup_act == CUP_ACT_PD14) || (cup_act == CUP_ACT_PD15)) &&
                                 (cup_act_step == 3U);
-        k0_press_step ^= 1U;
         Cup_ToggleValveGroups();
         if (cup_release_wait)
         {
-            pd10_release_tick = HAL_GetTick();
+            action_tick = HAL_GetTick();
             cup_act_step = 4U;
         }
         else
@@ -928,16 +794,13 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         }
     }
 
-    if ((pressed & (1U << 1U)) != 0U)
+    if ((released & (1U << 1U)) != 0U)
     {
         Cup_ResetAction();
         cup_act = CUP_ACT_PD11;
-        cup_act_step = 0U;
-        k0_press_step = 0U;
-        pd13_press_step = 0U;
-        pd14_press_step = 0U;
-        pd15_press_step = 0U;
-        pa8_press_step = 0U;
+        pd13_second_press = false;
+        placement_second_press = CUP_ACT_NONE;
+        pa8_second_press = false;
         gpio_pd7 = 0U;
         gpio_pb6 = 0U;
         gpio_pb7 = 0U;
@@ -947,174 +810,19 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
         suction_target[dcup][2U] = 0.0f;
     }
 
-    if ((pressed & (1U << 3U)) != 0U)
-    {
-        bool pd13_first_press = (pd13_press_step == 0U);
-        bool pd13_prepare_done_saved = pd13_prepare_done;
-
-        Cup_ResetAction();
-        pd13_prepare_done = pd13_prepare_done_saved;
-        pd14_press_step = 0U;
-        pd15_press_step = 0U;
-        k0_press_step = 0U;
-        pa8_press_step = 0U;
-        cup_act = CUP_ACT_PD13;
-        pd13_press_step = pd13_first_press ? 1U : 0U;
-        pa8_press_step = 0U;
-        gpio_pd7 = 1U;
-        gpio_pb6 = 1U;
-        gpio_pb7 = 0U;
-        gpio_pd4 = 0U;
-
-        if (pd13_first_press)
-        {
-            gpio_pd3 = 0U;
-            suction_target[ucup][2U] = 0.0f;
-            suction_target[dcup][2U] = 0.0f;
-            cup_act_step = 0U;
-        }
-        else
-        {
-            gpio_pd3 = 1U;
-            suction_target[ucup][2U] = 78.0f;
-            pd13_dcup_delay_tick = HAL_GetTick();
-            pd13_dcup_delay_pending = true;
-            cup_act_step = 2U;
-        }
-    }
-
-    if ((pressed & (1U << 4U)) != 0U)
-    {
-        bool second_press = (pd14_press_step != 0U);
-        pd14_press_step = second_press ? 0U : 1U;
-        Cup_ResetAction();
-        pd15_press_step = 0U;
-        pa8_press_step = 0U;
-        gpio_pd3 = second_press ? 0U : 1U;
-        suction_target[ucup][2U] = 0.0f;
-        suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
-        if (!second_press)
-            Cup_SetTarget(330.0f, 830.0f, 99.0f, 96.0f);
-        k0_press_step = 0U;
-        cup_act = CUP_ACT_PD14;
-        cup_act_step = second_press ? 2U : 0U;
-    }
-
-    if ((pressed & (1U << 5U)) != 0U)
-    {
-        bool second_press = (pd15_press_step != 0U);
-        pd15_press_step = second_press ? 0U : 1U;
-        Cup_ResetAction();
-        pd14_press_step = 0U;
-        pa8_press_step = 0U;
-        gpio_pd3 = second_press ? 0U : 1U;
-        suction_target[ucup][2U] = 0.0f;
-        suction_target[dcup][2U] = second_press ? 0.0f : 280.0f;
-        if (!second_press)
-            Cup_SetTarget(330.0f, 830.0f, 99.0f, 96.0f);
-        k0_press_step = 0U;
-        cup_act = CUP_ACT_PD15;
-        cup_act_step = second_press ? 2U : 0U;
-    }
-
-    if ((pressed & (1U << 6U)) != 0U)
-    {
-        bool first_press = (pa8_press_step == 0U);
-        bool initial_home_pose = !pa8_initial_home_pose_done;
-        pa8_press_step = first_press ? 1U : 0U;
-        Cup_ResetAction();
-        pd14_press_step = 0U;
-        pd15_press_step = 0U;
-        k0_press_step = 0U;
-        pd13_press_step = 0U;
-        cup_act = CUP_ACT_PA8;
-        cup_act_step = first_press ? 0U : 2U;
-        gpio_pd7 = 1U;
-        gpio_pb6 = 1U;
-        gpio_pb7 = 0U;
-        gpio_pd4 = 0U;
-        gpio_pd3 = first_press ? 0U : 1U;
-        suction_target[ucup][2U] = first_press ? 0.0f : 78.0f;
-        if (first_press)
-        {
-            suction_target[dcup][2U] = 0.0f;
-        }
-        else
-        {
-            pa8_dcup_delay_tick = HAL_GetTick();
-            pa8_dcup_delay_pending = true;
-        }
-        pa8_home_pose_pending = first_press;
-        if (initial_home_pose)
-        {
-            pa8_initial_home_pose_done = true;
-            Cup_SetTarget(10.0f, 125.0f, 99.0f, 96.0f);
-        }
-    }
-
-    if ((pressed & (1U << 7U)) != 0U)
-    {
-        if (cup_act == CUP_ACT_PA11)
-        {
-            if (pa11_second_press_ready)
-            {
-                gpio_pd3 = 0U;
-                pd11_delay_tick = HAL_GetTick();
-                cup_act_step = CUP_WAIT_SECOND_PA11_PD7;
-            }
-        }
-        else
-        {
-            Cup_ResetAction();
-            pa8_press_step = 0U;
-            cup_act = CUP_ACT_PA11;
-            cup_act_step = CUP_WAIT_INITIAL_125;
-            pa11_second_press_ready = false;
-            pa12_second_press_ready = false;
-            gpio_pd7 = 0U;
-            gpio_pb6 = 1U;
-            gpio_pb7 = 0U;
-            gpio_pd4 = 0U;
-            suction_target[ucup][2U] = -98.0f;
-            gpio_pd3 = 1U;
-            Cup_SetTarget(610.0f, 125.0f, 99.0f, 96.0f);
-        }
-    }
-    else if ((pressed & (1U << 8U)) != 0U)
-    {
-        if (cup_act == CUP_ACT_PA12)
-        {
-            if (pa12_second_press_ready)
-            {
-                gpio_pd7 = 0U;
-                gpio_pb7 = 1U;
-                pd12_delay_tick = HAL_GetTick();
-                cup_act_step = CUP_WAIT_SECOND_PB7;
-            }
-        }
-        else
-        {
-            Cup_ResetAction();
-            pa8_press_step = 0U;
-            pd13_press_step = 0U;
-            pd14_press_step = 0U;
-            pd15_press_step = 0U;
-            k0_press_step = 0U;
-            cup_act = CUP_ACT_PA12;
-            cup_act_step = CUP_WAIT_INITIAL_125;
-            pa11_second_press_ready = false;
-            pa12_second_press_ready = false;
-            gpio_pd7 = 0U;
-            gpio_pb6 = 1U;
-            gpio_pb7 = 0U;
-            gpio_pd4 = 0U;
-            suction_target[ucup][2U] = -98.0f;
-            gpio_pd3 = 1U;
-            Cup_SetTarget(610.0f, 125.0f, 99.0f, 96.0f);
-        }
-    }
-
-    previous_keys = keys;
+    /* 各按键按原有顺序独立处理，组合按键仍可在同一周期内依次生效。 */
+    if (released & (1U << 3U))
+        Cup_StartPickup(CUP_ACT_PD13);
+    if (released & (1U << 4U))
+        Cup_StartPlacement(CUP_ACT_PD14);
+    if (released & (1U << 5U))
+        Cup_StartPlacement(CUP_ACT_PD15);
+    if (released & (1U << 6U))
+        Cup_StartPickup(CUP_ACT_PA8);
+    if (released & (1U << 7U))
+        Cup_ProcessReleaseKey(CUP_ACT_PA11);
+    else if (released & (1U << 8U))
+        Cup_ProcessReleaseKey(CUP_ACT_PA12);
 }
 
 /* 上电等待首帧时保留回零请求，关闭使能或运行中掉线仍立即停止。 */
@@ -1130,25 +838,15 @@ static void Cup_SetDownPosition(dji_motor_t *motor, float degrees)
 
 void SuctionCup_Service(void)
 {
-    unsigned i;
-    volatile bool position_control_allowed;
-    volatile bool motors_enabled;
-    static bool previous_service_pc3_low_mode;
-    static bool previous_service_pc3_valid;
-    bool entering_manual_mode;
-
-    entering_manual_mode = previous_service_pc3_valid &&
-                           previous_service_pc3_low_mode && !pc3_low_mode;
-    previous_service_pc3_low_mode = pc3_low_mode;
-    previous_service_pc3_valid = true;
-
-    motors_enabled = suction_enable != 0U;
-    position_control_allowed = SuctionCup_PositionControlAllowed();
+    const bool automatic = pc3_low_mode != 0U;
+    const bool entering_manual_mode = previous.pc3_valid && previous.pc3_low_mode && !automatic;
+    const bool motors_enabled = suction_enable != 0U;
+    const bool position_control_allowed = SuctionCup_PositionControlAllowed(automatic);
     cup_drive_allowed = motors_enabled;
 
-    if (m3508_dcup[0].startup_zero_complete && !m3508_zero_complete_previous)
+    if (m3508_dcup[0].startup_zero_complete && !previous.m3508_zero_complete)
         suction_target[dcup][2U] = M3508_STARTUP_HOLD_DEG;
-    m3508_zero_complete_previous = m3508_dcup[0].startup_zero_complete;
+    previous.m3508_zero_complete = m3508_dcup[0].startup_zero_complete;
 
     if (cup_act_step == 1U && pd13_prepare_pending &&
         Cup_Reached(10.0f, 125.0f, 99.0f, 96.0f))
@@ -1164,113 +862,65 @@ void SuctionCup_Service(void)
     }
     else
     {
-        stp23l_drive_speed[0] = false;
-        stp23l_drive_speed[1] = false;
+        encoder_watch[0].drive_speed = false;
+        encoder_watch[1].drive_speed = false;
     }
 
-    {
-        if (!stp23l_drive_speed[0U])
-            M2006_SetTargetDeferred(&m2006_ucup[0],
-                                    motors_enabled ? M2006_MODE_POSITION : M2006_MODE_STOP,
-                                    motors_enabled ? suction_target[ucup][0U] : 0.0f);
-        if (!stp23l_drive_speed[1U])
-            Cup_SetDownPosition(&m2006_dcup[0], suction_target[dcup][0U]);
-    }
-    {
-        float rotation_target = suction_target[ucup][1U]; /* 按执行器和关节索引存储的目标值 */
-        bool rotation_ready = rs05_ucup.feedback_valid;
-        rs05_ucup.trajectory_time_s =
-            (fabsf(rotation_target - suction_feedback_angle[ucup][1U]) > 90.0f)
-                ? cup_trajectory.el05_ucup_rotation_time_s
-                : cup_trajectory.el05_ucup_time_s;
-        {
-            static uint8_t previous_rs05_control_parameter;
+    if (!encoder_watch[ucup].drive_speed)
+        M2006_SetTargetDeferred(&m2006_ucup[0], motors_enabled ? M2006_MODE_POSITION : M2006_MODE_STOP,
+                                motors_enabled ? suction_target[ucup][0U] : 0.0f);
+    if (!encoder_watch[dcup].drive_speed)
+        Cup_SetDownPosition(&m2006_dcup[0], suction_target[dcup][0U]);
 
-            if (!entering_manual_mode &&
-                (rs05_ucup_control_parameter == 2U) &&
-                (previous_rs05_control_parameter != 2U))
-            {
-                RS05_StartMechanicalZeroCalibration(&rs05_ucup);
-            }
-            previous_rs05_control_parameter = rs05_ucup_control_parameter;
+    const float rotation_target = suction_target[ucup][1U];
+    const bool rotation_ready = rs05_ucup.feedback_valid;
+    rs05_ucup.trajectory_time_s = fabsf(rotation_target - suction_feedback_angle[ucup][1U]) > 90.0f
+        ? cup_trajectory.el05_ucup_rotation_time_s : cup_trajectory.el05_ucup_time_s;
+    if (!entering_manual_mode && rs05_ucup_control_parameter == 2U && previous.rs05_control != 2U)
+        RS05_StartMechanicalZeroCalibration(&rs05_ucup);
+    previous.rs05_control = rs05_ucup_control_parameter;
+    if (!motors_enabled)
+        RS_SetTargetBasic(&rs05_ucup, RS_MODE_STOP, 0.0f);
+    else if (rs05_ucup_control_parameter == 1U || rs05_ucup_control_parameter == 2U)
+        RS_SetTargetBasic(&rs05_ucup, RS_MODE_DAMPING, 0.0f);
+    else
+        RS_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f, rotation_ready ? rotation_target : 0.0f);
+    RS_Service(&rs05_ucup);
 
-            if (!motors_enabled)
-            {
-                RS_SetTargetBasic(&rs05_ucup, RS_MODE_STOP, 0.0f);
-            }
-            else if ((rs05_ucup_control_parameter == 1U) ||
-                (rs05_ucup_control_parameter == 2U))
-            {
-                RS_SetTargetBasic(&rs05_ucup, RS_MODE_DAMPING, 0.0f);
-            }
-            else
-            {
-                RS_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f,
-                                  (motors_enabled && rotation_ready) ? rotation_target : 0.0f);
-            }
-        }
-        RS_Service(&rs05_ucup);
-    }
-    {
-        float down_rotation_target = suction_target[dcup][1U]; /* 按执行器和关节索引存储的目标值 */
-
-        m2006_dcup[1].trajectory_time_s =
-            (fabsf(down_rotation_target - suction_feedback_angle[dcup][1U]) > 90.0f)
-                ? cup_trajectory.m2006_cup1_rotation_time_s
-                : cup_trajectory.m2006_cup1_time_s;
-        Cup_SetDownPosition(&m2006_dcup[1], down_rotation_target);
-    }
+    const float down_rotation_target = suction_target[dcup][1U];
+    m2006_dcup[1].trajectory_time_s = fabsf(down_rotation_target - suction_feedback_angle[dcup][1U]) > 90.0f
+        ? cup_trajectory.m2006_cup1_rotation_time_s : cup_trajectory.m2006_cup1_time_s;
+    Cup_SetDownPosition(&m2006_dcup[1], down_rotation_target);
     Cup_SetDownPosition(&m3508_dcup[0], suction_target[dcup][2U]);
 
-    {
-        static uint8_t previous_j4310_control_parameter;
-
-        if ((j4310_ucup_control_parameter == 2U) &&
-            (previous_j4310_control_parameter != 2U))
-        {
-            j4310_ucup.set_zero_position_request = 1U;
-        }
-        previous_j4310_control_parameter = j4310_ucup_control_parameter;
-
-        if (!motors_enabled)
-        {
-            J4310_SetMode(&j4310_ucup, J4310_MODE_STOP);
-        }
-        else if ((j4310_ucup_control_parameter == 1U) ||
-            (j4310_ucup_control_parameter == 2U))
-        {
-            J4310_SetMode(&j4310_ucup, J4310_MODE_DAMPING);
-        }
-        else
-        {
-            J4310_SetTargetMIT(&j4310_ucup, J4310_MODE_MIT, 0.0f,
-                               (position_control_allowed && j4310_ucup.feedback.received) ? suction_target[ucup][2U] : 0.0f);
-        }
-    }
+    if (j4310_ucup_control_parameter == 2U && previous.j4310_control != 2U)
+        j4310_ucup.set_zero_position_request = 1U;
+    previous.j4310_control = j4310_ucup_control_parameter;
+    if (!motors_enabled)
+        J4310_SetMode(&j4310_ucup, J4310_MODE_STOP);
+    else if (j4310_ucup_control_parameter == 1U || j4310_ucup_control_parameter == 2U)
+        J4310_SetMode(&j4310_ucup, J4310_MODE_DAMPING);
+    else
+        J4310_SetTargetMIT(&j4310_ucup, J4310_MODE_MIT, 0.0f,
+                           (position_control_allowed && j4310_ucup.feedback.received) ? suction_target[ucup][2U] : 0.0f);
 
     Cup_ServiceAction();
     SuctionCup_SendGroupFrames();
 
+    bool changed = false;
+    for (unsigned side = 0U; side < 2U; ++side)
     {
-        static float previous_target[2][3]; /* 按执行器和关节索引存储的目标值 */
-        unsigned side;
-        unsigned axis;
-        uint8_t changed = 0U;
-
-        for (side = 0U; side < 2U; ++side)
+        for (unsigned axis = 0U; axis < 3U; ++axis)
         {
-            for (axis = 0U; axis < 3U; ++axis)
+            if (previous_target[side][axis] != suction_target[side][axis])
             {
-                if (previous_target[side][axis] != suction_target[side][axis])
-                {
-                    previous_target[side][axis] = suction_target[side][axis];
-                    changed = 1U;
-                }
+                previous_target[side][axis] = suction_target[side][axis];
+                changed = true;
             }
         }
-        if (changed != 0U)
-            ++cup_command_epoch;
     }
+    if (changed)
+        ++cup_command_epoch;
 }
 
 void SuctionCup_Task(void *argument)
@@ -1285,5 +935,4 @@ void SuctionCup_Task(void *argument)
         osDelay((osKernelGetTickFreq() * 2U + 999U) / 1000U);
     }
 }
-
 

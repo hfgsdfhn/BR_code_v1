@@ -5,71 +5,17 @@
 
 remote_t remote = {0};
 
-#define REMOTE_FRAME_LEN 15U
-#define REMOTE_TIMEOUT_MS 100U
 static uint8_t rx_buffer[64] = {0};
 static uint16_t rx_index = 0;
 
-/* ---- PD3~PD7 消抖后的按键值：0 = 未按下，1 = 按下 ---- */
-volatile uint8_t key_pd3 = 0U;
-volatile uint8_t key_pd4 = 0U;
-volatile uint8_t key_pd5 = 0U;
-volatile uint8_t key_pd6 = 0U;
-volatile uint8_t key_pd7 = 0U;
-
-typedef struct
+static void Remote_ClearInputs(void)
 {
-    uint8_t count;
-    uint8_t state;
-} remote_key_db_t;
-
-static remote_key_db_t key_db[5] = {{0U, 0U}, {0U, 0U}, {0U, 0U}, {0U, 0U}, {0U, 0U}};
-
-static void Remote_DebounceKey(remote_key_db_t *db, uint8_t raw, volatile uint8_t *out)
-{
-    if (raw != 0U)
-    {
-        if (db->count < REMOTE_KEY_DEBOUNCE_FRAMES)
-        {
-            db->count++;
-            if (db->count >= REMOTE_KEY_DEBOUNCE_FRAMES)
-            {
-                db->state = 1U;
-            }
-        }
-    }
-    else
-    {
-        if (db->count > 0U)
-        {
-            db->count--;
-            if (db->count == 0U)
-            {
-                db->state = 0U;
-            }
-        }
-    }
-
-    *out = db->state;
-}
-
-static void Remote_UpdateDebouncedKeys(uint8_t keys_byte)
-{
-    Remote_DebounceKey(&key_db[0], (uint8_t)((keys_byte >> 0) & 0x01U), &key_pd3);
-    Remote_DebounceKey(&key_db[1], (uint8_t)((keys_byte >> 1) & 0x01U), &key_pd4);
-    Remote_DebounceKey(&key_db[2], (uint8_t)((keys_byte >> 2) & 0x01U), &key_pd5);
-    Remote_DebounceKey(&key_db[3], (uint8_t)((keys_byte >> 3) & 0x01U), &key_pd6);
-    Remote_DebounceKey(&key_db[4], (uint8_t)((keys_byte >> 4) & 0x01U), &key_pd7);
-}
-
-static void Remote_ResetDebouncedKeys(void)
-{
-    memset(key_db, 0, sizeof(key_db));
-    key_pd3 = 0U;
-    key_pd4 = 0U;
-    key_pd5 = 0U;
-    key_pd6 = 0U;
-    key_pd7 = 0U;
+    /* 掉线时清除持续输入，保留模式开关，避免误触发模式切换。 */
+    memset(remote.key, 0, sizeof(remote.key));
+    remote.shoulder_left = 0U;
+    remote.shoulder_right = 0U;
+    remote.joy_x = 0;
+    remote.joy_y = 0;
 }
 
 static uint8_t Remote_CalcCrc8(const uint8_t *data, uint16_t len)
@@ -118,7 +64,6 @@ static uint8_t Remote_ParseFrame(const uint8_t *frame, uint32_t current_tick)
     remote.key[0] = frame[9];
     remote.key[1] = frame[10];
     remote.key[2] = frame[11];
-    Remote_UpdateDebouncedKeys(remote.key[2]);
 
     remote.last_update_tick = current_tick;
     remote.online = 1U;
@@ -170,7 +115,6 @@ void Remote_Init(void)
     __disable_irq();
     memset(&remote, 0, sizeof(remote));
     rx_index = 0U;
-    Remote_ResetDebouncedKeys();
     __set_PRIMASK(primask);
 }
 
@@ -215,7 +159,7 @@ void Remote_UartError(void)
     __disable_irq();
     rx_index = 0U;
     remote.online = 0U;
-    Remote_ResetDebouncedKeys();
+    Remote_ClearInputs();
     __set_PRIMASK(primask);
 }
 
@@ -236,78 +180,42 @@ uint8_t Remote_GetState(remote_t *state)
         ((uint32_t)(current_tick - remote.last_update_tick) >= REMOTE_TIMEOUT_MS))
     {
         remote.online = 0U;
-        Remote_ResetDebouncedKeys();
+        Remote_ClearInputs();
     }
     *state = remote;
     __set_PRIMASK(primask);
     return state->online;
 }
 
-uint8_t key_is_pressed(remote_key_id_t key_id)
+uint8_t Remote_KeyHeld(const remote_t *state, remote_key_id_t key_id)
 {
-    static struct
-    {
-        uint8_t candidate;
-        uint8_t stable;
-    } key_state[REMOTE_KEY_COUNT];
-    uint8_t pressed;
-
-    if ((uint32_t)key_id >= (uint32_t)REMOTE_KEY_COUNT)
-    {
+    if (state == NULL || !state->online || (uint32_t)key_id >= REMOTE_KEY_COUNT)
         return 0U;
-    }
-
     switch (key_id)
     {
-        case REMOTE_KEY_PE0:
-            pressed = KEY_PE0;
-            break;
-        case REMOTE_KEY_PE1:
-            pressed = KEY_PE1;
-            break;
-        case REMOTE_KEY_PE2:
-            pressed = KEY_PE2;
-            break;
-        case REMOTE_KEY_PE3:
-            pressed = KEY_PE3;
-            break;
-        case REMOTE_KEY_PE4:
-            pressed = KEY_PE4;
-            break;
-        case REMOTE_KEY_PE5:
-            pressed = KEY_PE5;
-            break;
-        case REMOTE_KEY_PE6:
-            pressed = KEY_PE6;
-            break;
-        case REMOTE_KEY_SHOULDER_RIGHT_0:
-            pressed = (uint8_t)(remote.shoulder_right == 0U);
-            break;
-        case REMOTE_KEY_SHOULDER_RIGHT_1:
-            pressed = (uint8_t)(remote.shoulder_right == 1U);
-            break;
-        case REMOTE_KEY_SHOULDER_RIGHT_2:
-            pressed = (uint8_t)(remote.shoulder_right == 2U);
-            break;
-        case REMOTE_KEY_SHOULDER_RIGHT_3:
-            pressed = (uint8_t)(remote.shoulder_right == 3U);
-            break;
-        default:
-            return 0U;
+    case REMOTE_KEY_PE0: return (state->key[1] >> 7U) & 1U;
+    case REMOTE_KEY_PE1: return (state->key[1] >> 6U) & 1U;
+    case REMOTE_KEY_PE2: return (state->key[1] >> 5U) & 1U;
+    case REMOTE_KEY_PE3: return (state->key[1] >> 2U) & 1U;
+    case REMOTE_KEY_PE4: return (state->key[1] >> 3U) & 1U;
+    case REMOTE_KEY_PE5: return (state->key[1] >> 4U) & 1U;
+    case REMOTE_KEY_PE6: return (state->key[1] >> 1U) & 1U;
+    default: return state->shoulder_right == (uint8_t)(key_id - REMOTE_KEY_SHOULDER_RIGHT_0);
     }
+}
 
-    pressed = (pressed != 0U) ? 1U : 0U;
-    if (pressed != key_state[key_id].candidate)
-    {
-        key_state[key_id].candidate = pressed;
+uint16_t Remote_UpperHeld(const remote_t *state)
+{
+    if (state == NULL || !state->online)
         return 0U;
-    }
+    /* 低九位为流程键，随后五位为机械臂点动键。 */
+    return (uint16_t)(state->key[0] | ((state->key[1] & 1U) << 8U) | ((state->key[2] & 0x1FU) << 9U));
+}
 
-    if (pressed != key_state[key_id].stable)
-    {
-        key_state[key_id].stable = pressed;
-        return pressed;
-    }
-
-    return 0U;
+uint16_t Remote_Released(uint16_t *previous_held, uint16_t held, uint8_t online)
+{
+    /* 各任务独立保存历史，离线时清除历史且不产生松键事件。 */
+    const uint16_t released = online ? (uint16_t)(*previous_held & ~held) : 0U;
+    *previous_held = online ? held : 0U;
+    return released;
 }

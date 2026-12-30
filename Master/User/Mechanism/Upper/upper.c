@@ -1,4 +1,4 @@
-/* 两份配置中的参数只在本编译单元定义一次。 */
+﻿/* 两份配置中的参数只在本编译单元定义一次。 */
 #define UPPER_CONFIG_IMPLEMENTATION
 #include "arm_config.h"
 #include "cup_config.h"
@@ -563,7 +563,7 @@ static arm_temp_phase_t Upper_TemperaturePhase(unsigned a, const float q_deg[ARM
     arm_temp_phase_t phase = arm_temp_phase[a];
     if (phase == ARM_TEMP_NORMAL && Upper_TemperatureCondition(a, false, now))
     {
-        Arm_ApplySinglePose(a, arm_pose_pd11[a]);
+        Arm_SetSinglePose(a, arm_pose_pd11[a], true);
         arm_return_start_ms[a] = now;
         phase = ARM_TEMP_RETURN;
     }
@@ -676,7 +676,6 @@ static bool Upper_UpdateFeedback(unsigned a, float q_deg[BR_ARM_DOF])
         }
         q_deg[j] = arm_feedback_angle[a][j];
     }
-    arm_debug_online[a] = online;
     upper_state.board[a].online = online;
     /* 整臂在线状态仍包含旋转轴，到位判断只需要前四轴反馈。 */
     return valid[ARM_JOINT_ROOT] && valid[ARM_JOINT_SHOULDER] && valid[ARM_JOINT_ELBOW] && valid[ARM_JOINT_WRIST];
@@ -734,7 +733,6 @@ static void Upper_ServiceArm(unsigned a, bool control_requested, float dt, uint3
     }
     else
         success = Upper_UpdateArmIK(a, &state, dt);
-    arm_debug_ik_success[a] = success;
     arm_debug_ik_target_valid[a] = success;
     arm_debug_target_source[a] = protected_arm ? 1U : (success ? 2U : 0U);
 

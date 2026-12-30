@@ -3,6 +3,9 @@
 #define REMOTE_H
 
 #include <stdint.h>
+
+#define REMOTE_FRAME_LEN 15U
+#define REMOTE_TIMEOUT_MS 100U
 /* ---- remote.key[0] : K0~K7 ---- */
 #define KEY_PD10   ((remote.key[0] >> 0) & 0x01U)
 #define KEY_PD11   ((remote.key[0] >> 1) & 0x01U)
@@ -30,14 +33,12 @@
 #define KEY_PD6    ((remote.key[2] >> 3) & 0x01U)
 #define KEY_PD7    ((remote.key[2] >> 4) & 0x01U)
 
-/* ---- PD3~PD7 消抖后的按键值：0 = 未按下，1 = 按下 ---- */
-/* 遥控器每 20ms 发一帧，连续 REMOTE_KEY_DEBOUNCE_FRAMES 个有效帧才确认按下/松开 */
-#define REMOTE_KEY_DEBOUNCE_FRAMES 2U
-extern volatile uint8_t key_pd3;
-extern volatile uint8_t key_pd4;
-extern volatile uint8_t key_pd5;
-extern volatile uint8_t key_pd6;
-extern volatile uint8_t key_pd7;
+/* 保留原按键名称，直接读取当前遥控帧。 */
+#define key_pd3 KEY_PD3
+#define key_pd4 KEY_PD4
+#define key_pd5 KEY_PD5
+#define key_pd6 KEY_PD6
+#define key_pd7 KEY_PD7
 
 #define PA1        (remote.switch_state >>3 & 0x01U)
 #define PA0        (remote.switch_state >>4 & 0x01U)
@@ -76,7 +77,9 @@ uint8_t Remote_Receive(const uint8_t *data, uint16_t len);
 void Remote_RxBytes(const uint8_t *data, uint16_t len);
 void Remote_Init(void);
 void Remote_UartError(void);
-uint8_t key_is_pressed(remote_key_id_t key_id);
+uint8_t Remote_KeyHeld(const remote_t *state, remote_key_id_t key_id);
+uint16_t Remote_UpperHeld(const remote_t *state);
+uint16_t Remote_Released(uint16_t *previous_held, uint16_t held, uint8_t online);
 uint8_t Remote_GetState(remote_t *state);
 
 #endif

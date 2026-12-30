@@ -12,9 +12,6 @@
 #include "pid.h"
 #include <stdlib.h>
  
-#define use_imu 1
-
-#define CHASSIS_WHEEL_JOG_SPEED_MPS 0.5f
 float leg_pos = 100.0f;
 pid_t yaw_pid;
 pid_t turn_pid;
@@ -133,7 +130,7 @@ void joy_to_mps(send_to_chassis_t *send)    //速度计算
         target_vx = joystick_axis_to_unit(send->remote.joy_x) * CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
         target_vy = joystick_axis_to_unit(send->remote.joy_y) * CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
     }
-    if (use_imu)
+    if (CHASSIS_USE_IMU)
     {
         float target_yaw_step = 0.001f;
 
@@ -187,19 +184,20 @@ void joy_to_mps(send_to_chassis_t *send)    //速度计算
 
 void key_to_chassis(send_to_chassis_t *send)
 {
-    uint8_t pe0_pressed;
-    uint8_t pe1_pressed;
-
+    static uint16_t previous_held;
     if (send == NULL)
-    {
         return;
-    }
 
-    pe0_pressed = (uint8_t)(((send->remote.key[1] & (1U << 7)) != 0U) ||
-                            final_pe0_hold != 0U);
-    pe1_pressed = (uint8_t)(((send->remote.key[1] & (1U << 6)) != 0U) ||
-                            final_pe1_hold != 0U);
-    if (pe0_pressed == pe1_pressed)
+    const remote_t *state = &send->remote;
+    const uint8_t pe0_held = Remote_KeyHeld(state, REMOTE_KEY_PE0) || final_pe0_hold != 0U;
+    const uint8_t pe1_held = Remote_KeyHeld(state, REMOTE_KEY_PE1) || final_pe1_hold != 0U;
+    uint16_t held = 0U;
+    for (unsigned id = REMOTE_KEY_PE2; id < REMOTE_KEY_COUNT; ++id)
+        if (Remote_KeyHeld(state, (remote_key_id_t)id))
+            held |= (uint16_t)(1U << id);
+    const uint16_t released = Remote_Released(&previous_held, held, state->online);
+
+    if (pe0_held == pe1_held)
     {
         send->leg_wheel_speed = 0.0f;
         persent = 0.0f;
@@ -208,45 +206,46 @@ void key_to_chassis(send_to_chassis_t *send)
     {
         persent += 0.001f;
         if(persent >1.0f) persent = 1.0f;
-        send->leg_wheel_speed = (pe1_pressed ? -CHASSIS_WHEEL_JOG_SPEED_MPS * persent : CHASSIS_WHEEL_JOG_SPEED_MPS * persent);
+        send->leg_wheel_speed = (pe1_held ? -CHASSIS_WHEEL_JOG_SPEED_MPS * persent : CHASSIS_WHEEL_JOG_SPEED_MPS * persent);
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE6))
+    if ((released & (1U << REMOTE_KEY_PE6)) != 0U)
     {
         l2_up_flag = 1;
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE3))
+    if ((held & (1U << REMOTE_KEY_PE3)) != 0U)
     {
         leg_up_flag = 1;
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE5) || final_pe5_trigger != 0U)
+    if ((held & (1U << REMOTE_KEY_PE5)) != 0U || final_pe5_trigger != 0U)
     {
         leg_down_flag = 1;       
         final_pe5_trigger = 0U;
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE4))
+    /* 急停保持锁定，收到下一次有效松键后再切换。 */
+    if ((released & (1U << REMOTE_KEY_PE4)) != 0U)
     {
         chassis_emmergency_stop = !chassis_emmergency_stop;
     }
 
     send->chassis_emmergency_stop = chassis_emmergency_stop;
-    if (key_is_pressed(REMOTE_KEY_PE2))
+    if ((released & (1U << REMOTE_KEY_PE2)) != 0U)
     {
         l2_down_flag = 1;
     }
     
-    if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_1))
+    if ((released & (1U << REMOTE_KEY_SHOULDER_RIGHT_1)) != 0U)
     {
         send->target_yaw += 1.5708f;
     }
-    if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_2))
+    if ((released & (1U << REMOTE_KEY_SHOULDER_RIGHT_2)) != 0U)
     {
         send->target_yaw += 3.1416f;
     }
-    if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_3))
+    if ((released & (1U << REMOTE_KEY_SHOULDER_RIGHT_3)) != 0U)
     {  
         send->target_yaw -= 1.5708f;
     }
