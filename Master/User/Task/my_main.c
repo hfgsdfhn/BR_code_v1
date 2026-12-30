@@ -16,15 +16,15 @@
 #include "../Mechanism/Upper/arm_config.h"
 #include "../Mechanism/Upper/cup_config.h"
 
-m2006_t m2006_larm;
+rs_motor_t rs05_ucup;
 m2006_t m2006_ucup[1];
 m2006_t m2006_dcup[2];
 m3508_t m3508_dcup[1];
-rs00_t rs00_larm[2], rs00_rarm[2];
-rs05_t rs05_larm, rs05_rarm;
+m2006_t m2006_larm; 
+rs_motor_t rs01_rarm;
+rs_motor_t rs00_larm[2], rs00_rarm[2];
+rs_motor_t rs05_larm, rs05_rarm;
 j4310_t j4310_larm, j4310_rarm, j4310_ucup;
-rs05_t rs05_ucup;
-rs01_t rs01_rarm;
 
 volatile Error_Code g_error_code = ERROR_CODE_NONE; /* 与 ERROR_CODE_NONE 对应的控制或状态参数 */
 volatile const char *g_error_handler_file = NULL; /* 与 NULL 对应的控制或状态参数 */
@@ -82,25 +82,25 @@ void My_Init(void)
 
     M2006_Init(&m2006_ucup[0], &hfdcan3, 2U, -1);
     m2006_ucup[0].target = M2006_STARTUP_HOLD_DEG;
-    RS05_Init(&rs05_ucup, &hfdcan3, 7U, 1);
+    RS_Init(&rs05_ucup, RS_MODEL_05, &hfdcan3, 7U, 1);
     suction_target[ucup][1U] = 5.0f;
-    RS05_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f, 5.0f);
+    RS_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f, 5.0f);
     J4310_Init(&j4310_ucup, &hfdcan3, 6U, 0x16U, -1);
     suction_target[ucup][2U] = 0.0f;
     J4310_SetTargetMIT(&j4310_ucup, J4310_MODE_MIT, 0.0f, 0.0f);
     j4310_ucup.set_zero_position_request = 0U;
 
     M2006_Init(&m2006_larm, &hfdcan2, 1U, -1);
-    RS00_Init(&rs00_larm[0], &hfdcan2, 2U, 1);
-    RS00_Init(&rs00_larm[1], &hfdcan2, 3U, 1);
+    RS_Init(&rs00_larm[0], RS_MODEL_00, &hfdcan2, 2U, 1);
+    RS_Init(&rs00_larm[1], RS_MODEL_00, &hfdcan2, 3U, 1);
     J4310_Init(&j4310_larm, &hfdcan2, 4U, 4U, -1);
-    RS05_Init(&rs05_larm, &hfdcan2, 5U, 1);
+    RS_Init(&rs05_larm, RS_MODEL_05, &hfdcan2, 5U, 1);
 
-    RS01_Init(&rs01_rarm, &hfdcan3, 1U, -1);
-    RS00_Init(&rs00_rarm[0], &hfdcan3, 2U, -1);
-    RS00_Init(&rs00_rarm[1], &hfdcan3, 3U, -1);
+    RS_Init(&rs01_rarm, RS_MODEL_01, &hfdcan3, 1U, -1);
+    RS_Init(&rs00_rarm[0], RS_MODEL_00, &hfdcan3, 2U, -1);
+    RS_Init(&rs00_rarm[1], RS_MODEL_00, &hfdcan3, 3U, -1);
     J4310_Init(&j4310_rarm, &hfdcan3, 4U, 4U, 1);
-    RS05_Init(&rs05_rarm, &hfdcan3, 5U, 1);
+    RS_Init(&rs05_rarm, RS_MODEL_05, &hfdcan3, 5U, 1);
     configure_motor_gains();
     Status_InitGpio();
     Status_ApplyGpio();

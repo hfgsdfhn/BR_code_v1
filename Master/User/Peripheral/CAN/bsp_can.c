@@ -1,4 +1,4 @@
-
+﻿
 #include "bsp_can.h"
 
 #include <string.h>
@@ -402,6 +402,7 @@ static void BspCan_DrainFifo(FDCAN_HandleTypeDef *hfdcan,
         }
     }
 }
+
 void BspCan_OnFrame(const can_frame_t *frame)
 {
     if (frame == NULL)

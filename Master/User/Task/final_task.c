@@ -21,7 +21,7 @@ volatile float g_camera_sky_target_offset_cm[2][3] = {
     {-2.5f, 2.65f, 1.0f}
 }; /* 左右机械臂相机目标XYZ偏置，单位厘米 */
 
-volatile float g_camera_sky_ik_timeout_ms = 2500.0f; /* 相机目标IK到达超时时间，单位毫秒 */
+volatile float g_camera_sky_ik_timeout_ms = 2000.0f; /* 相机目标IK到达超时时间，单位毫秒 */
 volatile float g_camera_sky_z_descent_cm = 5.0f; /* 相机目标下降距离，单位厘米 */
 volatile float g_camera_sky_z_descent_speed_cm_s = 10.0f; /* 相机目标下降速度，单位厘米每秒 */
 volatile float g_camera_sky_z_descent_wait_ms = 1000.0f; /* 相机目标下降等待时间，单位毫秒 */
@@ -62,10 +62,6 @@ static uint32_t pd12_wait_deadline; /* PD12 流程当前等待动作的截止节
 static uint32_t pd15_wait_deadline; /* PD15 流程当前等待动作的截止节拍 */
 static uint32_t pd15_elbow_deadline;
 static uint8_t pd15_elbow_wait_active;
-static uint8_t pd15_valve_pulse_active; /* PD15 阀门脉冲输出是否正在进行 */
-static uint32_t pd15_valve_pulse_tick; /* PD15 阀门脉冲开始时刻 */
-static uint8_t pd15_pose3_staged; /* pd15_pose3d 阶段 */
-static uint32_t pd15_pose3_stage_tick; /* PD15 第三个机械臂姿态暂存时刻 */
 
 volatile uint8_t final_auto_selected_arm = ARM_LARM_INDEX; /* 自动流程当前选中的机械臂编号 */
 static uint8_t pa11_root_stage; /* PA11 根部关节往返动作阶段 */
@@ -299,10 +295,6 @@ static void Final_ResetAllAutoState(void)
     pd13_post_shoulder_lead_active = 0U;
     pd13_post_shoulder_lead_tick = 0U;
     Final_ResetOtherKeys(AUTO_KEY_NONE);
-    pd15_valve_pulse_active = 0U;
-    pd15_valve_pulse_tick = 0U;
-    pd15_pose3_staged = 0U;
-    pd15_pose3_stage_tick = 0U;
 }
 
 static void Final_ResetOtherKeys(uint8_t key)
@@ -482,12 +474,6 @@ static bool Final_ArmIKTargetReached(uint8_t arm)
     }
     return true;
 }
-
-static bool Final_RightArmIKTargetReached(void)
-{
-    return Final_ArmIKTargetReached(ARM_RARM_INDEX);
-}
-
 
 static void Final_ApplySelectedArmRoot(float degrees)
 {
@@ -736,8 +722,8 @@ static void Final_ProcessFirstFlow(void)
                         const float rotation_feedback = arm_feedback_angle[arm][ARM_JOINT_ROTATION];
                         if (!isfinite(rotation_feedback) || fabsf(rotation_feedback - rotation_target) > ARM_REACH_TOLERANCE_DEG)
                             continue;
-                        if (!Arm_AutoEnterIK(arm, final_camera_target[arm],
-                                             rotation_target + arm_feedback_angle[arm][ARM_JOINT_ROOT]))
+                        if (!isfinite(rotation_target + arm_feedback_angle[arm][ARM_JOINT_ROOT]) ||
+                            !Arm_AutoEnterIK(arm, final_camera_target[arm]))
                             continue;
                         final_rotation_ready[arm] = true;
                         float ik_timeout_ms = g_camera_sky_ik_timeout_ms;

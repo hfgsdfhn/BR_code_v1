@@ -1,10 +1,9 @@
 
 #ifndef SUCTION_CUP_H
 #define SUCTION_CUP_H /* 夹持或吸盘控制状态 */
-#include "../Driver/Motor/DJ_M2006/m2006.h"
-#include "../Driver/Motor/DJ_M3508/m3508.h"
+#include "../Driver/Motor/DJI_Motor/DJI_Motor.h"
 #include "../Driver/Motor/DM_J4310/j4310.h"
-#include "../Driver/Motor/RS_05/rs05.h"
+#include "../Driver/Motor/RS_Motor/RS_Motor.h"
 extern j4310_t j4310_ucup; /* 杯体机构执行器控制参数 */
 #include "../Peripheral/CAN/bsp_can.h"
 #include "STP-23L.h"
@@ -25,7 +24,7 @@ typedef enum
 } cup_action_t;
 
 extern m2006_t m2006_ucup[1]; /* 杯体机构执行器控制参数 */
-extern rs05_t rs05_ucup; /* 杯体机构执行器控制参数 */
+extern rs_motor_t rs05_ucup; /* 杯体机构执行器控制参数 */
 extern m2006_t m2006_dcup[2]; /* 杯体机构执行器控制参数 */
 extern m3508_t m3508_dcup[1]; /* 杯体机构执行器控制参数 */
 
@@ -41,7 +40,7 @@ extern volatile float pd13_stp_upper_stop_distance_cm; /* PD13 步进机构上�
 extern volatile float pd13_stp_lower_stop_distance_cm; /* PD13 步进机构下层停止距离 */
 
 
-#define CUP_REACH_TIMEOUT_MS 1500U /* 执行器轨迹规划时间 */
+#define CUP_REACH_TIMEOUT_MS 1200U /* 吸盘动作的到位超时，单位为毫秒。 */
 #define CUP_REACH_TOLERANCE_DEG 5.0f /* 杯体机构执行器控制参数 */
 
 typedef struct

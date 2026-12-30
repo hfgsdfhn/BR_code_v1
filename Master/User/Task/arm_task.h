@@ -62,13 +62,16 @@ void Arm_StartXarmPd13Pose4Only(void);
 uint8_t Arm_IsXarmPd13TransitionActive(void);
 void Arm_ApplyDualElbowPose(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
 void Arm_ApplySinglePose(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
+/* 单臂姿态只等待根部到腕部，反馈缺失时仅允许超时结束等待。 */
+bool Arm_SinglePoseReached(const volatile float feedback[ARM_JOINT_COUNT],
+                           const volatile float pose[ARM_JOINT_COUNT], uint32_t elapsed_ms);
 void Arm_ApplySinglePosePreserveRotation(uint8_t arm, const volatile float pose[ARM_JOINT_COUNT]);
 void Arm_ApplyDualPosePreserveRotation(const volatile float left_pose[ARM_JOINT_COUNT], const volatile float right_pose[ARM_JOINT_COUNT]);
 void Arm_ApplyDualPoseRotation(float left_rotation, float right_rotation);
 
 bool Arm_ApplyJointTargetDegrees(uint8_t arm, arm_joint_t joint, float degrees);
 
-bool Arm_AutoEnterIK(uint8_t arm, const float target_cm[3], float rotation_base_deg);
+bool Arm_AutoEnterIK(uint8_t arm, const float target_cm[3]);
 void Arm_AutoExitIK(uint8_t arm);
 void Arm_AutoSetIKJog(uint8_t arm, uint8_t positive_axes, uint8_t negative_axes);
 void Arm_AutoSetIKVertical(uint8_t arm, bool enable);
@@ -83,6 +86,6 @@ bool Arm_TxQueueInit(void);
 
 #define ARM_STAGED_SHOULDER_LEAD_MS 200U /* 机械臂对应关节控制参数 */
 #define ARM_PD13_SHOULDER_LEAD_MS 500U /* 机械臂对应关节控制参数 */
-#define ARM_POSE_REACH_TIMEOUT_MS 1500U /* 机械臂预设姿态关节角数组 */
+#define ARM_POSE_REACH_TIMEOUT_MS 1000U /* 机械臂预设姿态及过温回收的到位超时，单位为毫秒。 */
 
 #endif

@@ -245,7 +245,7 @@ void SuctionCup_OnFrame(const can_frame_t *frame)
     if (frame == NULL)
         return;
 
-    if (RS05_OnFrame(&rs05_ucup, frame))
+    if (RS_OnFrame(&rs05_ucup, frame))
     {
         suction_feedback_angle[ucup][1U] = rs05_ucup.position * ARM_RAD_TO_DEG;
         return;
@@ -1117,6 +1117,17 @@ static void SuctionCup_ProcessRemote(const send_to_cup_t *status)
     previous_keys = keys;
 }
 
+/* 上电等待首帧时保留回零请求，关闭使能或运行中掉线仍立即停止。 */
+static void Cup_SetDownPosition(dji_motor_t *motor, float degrees)
+{
+    if (cup_drive_allowed && motor->startup_zero_calibrating && !motor->received)
+        return;
+    if (cup_drive_allowed && motor->feedback_online)
+        DJI_SetTargetDeferred(motor, DJI_MODE_POSITION, degrees);
+    else
+        DJI_SetTargetDeferred(motor, DJI_MODE_STOP, 0.0f);
+}
+
 void SuctionCup_Service(void)
 {
     unsigned i;
@@ -1162,18 +1173,16 @@ void SuctionCup_Service(void)
             M2006_SetTargetDeferred(&m2006_ucup[0],
                                     motors_enabled ? M2006_MODE_POSITION : M2006_MODE_STOP,
                                     motors_enabled ? suction_target[ucup][0U] : 0.0f);
-        bool down_ready = m2006_dcup[0].feedback_online; /* feedback_online 反馈值 */
         if (!stp23l_drive_speed[1U])
-            M2006_SetTargetDeferred(&m2006_dcup[0], (cup_drive_allowed && down_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
-                                    (cup_drive_allowed && down_ready) ? suction_target[dcup][0U] : 0.0f);
+            Cup_SetDownPosition(&m2006_dcup[0], suction_target[dcup][0U]);
     }
     {
         float rotation_target = suction_target[ucup][1U]; /* 按执行器和关节索引存储的目标值 */
         bool rotation_ready = rs05_ucup.feedback_valid;
         rs05_ucup.trajectory_time_s =
             (fabsf(rotation_target - suction_feedback_angle[ucup][1U]) > 90.0f)
-                ? BR_EL05_UCUP_ROTATION_TRAJECTORY_TIME_S
-                : BR_EL05_UCUP_TRAJECTORY_TIME_S;
+                ? cup_trajectory.el05_ucup_rotation_time_s
+                : cup_trajectory.el05_ucup_time_s;
         {
             static uint8_t previous_rs05_control_parameter;
 
@@ -1187,35 +1196,31 @@ void SuctionCup_Service(void)
 
             if (!motors_enabled)
             {
-                RS05_SetTargetBasic(&rs05_ucup, RS_MODE_STOP, 0.0f);
+                RS_SetTargetBasic(&rs05_ucup, RS_MODE_STOP, 0.0f);
             }
             else if ((rs05_ucup_control_parameter == 1U) ||
                 (rs05_ucup_control_parameter == 2U))
             {
-                RS05_SetTargetBasic(&rs05_ucup, RS_MODE_DAMPING, 0.0f);
+                RS_SetTargetBasic(&rs05_ucup, RS_MODE_DAMPING, 0.0f);
             }
             else
             {
-                RS05_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f,
+                RS_SetTargetMIT(&rs05_ucup, RS_MODE_MIT, 0.0f,
                                   (motors_enabled && rotation_ready) ? rotation_target : 0.0f);
             }
         }
-        RS05_Service(&rs05_ucup);
+        RS_Service(&rs05_ucup);
     }
     {
         float down_rotation_target = suction_target[dcup][1U]; /* 按执行器和关节索引存储的目标值 */
-        bool down_ready = m2006_dcup[1].feedback_online; /* feedback_online 反馈值 */
 
         m2006_dcup[1].trajectory_time_s =
             (fabsf(down_rotation_target - suction_feedback_angle[dcup][1U]) > 90.0f)
-                ? BR_M2006_CUP1_ROTATION_TRAJECTORY_TIME_S
-                : BR_M2006_CUP1_TRAJECTORY_TIME_S;
-        M2006_SetTargetDeferred(&m2006_dcup[1], (cup_drive_allowed && down_ready) ? M2006_MODE_POSITION : M2006_MODE_STOP,
-                                (cup_drive_allowed && down_ready) ? down_rotation_target : 0.0f);
+                ? cup_trajectory.m2006_cup1_rotation_time_s
+                : cup_trajectory.m2006_cup1_time_s;
+        Cup_SetDownPosition(&m2006_dcup[1], down_rotation_target);
     }
-        M3508_SetTargetDeferred(&m3508_dcup[0],
-                            (cup_drive_allowed && m3508_dcup[0].feedback_online) ? M3508_MODE_POSITION : M3508_MODE_STOP,
-                            (cup_drive_allowed && m3508_dcup[0].feedback_online) ? suction_target[dcup][2U] : 0.0f);
+    Cup_SetDownPosition(&m3508_dcup[0], suction_target[dcup][2U]);
 
     {
         static uint8_t previous_j4310_control_parameter;

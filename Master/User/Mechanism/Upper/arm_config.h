@@ -1,10 +1,8 @@
-
 #ifndef BR_ARM_CONFIG_H
-#define BR_ARM_CONFIG_H /* 该宏的机构控制配置 */
+#define BR_ARM_CONFIG_H
+#include <stdint.h>
 #include "../../Driver/Motor/DM_J4310/j4310.h"
-#include "../../Driver/Motor/RS_00/rs00.h"
-#include "../../Driver/Motor/RS_01/rs01.h"
-#include "../../Driver/Motor/RS_05/rs05.h"
+#include "../../Driver/Motor/RS_Motor/RS_Motor.h"
 
 #define ARM_LARM_INDEX 0U /* 左机械臂索引 */
 #define ARM_RARM_INDEX 1U /* 右机械臂索引 */
@@ -23,103 +21,142 @@ static const float arm_joint_max_deg[2][ARM_JOINT_COUNT] = /* 按左右机械臂
     {100.0f, 155.0f, 180.0f, 130.0f, 275.0f}
 };
 
-#define BR_ROOT_M2006_TRAJECTORY_TIME_S 1.5f /* 根部 M2006 轨迹规划时间 */
-#define BR_ROOT_RS01_TRAJECTORY_TIME_S 0.5f /* 根部 RS01 轨迹规划时间 */
-#define BR_BIG_ARM_RS00_TRAJECTORY_TIME_S 1.5f /* 大臂 RS00 轨迹规划时间 */
-#define BR_SMALL_ARM_RS00_TRAJECTORY_TIME_S 1.0f /* 小臂 RS00 轨迹规划时间 */
-#define BR_J4310_TRAJECTORY_TIME_S 0.5f /* J4310 轨迹规划时间 */
-#define BR_RS05_TRAJECTORY_TIME_S 0.0f /* RS05 轨迹规划时间 */
-
-#define IK_ROOT_M2006_TRAJECTORY_TIME_S 1.5f /* 根部 M2006 轨迹规划时间 */
-#define IK_ROOT_RS01_TRAJECTORY_TIME_S 1.0f /* 根部 RS01 轨迹规划时间 */
-#define IK_BIG_ARM_RS00_TRAJECTORY_TIME_S 2.0f /* 大臂 RS00 轨迹规划时间 */
-#define IK_SMALL_ARM_RS00_TRAJECTORY_TIME_S 1.5f /* 小臂 RS00 轨迹规划时间 */
-#define IK_J4310_TRAJECTORY_TIME_S 1.0f /* J4310 轨迹规划时间 */
-#define IK_RS05_TRAJECTORY_TIME_S 0.0f /* RS05 轨迹规划时间 */
-
-#define BR_ROOT_RS01_KP 500.0f /* 根部 RS01 MIT KP 增益 */
-#define BR_ROOT_RS01_KD 5.0f /* 根部 RS01 MIT KD 增益 */
-#define BR_SHOULDER_KP 100.0f /* 肩部关节 MIT KP 增益 */
-#define BR_SHOULDER_KD 5.0f /* 肩部关节 MIT KD 增益 */
-#define BR_ELBOW_KP 100.0f /* 肘部关节 MIT KP 增益 */
-#define BR_ELBOW_KD 5.0f /* 肘部关节 MIT KD 增益 */
-#define BR_WRIST_KP 60.0f /* 腕部关节 MIT KP 增益 */
-#define BR_WRIST_KD 1.5f /* 腕部关节 MIT KD 增益 */
-#define BR_ROTATION_KP 50.0f /* 旋转关节 MIT KP 增益 */
-#define BR_ROTATION_KD 5.0f /* 旋转关节 MIT KD 增益 */
-#define BR_ROOT_M2006_POSITION_KP 70.247779608f /* 根部 M2006 位置环 KP 增益 */
-#define BR_ROOT_M2006_POSITION_KI 100.359877560f /* 根部 M2006 位置环 KI 增益 */
-#define BR_ROOT_M2006_POSITION_KD 0.0f /* 根部 M2006 位置环 KD 增益 */
-#define BR_ROOT_M2006_SPEED_KP 2.5f /* 根部 M2006 速度环 KP 增益 */
-#define BR_ROOT_M2006_SPEED_KI 5.0f /* 根部 M2006 速度环 KI 增益 */
-#define BR_ROOT_M2006_SPEED_KD 0.00f /* 根部 M2006 速度环 KD 增益 */
-
-
-extern volatile float br_root_m2006_trajectory_time_s; /* 执行器轨迹规划时间 */
-extern volatile float br_root_rs01_trajectory_time_s; /* 执行器轨迹规划时间 */
-extern volatile float br_big_arm_rs00_trajectory_time_s; /* 执行器轨迹规划时间 */
-extern volatile float br_small_arm_rs00_trajectory_time_s; /* 执行器轨迹规划时间 */
-extern volatile float br_j4310_trajectory_time_s; /* 执行器轨迹规划时间 */
-extern volatile float br_rs05_trajectory_time_s; /* 执行器轨迹规划时间 */
-extern volatile float br_shoulder_kp; /* 对应执行器 PID 控制增益 */
-extern volatile float br_shoulder_kd; /* 对应执行器 PID 控制增益 */
-extern volatile float br_elbow_kp; /* 对应执行器 PID 控制增益 */
-extern volatile float br_elbow_kd; /* 对应执行器 PID 控制增益 */
-extern volatile float br_wrist_kp; /* 对应执行器 PID 控制增益 */
-extern volatile float br_wrist_kd; /* 对应执行器 PID 控制增益 */
-extern volatile float br_rotation_kp; /* 对应执行器 PID 控制增益 */
-extern volatile float br_rotation_kd; /* 对应执行器 PID 控制增益 */
-extern volatile float br_root_rs01_kp; /* 对应执行器 PID 控制增益 */
-extern volatile float br_root_rs01_kd; /* 对应执行器 PID 控制增益 */
-extern volatile float br_root_m2006_position_kp; /* 对应执行器 PID 控制增益 */
-extern volatile float br_root_m2006_position_ki; /* 对应执行器 PID 控制增益 */
-extern volatile float br_root_m2006_position_kd; /* 对应执行器 PID 控制增益 */
-extern volatile float br_root_m2006_speed_kp; /* 执行器速度参数 */
-extern volatile float br_root_m2006_speed_ki; /* 执行器速度参数 */
-extern volatile float br_root_m2006_speed_kd; /* 执行器速度参数 */
-extern volatile uint8_t arm_motor_gain_enable[2][ARM_GAIN_JOINT_COUNT]; /* 左右机械臂各关节增益开关 */
-#define BR_LEFT_ROOT_JOINT_PER_OUTPUT 1.0f /* 左臂根部关节输出角度换算比例 */
-
-#define BR_LEFT_ROOT_START_RAD 0.0f /* 左臂根部 M2006 启动零位角度 */
-
-#define BR_LEFT_ROOT_NM_PER_A 0.0f /* 左臂根部 M2006 电流到力矩换算系数 */
-
-extern rs00_t rs00_larm[2], rs00_rarm[2]; /* 机械臂对应关节控制参数 */
-extern rs05_t rs05_larm, rs05_rarm; /* 机械臂对应关节控制参数 */
-extern j4310_t j4310_larm, j4310_rarm; /* 机械臂对应关节控制参数 */
-extern rs01_t rs01_rarm; /* 机械臂对应关节控制参数 */
-
-static inline void configure_motor_gains(void)
+typedef struct
 {
-    float left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][0] != 0U ? 1.0f : 0.0f;
-    float right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][0] != 0U ? 1.0f : 0.0f;
-    rs01_rarm.mit_kp = br_root_rs01_kp * right_gain;
-    rs01_rarm.mit_kd = br_root_rs01_kd * right_gain;
+    float root_rs01_kp;
+    float root_rs01_kd;
+    float shoulder_kp;
+    float shoulder_kd;
+    float elbow_kp;
+    float elbow_kd;
+    float wrist_kp;
+    float wrist_kd;
+    float rotation_kp;
+    float rotation_kd;
+    float root_m2006_position_kp;
+    float root_m2006_position_ki;
+    float root_m2006_position_kd;
+    float root_m2006_speed_kp;
+    float root_m2006_speed_ki;
+    float root_m2006_speed_kd;
+    float shoulder_damping_kd;
+    float elbow_damping_kd;
+    uint8_t gain_enable[2][ARM_GAIN_JOINT_COUNT];
+} arm_pid_t;
 
-    left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][1] != 0U ? 1.0f : 0.0f;
-    right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][1] != 0U ? 1.0f : 0.0f;
-    rs00_larm[0].mit_kp = br_shoulder_kp * left_gain;
-    rs00_larm[0].mit_kd = br_shoulder_kd * left_gain;
-    rs00_rarm[0].mit_kp = br_shoulder_kp * right_gain;
-    rs00_rarm[0].mit_kd = br_shoulder_kd * right_gain;
+/* 每个关节的五次轨迹时间，单位为秒。 */
+typedef struct
+{
+    float root_m2006_time_s;
+    float root_rs01_time_s;
+    float big_arm_rs00_time_s;
+    float small_arm_rs00_time_s;
+    float j4310_time_s;
+    float rs05_time_s;
+} arm_trajectory_times_t;
 
-    left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][2] != 0U ? 1.0f : 0.0f;
-    right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][2] != 0U ? 1.0f : 0.0f;
-    rs00_larm[1].mit_kp = br_elbow_kp * left_gain;
-    rs00_larm[1].mit_kd = br_elbow_kd * left_gain;
-    rs00_rarm[1].mit_kp = br_elbow_kp * right_gain;
-    rs00_rarm[1].mit_kd = br_elbow_kd * right_gain;
+typedef struct
+{
+    arm_trajectory_times_t normal;
+    arm_trajectory_times_t pd13_return;
+} arm_trajectory_t;
 
-    left_gain = arm_motor_gain_enable[ARM_LARM_INDEX][3] != 0U ? 1.0f : 0.0f;
-    right_gain = arm_motor_gain_enable[ARM_RARM_INDEX][3] != 0U ? 1.0f : 0.0f;
-    j4310_larm.mit_kp = br_wrist_kp * left_gain;
-    j4310_larm.mit_kd = br_wrist_kd * left_gain;
-    j4310_rarm.mit_kp = br_wrist_kp * right_gain;
-    j4310_rarm.mit_kd = br_wrist_kd * right_gain;
-    rs05_larm.mit_kp = br_rotation_kp;
-    rs05_larm.mit_kd = br_rotation_kd;
-    rs05_rarm.mit_kp = br_rotation_kp;
-    rs05_rarm.mit_kd = br_rotation_kd;
-}
+/* 每臂独立启用，四个关节的手动力矩单位均为牛米。 */
+typedef struct
+{
+    uint8_t enable;
+    float shoulder_tau_nm;
+    float elbow_tau_nm;
+    float wrist_tau_nm;
+    float rotation_tau_nm;
+} arm_manual_tau_t;
+
+/* 仅在机械臂控制模块中分配存储，所有任务共享同一份参数。 */
+#ifdef UPPER_CONFIG_IMPLEMENTATION
+volatile arm_pid_t arm_pid =
+{
+    /* 右根部、肩、肘、腕和旋转关节的位置与速度增益。 */
+    .root_rs01_kp = 500.0f,
+    .root_rs01_kd = 5.0f,
+    .shoulder_kp = 100.0f,
+    .shoulder_kd = 5.0f,
+    .elbow_kp = 100.0f,
+    .elbow_kd = 5.0f,
+    .wrist_kp = 60.0f,
+    .wrist_kd = 1.5f,
+    .rotation_kp = 50.0f,
+    .rotation_kd = 5.0f,
+
+    /* 左根部电机的位置环和速度环增益。 */
+    .root_m2006_position_kp = 70.247779608f,
+    .root_m2006_position_ki = 100.359877560f,
+    .root_m2006_position_kd = 0.0f,
+    .root_m2006_speed_kp = 2.5f,
+    .root_m2006_speed_ki = 5.0f,
+    .root_m2006_speed_kd = 0.00f,
+
+    /* 上电绑定时设置肩、肘关节的阻尼增益。 */
+    .shoulder_damping_kd = 2.0f,
+    .elbow_damping_kd = 4.0f,
+
+    /* 两行依次对应左右臂，列顺序为根部、肩、肘、腕。 */
+    .gain_enable = {{1U, 1U, 1U, 1U}, {1U, 1U, 1U, 1U}},
+};
+
+volatile arm_trajectory_t arm_trajectory =
+{
+    /* 常规动作。 */
+    .normal = {
+        .root_m2006_time_s = 1.5f,
+        .root_rs01_time_s = 0.5f,
+        .big_arm_rs00_time_s = 1.5f,
+        .small_arm_rs00_time_s = 1.0f,
+        .j4310_time_s = 0.5f,
+        .rs05_time_s = 0.0f,
+    },
+    /* PD13 回程。 */
+    .pd13_return = {
+        .root_m2006_time_s = 1.5f,
+        .root_rs01_time_s = 1.0f,
+        .big_arm_rs00_time_s = 2.0f,
+        .small_arm_rs00_time_s = 1.5f,
+        .j4310_time_s = 1.0f,
+        .rs05_time_s = 0.0f,
+    },
+};
+
+/* 上电默认关闭手动覆盖，各关节力矩初始化为零。 */
+volatile arm_manual_tau_t arm_manual_tau[2] =
+{
+    /* 左机械臂 */
+    {
+        .enable = 0U,
+        .shoulder_tau_nm = 0.0f,
+        .elbow_tau_nm = 0.0f,
+        .wrist_tau_nm = 0.0f,
+        .rotation_tau_nm = 0.0f,
+    },
+
+    /* 右机械臂 */
+    {
+        .enable = 0U,
+        .shoulder_tau_nm = 0.0f,
+        .elbow_tau_nm = 0.0f,
+        .wrist_tau_nm = 0.0f,
+        .rotation_tau_nm = 0.0f,
+    },
+};
+#else
+extern volatile arm_pid_t arm_pid;
+extern volatile arm_trajectory_t arm_trajectory;
+extern volatile arm_manual_tau_t arm_manual_tau[2];
+#endif
+
+extern rs_motor_t rs00_larm[2], rs00_rarm[2]; /* 机械臂对应关节控制参数 */
+extern rs_motor_t rs05_larm, rs05_rarm; /* 机械臂对应关节控制参数 */
+extern j4310_t j4310_larm, j4310_rarm; /* 机械臂对应关节控制参数 */
+extern rs_motor_t rs01_rarm; /* 机械臂对应关节控制参数 */
+
+void configure_motor_gains(void);
 
 #endif
