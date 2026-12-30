@@ -153,11 +153,10 @@ static void Status_ReadAll(void)
     pc3_low_mode = (common.remote.switch_state & (1U << 5U)) != 0U;
     common.chassis_ctrl.current_yaw = g_imu.euler.yaw / CHASSIS_RAD_TO_DEG;
     motor_to_world_speed(&DJI_Board_FeedBack, &common);
-<<<<<<< HEAD
-    DatasetCapture_Poll(common.remote.switch_state, (uint8_t)((common.remote.key[0] >> 4U) & 1U), common.chassis_ctrl.current_speed.vx, common.chassis_ctrl.current_speed.vy, common.chassis_ctrl.current_speed.vw);
-=======
-    DatasetCapture_Poll(&common.remote, common.current_speed.vx, common.current_speed.vy, common.current_speed.vw);
->>>>>>> 80c2513b4878872375724e909fc6eebc75f6a2d3
+    DatasetCapture_Poll(&common.remote,
+                        common.chassis_ctrl.current_speed.vx,
+                        common.chassis_ctrl.current_speed.vy,
+                        common.chassis_ctrl.current_speed.vw);
     if ((g_imu.update_count != 0U) && !planned_yaw_initialized)
     {
         common.chassis_ctrl.target_yaw = common.chassis_ctrl.current_yaw;

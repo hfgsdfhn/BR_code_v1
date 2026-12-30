@@ -12,12 +12,10 @@
 #include "pid.h"
 #include <stdlib.h>
  
-float leg_pos = 100.0f;
 pid_t yaw_pid;
 pid_t turn_pid;
 pid_t dt35_pid;
 pid_t M2006_pid;
-float persent = 0.0f;
 uint8_t l2_up_flag;
 uint8_t l2_down_flag;
 static uint8_t leg_up_flag;
@@ -82,14 +80,14 @@ void chassis_init()
     PathFollow_Init(&br_path[GO_L2_FAR],path_GO_L2_FAR,PATH_GO_L2_FAR_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[BACK_L2_NEAR],path_BACK_L2_NEAR,PATH_BACK_L2_NEAR_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[BACK_L2_FAR],path_BACK_L2_FAR,PATH_BACK_L2_FAR_SIZE, 0.05f,5.0f,1.2f,0.005f);
-    PathFollow_Init(&br_path[L2_N_Tian],&path_L2_N_Tian,L2_N_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
-    PathFollow_Init(&br_path[L2_F_Tian],&path_L2_F_Tian,L2_F_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
-    PathFollow_Init(&br_path[TO_L2_Tian],&path_TO_L2_Tian,TO_L2_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_N_Tian],path_L2_N_Tian,L2_N_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_F_Tian],path_L2_F_Tian,L2_F_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[TO_L2_Tian],path_TO_L2_Tian,TO_L2_TIAN_SIZE, 0.05f,5.0f,1.2f,0.005f);
     PathFollow_Init(&br_path[QIU_BACK],path_QIU_BACK,PATH_QIU_BACK_SIZE, 0.05f,5.0f,1.2f,0.005f);
-    PathFollow_Init(&br_path[L2_OPP_R],&path_L2_OPP_R,L2_OPP_R_SIZE, 0.05f,5.0f,1.2f,0.005f);
-    PathFollow_Init(&br_path[L2_OPP_L],&path_L2_OPP_L,L2_OPP_L_SIZE, 0.05f,5.0f,1.2f,0.005f);
-    PathFollow_Init(&br_path[L2_OPP_R_BACK],&path_L2_OPP_R_BACK,L2_OPP_R_BACK_SIZE, 0.05f,5.0f,1.2f,0.005f);
-    PathFollow_Init(&br_path[L2_OPP_L_BACK],&path_L2_OPP_L_BACK,L2_OPP_L_BACK_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_OPP_R],path_L2_OPP_R,L2_OPP_R_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_OPP_L],path_L2_OPP_L,L2_OPP_L_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_OPP_R_BACK],path_L2_OPP_R_BACK,L2_OPP_R_BACK_SIZE, 0.05f,5.0f,1.2f,0.005f);
+    PathFollow_Init(&br_path[L2_OPP_L_BACK],path_L2_OPP_L_BACK,L2_OPP_L_BACK_SIZE, 0.05f,5.0f,1.2f,0.005f);
 }
 
 float Angle_Error(float target, float current)
@@ -184,6 +182,11 @@ void joy_to_mps(chassis_ctrl_t *ctrl, const remote_t *input)    //速度计算
 
 void key_to_chassis(chassis_ctrl_t *ctrl, const remote_t *input)
 {
+    static float persent;
+    static uint16_t previous_held;
+    uint16_t held = 0U;
+    uint16_t released;
+    remote_key_id_t key_id;
     uint8_t pe0_pressed;
     uint8_t pe1_pressed;
 
@@ -192,9 +195,18 @@ void key_to_chassis(chassis_ctrl_t *ctrl, const remote_t *input)
         return;
     }
 
-    pe0_pressed = (uint8_t)(((input->key[1] & (1U << 7)) != 0U) ||
+    for (key_id = REMOTE_KEY_PE0; key_id < REMOTE_KEY_COUNT; ++key_id)
+    {
+        if (Remote_KeyHeld(input, key_id) != 0U)
+        {
+            held |= (uint16_t)(1U << key_id);
+        }
+    }
+    released = Remote_Released(&previous_held, held, input->online);
+
+    pe0_pressed = (uint8_t)(((held & (1U << REMOTE_KEY_PE0)) != 0U) ||
                             final_pe0_hold != 0U);
-    pe1_pressed = (uint8_t)(((input->key[1] & (1U << 6)) != 0U) ||
+    pe1_pressed = (uint8_t)(((held & (1U << REMOTE_KEY_PE1)) != 0U) ||
                             final_pe1_hold != 0U);
     if (pe0_pressed == pe1_pressed)
     {
@@ -230,8 +242,8 @@ void key_to_chassis(chassis_ctrl_t *ctrl, const remote_t *input)
         chassis_emmergency_stop = !chassis_emmergency_stop;
     }
 
-    send->chassis_emmergency_stop = chassis_emmergency_stop;
-    if (key_is_pressed(REMOTE_KEY_PE2))
+    ctrl->chassis_emmergency_stop = chassis_emmergency_stop;
+    if ((held & (1U << REMOTE_KEY_PE2)) != 0U)
     {
         l2_down_flag = 1;
     }
