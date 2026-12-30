@@ -37,7 +37,7 @@
           <bCustSvd>0</bCustSvd>
           <UseEnv>0</UseEnv>
           <BinPath></BinPath>
-          <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/DJ_M2006;../User/Driver/Motor/DJ_M3508;../User/Driver/Motor/DM_J4310;../User/Driver/Motor/RS_00;../User/Driver/Motor/RS_01;../User/Driver/Motor/RS_05;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Robot;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet</IncludePath>
+          <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/RS_Motor;../User/Driver/Motor/DJI_Motor;../User/Driver/Motor/DM_J4310;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet</IncludePath>
           <LibPath></LibPath>
           <RegisterFilePath></RegisterFilePath>
           <DBRegisterFilePath></DBRegisterFilePath>
@@ -340,7 +340,7 @@
               <MiscControls>-fno-finite-math-only</MiscControls>
               <Define>USE_PWR_LDO_SUPPLY,USE_HAL_DRIVER,STM32H723xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/DJ_M2006;../User/Driver/Motor/DJ_M3508;../User/Driver/Motor/DM_J4310;../User/Driver/Motor/RS_00;../User/Driver/Motor/RS_01;../User/Driver/Motor/RS_05;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Robot;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/RS_Motor;../User/Driver/Motor/DJI_Motor;../User/Driver/Motor/DM_J4310;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -358,7 +358,7 @@
               <MiscControls></MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/DJ_M2006;../User/Driver/Motor/DJ_M3508;../User/Driver/Motor/DM_J4310;../User/Driver/Motor/RS_00;../User/Driver/Motor/RS_01;../User/Driver/Motor/RS_05;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Robot;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../Drivers/CMSIS/DSP/Include;../Drivers/CMSIS/RTOS2/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1;../User/Algorithm/PID;../User/Algorithm;../User/Algorithm/Gravity;../User/Algorithm/Quintic;../User/Algorithm/Trapezoid;../User/Algorithm/c_bridge;../User/Algorithm/qpOASES/include;../User/Communication;../User/Driver;../User/Driver/Verison;../User/Driver/Motor;../User/Driver/Motor/RS_Motor;../User/Driver/Motor/DJI_Motor;../User/Driver/Motor/DM_J4310;../User/Peripheral/CAN;../User/Peripheral/UART;../User/Peripheral/Encoder;../User/Peripheral/Flash;../User/Mechanism/Upper;../User/Mechanism/Chassis;../User/Task;../User/App;../User/Communication/ethernet</IncludePath>
             </VariousControls>
           </Aads>
           <LDads>
@@ -1099,24 +1099,14 @@
           <GroupName>Driver</GroupName>
           <Files>
             <File>
-              <FileName>m2006.c</FileName>
+              <FileName>DJI_Motor.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\User\Driver\Motor\DJ_M2006\m2006.c</FilePath>
+              <FilePath>..\User\Driver\Motor\DJI_Motor\DJI_Motor.c</FilePath>
             </File>
             <File>
-              <FileName>m2006.h</FileName>
+              <FileName>DJI_Motor.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\User\Driver\Motor\DJ_M2006\m2006.h</FilePath>
-            </File>
-            <File>
-              <FileName>m3508.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\User\Driver\Motor\DJ_M3508\m3508.c</FilePath>
-            </File>
-            <File>
-              <FileName>m3508.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\User\Driver\Motor\DJ_M3508\m3508.h</FilePath>
+              <FilePath>..\User\Driver\Motor\DJI_Motor\DJI_Motor.h</FilePath>
             </File>
             <File>
               <FileName>j4310.c</FileName>
@@ -1134,34 +1124,24 @@
               <FilePath>..\User\Driver\Motor\DM_J4310\j4310.h</FilePath>
             </File>
             <File>
-              <FileName>rs00.c</FileName>
+              <FileName>RS_Motor.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\User\Driver\Motor\RS_00\rs00.c</FilePath>
+              <FilePath>..\User\Driver\Motor\RS_Motor\RS_Motor.c</FilePath>
             </File>
             <File>
-              <FileName>rs00.h</FileName>
+              <FileName>RS_Motor.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\User\Driver\Motor\RS_00\rs00.h</FilePath>
+              <FilePath>..\User\Driver\Motor\RS_Motor\RS_Motor.h</FilePath>
             </File>
             <File>
-              <FileName>rs05.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\User\Driver\Motor\RS_05\rs05.c</FilePath>
-            </File>
-            <File>
-              <FileName>rs05.h</FileName>
+              <FileName>motor_math.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\User\Driver\Motor\RS_05\rs05.h</FilePath>
+              <FilePath>..\User\Driver\Motor\motor_math.h</FilePath>
             </File>
             <File>
-              <FileName>rs01.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\User\Driver\Motor\RS_01\rs01.c</FilePath>
-            </File>
-            <File>
-              <FileName>rs01.h</FileName>
+              <FileName>motor_motion.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\User\Driver\Motor\RS_01\rs01.h</FilePath>
+              <FilePath>..\User\Driver\Motor\motor_motion.h</FilePath>
             </File>
             <File>
               <FileName>STP-23L.c</FileName>

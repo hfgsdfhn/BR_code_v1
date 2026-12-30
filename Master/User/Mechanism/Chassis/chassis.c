@@ -12,9 +12,6 @@
 #include "pid.h"
 #include <stdlib.h>
  
-#define use_imu 1
-
-#define CHASSIS_WHEEL_JOG_SPEED_MPS 0.5f
 float leg_pos = 100.0f;
 pid_t yaw_pid;
 pid_t turn_pid;
@@ -133,7 +130,7 @@ void joy_to_mps(chassis_ctrl_t *ctrl, const remote_t *input)    //速度计算
         target_vx = joystick_axis_to_unit(input->joy_x) * CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
         target_vy = joystick_axis_to_unit(input->joy_y) * CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow;
     }
-    if (use_imu)
+    if (CHASSIS_USE_IMU)
     {
         float target_yaw_step = 0.001f;
 
@@ -211,42 +208,43 @@ void key_to_chassis(chassis_ctrl_t *ctrl, const remote_t *input)
         ctrl->leg_wheel_speed = (pe1_pressed ? -CHASSIS_WHEEL_JOG_SPEED_MPS * persent : CHASSIS_WHEEL_JOG_SPEED_MPS * persent);
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE6))
+    if ((released & (1U << REMOTE_KEY_PE6)) != 0U)
     {
         l2_up_flag = 1;
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE3))
+    if ((held & (1U << REMOTE_KEY_PE3)) != 0U)
     {
         leg_up_flag = 1;
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE5) || final_pe5_trigger != 0U)
+    if ((held & (1U << REMOTE_KEY_PE5)) != 0U || final_pe5_trigger != 0U)
     {
         leg_down_flag = 1;       
         final_pe5_trigger = 0U;
     }
 
-    if (key_is_pressed(REMOTE_KEY_PE4))
+    /* 急停保持锁定，收到下一次有效松键后再切换。 */
+    if ((released & (1U << REMOTE_KEY_PE4)) != 0U)
     {
         chassis_emmergency_stop = !chassis_emmergency_stop;
     }
 
-    ctrl->chassis_emmergency_stop = chassis_emmergency_stop;
+    send->chassis_emmergency_stop = chassis_emmergency_stop;
     if (key_is_pressed(REMOTE_KEY_PE2))
     {
         l2_down_flag = 1;
     }
     
-    if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_1))
+    if ((released & (1U << REMOTE_KEY_SHOULDER_RIGHT_1)) != 0U)
     {
         ctrl->target_yaw += 1.5708f;
     }
-    if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_2))
+    if ((released & (1U << REMOTE_KEY_SHOULDER_RIGHT_2)) != 0U)
     {
         ctrl->target_yaw += 3.1416f;
     }
-    if (key_is_pressed(REMOTE_KEY_SHOULDER_RIGHT_3))
+    if ((released & (1U << REMOTE_KEY_SHOULDER_RIGHT_3)) != 0U)
     {  
         ctrl->target_yaw -= 1.5708f;
     }

@@ -1,55 +1,15 @@
-
 #include "j4310.h"
 
-#include "quintic_planner.h"
-#include "trapezoid_planner.h"
-#include <math.h>
+#include "../motor_motion.h"
+#include "../motor_math.h"
+#include <string.h>
 
 volatile float j4310_trajectory_max_speed_rad_s = 20.9440f;
 volatile float j4310_trajectory_max_acceleration_rad_s2 = 15.0f;
 
-
 volatile float j4310_speed_max_acceleration_rad_s2 = 15.0f;
 
-
-#include <string.h>
-
 extern volatile uint8_t arm_enable;
-
-static j4310_online_mit_state_t j4310_online_mit;
-static uint32_t j4310_feedback_sequence;
-static uint32_t j4310_online_feedback_sequence;
-
-static void J4310_SetTargetRadians(j4310_t *motor, float position_rad, float speed_rad_s, float kp, float kd,
-                                   float torque_nm);
-
-static float J4310_OnlineClamp(float value, float minimum, float maximum)
-{
-    if (value < minimum)
-    {
-        return minimum;
-    }
-    if (value > maximum)
-    {
-        return maximum;
-    }
-    return value;
-}
-
-static float J4310_OnlineApproach(float current, float target, float smoothing)
-{
-    return current + (target - current) * smoothing;
-}
-
-static float J4310_NormalizeAngle(float angle)
-{
-    angle = fmodf(angle + 0.5f * J4310_TWO_PI, J4310_TWO_PI);
-    if (angle < 0.0f)
-    {
-        angle += J4310_TWO_PI;
-    }
-    return angle - 0.5f * J4310_TWO_PI;
-}
 
 static bool J4310_IsFaultState(uint8_t state)
 {
@@ -57,159 +17,68 @@ static bool J4310_IsFaultState(uint8_t state)
            ((state >= 0x08U) && (state <= 0x0EU));
 }
 
-static void J4310_OnlineMitUpdate(const j4310_t *motor, float position_rad, float speed_rad_s, float kp, float kd,
-                                  float *applied_kp, float *applied_kd)
+static void J4310_InitFrame(const j4310_t *motor, can_frame_t *frame)
 {
-    float position_error;
-    float absolute_error;
-    float velocity_error;
-    float error_ratio;
-    float velocity_ratio;
-    float kp_scale;
-    float kd_scale;
-    float target_kp;
-    float target_kd;
-
-    if ((applied_kp == 0) || (applied_kd == 0))
-    {
-        return;
-    }
-    if ((kp != j4310_online_mit.base_kp) || (kd != j4310_online_mit.base_kd))
-    {
-        j4310_online_mit.base_kp = J4310_OnlineClamp(kp, 0.0f, 49.0f);
-        j4310_online_mit.base_kd = J4310_OnlineClamp(kd, 0.0f, 0.95f);
-        j4310_online_mit.applied_kp = j4310_online_mit.base_kp;
-        j4310_online_mit.applied_kd = j4310_online_mit.base_kd;
-        j4310_online_mit.previous_error = 0.0f;
-        j4310_online_mit.previous_abs_error = 0.0f;
-        j4310_online_mit.convergence_rate = 0.0f;
-        j4310_online_mit.started = false;
-    }
-    if (!j4310_online_mit.enabled || (j4310_online_feedback_sequence == j4310_feedback_sequence) ||
-        !motor->feedback.received)
-    {
-        *applied_kp = j4310_online_mit.applied_kp;
-        *applied_kd = j4310_online_mit.applied_kd;
-        return;
-    }
-
-    j4310_online_feedback_sequence = j4310_feedback_sequence;
-    position_error = position_rad - motor->feedback.position_rad;
-    absolute_error = fabsf(position_error);
-    velocity_error = speed_rad_s - motor->feedback.speed_rad_s;
-    if ((absolute_error <= 0.01745329252f) && (fabsf(motor->feedback.speed_rad_s) <= 0.10f))
-    {
-        j4310_online_mit.applied_kp = j4310_online_mit.base_kp;
-        j4310_online_mit.applied_kd = j4310_online_mit.base_kd;
-        j4310_online_mit.previous_error = position_error;
-        j4310_online_mit.previous_abs_error = absolute_error;
-        j4310_online_mit.convergence_rate = 0.0f;
-        j4310_online_mit.started = true;
-        *applied_kp = j4310_online_mit.applied_kp;
-        *applied_kd = j4310_online_mit.applied_kd;
-        return;
-    }
-
-    error_ratio = J4310_OnlineClamp((absolute_error - 0.01745329252f) / (0.17453292520f - 0.01745329252f), 0.0f, 1.0f);
-    velocity_ratio = J4310_OnlineClamp(fabsf(velocity_error) / 3.0f, 0.0f, 1.0f);
-    kp_scale = 1.0f + 0.30f * error_ratio;
-    kd_scale = 1.0f + 0.20f * (1.0f - error_ratio) + 0.25f * velocity_ratio;
-    if (j4310_online_mit.started)
-    {
-        float instantaneous_rate;
-
-        instantaneous_rate = (j4310_online_mit.previous_abs_error - absolute_error) / 0.001f;
-        j4310_online_mit.convergence_rate = 0.8f * j4310_online_mit.convergence_rate + 0.2f * instantaneous_rate;
-        if ((position_error * j4310_online_mit.previous_error) < 0.0f)
-        {
-            kp_scale *= 0.75f;
-            kd_scale *= 1.35f;
-        }
-        else if (j4310_online_mit.convergence_rate < -0.05f)
-        {
-            kp_scale *= 0.85f;
-            kd_scale *= 1.25f;
-        }
-        else if ((absolute_error > 0.01745329252f) && (fabsf(j4310_online_mit.convergence_rate) < 0.01f) &&
-                 (fabsf(motor->feedback.speed_rad_s) < 0.10f))
-        {
-            kp_scale *= 1.12f;
-        }
-    }
-    if ((absolute_error <= 0.01745329252f) && (fabsf(motor->feedback.speed_rad_s) > 0.10f))
-    {
-        kp_scale *= 0.85f;
-        kd_scale *= 1.15f;
-    }
-    kp_scale = J4310_OnlineClamp(kp_scale, 0.65f, 1.40f);
-    kd_scale = J4310_OnlineClamp(kd_scale, 0.80f, 1.80f);
-    target_kp = J4310_OnlineClamp(j4310_online_mit.base_kp * kp_scale, 0.0f, 49.0f);
-    target_kd = J4310_OnlineClamp(j4310_online_mit.base_kd * kd_scale, 0.0f, 0.95f);
-    j4310_online_mit.applied_kp = J4310_OnlineApproach(j4310_online_mit.applied_kp, target_kp, 0.20f);
-    j4310_online_mit.applied_kd = J4310_OnlineApproach(j4310_online_mit.applied_kd, target_kd, 0.20f);
-    j4310_online_mit.previous_error = position_error;
-    j4310_online_mit.previous_abs_error = absolute_error;
-    j4310_online_mit.started = true;
-    *applied_kp = j4310_online_mit.applied_kp;
-    *applied_kd = j4310_online_mit.applied_kd;
-}
-
-static uint16_t J4310_GetControlId(const j4310_t *motor)
-{
+    memset(frame, 0, sizeof(*frame));
+    frame->id_type = FDCAN_STANDARD_ID;
+    frame->hfdcan = motor->hcan;
+    frame->id = motor->motor_id;
     if (motor->mode == J4310_MODE_SPEED)
-    {
-        return motor->motor_id + 0x200U;
-    }
-    return motor->motor_id;
+        frame->id += J4310_SPEED_ID_OFFSET;
+    frame->length = 8U;
 }
 
-static float J4310_UintToFloat(uint16_t value,
-                               float min,
-                               float max,
-                               uint8_t bits)
+static float J4310_UintToFloat(uint16_t value, float min, float max, uint8_t bits)
 {
     return (float)value * (max - min) / (float)((1UL << bits) - 1UL) + min;
 }
 
-static uint16_t J4310_FloatToUint(float value,
-                                  float min,
-                                  float max,
-                                  uint8_t bits)
+static uint16_t J4310_FloatToUint(float value, float min, float max, uint8_t bits)
 {
-    if (value < min)
-    {
-        value = min;
-    }
-    else if (value > max)
-    {
-        value = max;
-    }
+    value = Motor_Clamp(value, min, max);
     return (uint16_t)((value - min) * (float)((1UL << bits) - 1UL) / (max - min));
 }
 
-static void J4310_BuildSpecial(const j4310_t *motor,
-                               uint8_t command,
-                               can_frame_t *frame)
+static void J4310_BuildSpecial(const j4310_t *motor, uint8_t command, can_frame_t *frame)
 {
-    memset(frame, 0, sizeof(*frame));
+    J4310_InitFrame(motor, frame);
     memset(frame->data, 0xFF, sizeof(frame->data));
-    frame->id_type = FDCAN_STANDARD_ID;
-    frame->hfdcan = motor->hcan;
-    frame->id = J4310_GetControlId(motor);
-    frame->length = 8U;
     frame->data[7] = command;
+}
+
+static void J4310_SendSpecial(const j4310_t *motor, uint8_t command)
+{
+    can_frame_t frame;
+    J4310_BuildSpecial(motor, command, &frame);
+    (void)BspCan_Send(&frame);
+}
+
+static float J4310_CurrentPosition(const j4310_t *motor)
+{
+    return motor->feedback.received ? motor->feedback.position_rad : motor->reference_position_rad;
+}
+
+static void J4310_CancelTrajectory(j4310_t *motor)
+{
+    motor->trajectory_pending = false;
+    motor->trajectory_active = false;
+}
+
+static void J4310_ApplyTarget(j4310_t *motor, float speed_rad_s)
+{
+    motor->reference_position_rad = motor->target_position_rad;
+    motor->reference_speed_rad_s = speed_rad_s;
+    J4310_CancelTrajectory(motor);
 }
 
 static void J4310_BeginPositionTrajectory(j4310_t *motor, uint32_t now)
 {
     quintic_plan_t plan;
-    float duration_ms;
     float speed_limit = j4310_trajectory_max_speed_rad_s;
     float acceleration_limit = j4310_trajectory_max_acceleration_rad_s2;
     float v0 = motor->feedback.received ? motor->feedback.speed_rad_s : 0.0f;
 
-    motor->trajectory_start_rad =
-        motor->feedback.received ? motor->feedback.position_rad : motor->reference_position_rad;
+    motor->trajectory_start_rad = J4310_CurrentPosition(motor);
 
     if (motor->recovery_trajectory)
     {
@@ -218,40 +87,29 @@ static void J4310_BeginPositionTrajectory(j4310_t *motor, uint32_t now)
     }
 
     Quintic_SetDefaultLimits(speed_limit, acceleration_limit, (float)J4310_TRAJECTORY_PERIOD_MS * 0.001f);
-    Quintic_Plan(&plan, motor->trajectory_start_rad, motor->target_position_rad, v0, Quintic_DefaultDuration(motor->target_position_rad - motor->trajectory_start_rad, v0, motor->trajectory_time_s));
+    Quintic_Plan(&plan, motor->trajectory_start_rad, motor->target_position_rad, v0,
+                 Quintic_DefaultDuration(motor->target_position_rad - motor->trajectory_start_rad,
+                                         v0, motor->trajectory_time_s));
     motor->trajectory_k0 = plan.k0;
     motor->trajectory_started_at = now;
-    duration_ms = plan.duration * 1000.0f;
-    if (duration_ms > 0.0f)
-    {
-        duration_ms = ceilf(duration_ms / (float)J4310_TRAJECTORY_PERIOD_MS) * (float)J4310_TRAJECTORY_PERIOD_MS;
-    }
-    motor->trajectory_duration_ms = (uint32_t)duration_ms;
-    motor->reference_position_rad = motor->trajectory_start_rad;
-    motor->reference_speed_rad_s = 0.0f;
+    motor->trajectory_duration_ms = Motor_DurationMs(plan.duration, J4310_TRAJECTORY_PERIOD_MS);
     motor->trajectory_pending = false;
-    motor->trajectory_active = motor->trajectory_duration_ms != 0U;
-    if (!motor->trajectory_active)
-    {
-        motor->reference_position_rad = motor->target_position_rad;
-        motor->reference_speed_rad_s = motor->target_speed_rad_s;
-    }
-    else
-    {
-        motor->reference_speed_rad_s = (motor->target_position_rad - motor->trajectory_start_rad) *
-                                       motor->trajectory_k0 / ((float)motor->trajectory_duration_ms * 0.001f);
-    }
+    /* 零时长轨迹也在本周期直接到达目标。 */
+    motor->trajectory_active = true;
 }
 
-static void J4310_SamplePositionTrajectory(j4310_t *motor, uint32_t now)
+static void J4310_ServicePositionTrajectory(j4310_t *motor, uint32_t now)
 {
     uint32_t elapsed_ms;
-    quintic_plan_t plan;
-
-    if (!motor->trajectory_active)
+    if (motor->trajectory_bypass)
     {
+        J4310_ApplyTarget(motor, 0.0f);
         return;
     }
+    if (motor->trajectory_pending)
+        J4310_BeginPositionTrajectory(motor, now);
+    if (!motor->trajectory_active)
+        return;
     elapsed_ms = now - motor->trajectory_started_at;
     if (elapsed_ms >= motor->trajectory_duration_ms)
     {
@@ -261,42 +119,16 @@ static void J4310_SamplePositionTrajectory(j4310_t *motor, uint32_t now)
         return;
     }
 
-    plan.start = motor->trajectory_start_rad;
-    plan.delta = motor->target_position_rad - motor->trajectory_start_rad;
-    plan.k0 = motor->trajectory_k0;
-    plan.duration = (float)motor->trajectory_duration_ms * 0.001f;
-    plan.v_scale = plan.delta / plan.duration;
-    Quintic_Sample(&plan, (float)elapsed_ms * 0.001f, &motor->reference_position_rad, &motor->reference_speed_rad_s,
-                   NULL);
-}
-
-static float J4310_StartupPositionRad(const j4310_t *motor)
-{
-    return (motor->motor_id == 6U) ? (J4310_UCUP_STARTUP_POSITION_DEG * J4310_DEG_TO_RAD) : 0.0f;
-}
-
-static void J4310_ServicePositionTrajectory(j4310_t *motor, uint32_t now)
-{
-    if (motor->trajectory_bypass)
-    {
-        motor->trajectory_pending = false;
-        motor->trajectory_active = false;
-        motor->reference_position_rad = motor->target_position_rad;
-        motor->reference_speed_rad_s = 0.0f;
-        return;
-    }
-    if (motor->trajectory_pending)
-        J4310_BeginPositionTrajectory(motor, now);
-    J4310_SamplePositionTrajectory(motor, now);
+    Motor_Sample(motor->trajectory_start_rad, motor->target_position_rad - motor->trajectory_start_rad,
+                 motor->trajectory_k0, motor->trajectory_duration_ms * 0.001f, elapsed_ms * 0.001f,
+                 &motor->reference_position_rad, &motor->reference_speed_rad_s, NULL);
 }
 
 HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
                              uint8_t motor_id, uint16_t master_id, int direction)
 {
     if (motor == NULL || hcan == NULL || motor_id == 0U || master_id == 0U)
-    {
         return HAL_ERROR;
-    }
     memset(motor, 0, sizeof(*motor));
     motor->mit_kp = J4310_MIT_POSITION_KP;
     motor->mit_kd = J4310_MIT_VELOCITY_KD;
@@ -306,15 +138,7 @@ HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
     motor->direction = (direction < 0) ? -1 : 1;
     motor->mode = (arm_enable != 0U) ? J4310_MODE_MIT : J4310_MODE_DAMPING;
     motor->startup_hold_pending = true;
-    {
-        can_frame_t frame;
-        J4310_BuildEnable(motor, &frame);
-        (void)BspCan_Send(&frame);
-    }
-    memset(&j4310_online_mit, 0, sizeof(j4310_online_mit));
-    j4310_online_mit.enabled = true;
-    j4310_feedback_sequence = 0U;
-    j4310_online_feedback_sequence = 0U;
+    J4310_SendSpecial(motor, J4310_ENABLE_COMMAND);
     return HAL_OK;
 }
 
@@ -323,8 +147,8 @@ void J4310_SetMode(j4310_t *motor, j4310_mode_t mode)
     motor->mode = mode;
 }
 
-void J4310_SetTargetMode(j4310_t *motor, j4310_mode_t mode, float target, float speed_rad_s, float kp, float kd,
-                         float torque_nm)
+void J4310_SetTargetMode(j4310_t *motor, j4310_mode_t mode, float target,
+                         float speed_rad_s, float kp, float kd, float torque_nm)
 {
     (void)speed_rad_s;
     (void)kp;
@@ -338,27 +162,17 @@ void J4310_SetTargetMode(j4310_t *motor, j4310_mode_t mode, float target, float 
 bool J4310_Stop(j4310_t *motor)
 {
     if (motor == NULL)
-    {
         return false;
-    }
 
     motor->mode = J4310_MODE_STOP;
-    motor->target_position_rad =
-        motor->feedback.received ? motor->feedback.position_rad : motor->reference_position_rad;
-    motor->reference_position_rad = motor->target_position_rad;
+    motor->target_position_rad = J4310_CurrentPosition(motor);
     motor->target_speed_rad_s = 0.0f;
-    motor->reference_speed_rad_s = 0.0f;
     motor->kp = 0.0f;
     motor->kd = 0.0f;
     motor->target_torque_nm = 0.0f;
-    motor->trajectory_pending = false;
-    motor->trajectory_active = false;
+    J4310_ApplyTarget(motor, 0.0f);
     motor->recovery_trajectory = false;
-    {
-        can_frame_t frame;
-        J4310_BuildDisable(motor, &frame);
-        (void)BspCan_Send(&frame);
-    }
+    J4310_SendSpecial(motor, J4310_DISABLE_COMMAND);
     return true;
 }
 
@@ -373,26 +187,19 @@ void J4310_GetPositionDegrees(const j4310_t *motor, volatile float *position_deg
 void J4310_RequestEnable(j4310_t *motor)
 {
     if (motor == NULL)
-    {
         return;
-    }
 
     motor->startup_hold_pending = true;
     motor->startup_enable_countdown = 0U;
     motor->feedback.received = false;
     motor->feedback.age_cycles = 0U;
-    j4310_online_mit.applied_kp = j4310_online_mit.base_kp;
-    j4310_online_mit.applied_kd = j4310_online_mit.base_kd;
-    j4310_online_mit.previous_error = 0.0f;
-    j4310_online_mit.previous_abs_error = 0.0f;
-    j4310_online_mit.convergence_rate = 0.0f;
-    j4310_online_mit.started = false;
-    j4310_online_feedback_sequence = j4310_feedback_sequence;
 }
 
-static void J4310_SetTargetRadians(j4310_t *motor, float position_rad, float speed_rad_s, float kp, float kd,
-                                   float torque_nm)
+void J4310_SetMitTarget(j4310_t *motor, float position_degrees, float speed_rad_s, float kp, float kd, float torque_nm)
 {
+    if (!motor)
+        return;
+    float position_rad = position_degrees * J4310_DEG_TO_RAD;
     bool position_changed = fabsf(motor->target_position_rad - position_rad) > J4310_TRAJECTORY_EPSILON_RAD;
     bool position_control_started = (motor->kp <= 0.0f) && (kp > 0.0f);
 
@@ -404,34 +211,15 @@ static void J4310_SetTargetRadians(j4310_t *motor, float position_rad, float spe
     motor->startup_hold_active = (kp > 0.0f);
     motor->recovery_trajectory = false;
     if (position_control_started)
-    {
         J4310_RequestEnable(motor);
-    }
     if (kp <= 0.0f)
     {
-        motor->reference_position_rad = position_rad;
-        motor->reference_speed_rad_s = speed_rad_s;
-        motor->trajectory_pending = false;
-        motor->trajectory_active = false;
+        J4310_ApplyTarget(motor, speed_rad_s);
     }
     else if (position_changed || position_control_started)
     {
         motor->trajectory_pending = true;
     }
-}
-
-void J4310_SetMitTarget(j4310_t *motor,
-                        float position_degrees,
-                        float speed_rad_s,
-                        float kp, float kd,
-                        float torque_nm)
-{
-    if (motor == NULL)
-    {
-        return;
-    }
-
-    J4310_SetTargetRadians(motor, position_degrees * J4310_DEG_TO_RAD, speed_rad_s, kp, kd, torque_nm);
 }
 
 void J4310_SetPositionDegrees(j4310_t *motor, float degrees, float kp, float kd, float torque_nm)
@@ -442,8 +230,29 @@ void J4310_SetPositionDegrees(j4310_t *motor, float degrees, float kp, float kd,
     J4310_SetTargetBasic(motor, J4310_MODE_POSITION, degrees);
 }
 
-bool J4310_OnFrame(j4310_t *motor,
-                   const can_frame_t *frame)
+static bool J4310_CanStartHold(const j4310_t *motor)
+{
+    return motor->startup_hold_pending && motor->feedback.state == J4310_STATE_ENABLED &&
+           motor->mode != J4310_MODE_DAMPING;
+}
+
+static void J4310_StartHold(j4310_t *motor)
+{
+    motor->mode = J4310_MODE_MIT;
+    motor->target_position_rad =
+        motor->motor_id == J4310_UCUP_ID ? J4310_UCUP_STARTUP_POSITION_DEG * J4310_DEG_TO_RAD : 0.0f;
+    motor->target_speed_rad_s = 0.0f;
+    motor->trajectory_start_rad = motor->feedback.position_rad;
+    motor->reference_position_rad = motor->feedback.position_rad;
+    motor->reference_speed_rad_s = motor->feedback.speed_rad_s;
+    motor->trajectory_pending = fabsf(motor->feedback.position_rad - motor->target_position_rad) > J4310_TRAJECTORY_EPSILON_RAD;
+    motor->trajectory_active = false;
+    motor->target_torque_nm = 0.0f;
+    motor->startup_hold_active = true;
+    motor->startup_hold_pending = false;
+}
+
+bool J4310_OnFrame(j4310_t *motor, const can_frame_t *frame)
 {
     uint16_t position;
     uint16_t speed;
@@ -454,17 +263,15 @@ bool J4310_OnFrame(j4310_t *motor,
     if ((motor == NULL) || (frame == NULL) || (frame->hfdcan != motor->hcan) ||
         (frame->id_type != FDCAN_STANDARD_ID) || (frame->id != motor->master_id) || (frame->length != 8U) ||
         ((frame->data[0] & 0x0FU) != motor->motor_id))
-    {
         return false;
-    }
 
-    position = ((uint16_t)frame->data[1] << 8U) | frame->data[2];
+    position = Motor_ReadBE16(&frame->data[1]);
     speed = ((uint16_t)frame->data[3] << 4U) | (frame->data[4] >> 4U);
     torque = ((uint16_t)(frame->data[4] & 0x0FU) << 8U) | frame->data[5];
     was_fault_active = motor->fault_active;
     motor->feedback.state = frame->data[0] >> 4U;
     raw_position_rad = motor->direction * J4310_UintToFloat(position, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
-    motor->feedback.position_rad = J4310_NormalizeAngle(raw_position_rad); /* 每帧反馈均归一化到 -π~π 后使用 */
+    motor->feedback.position_rad = Motor_NormalizeAngle(raw_position_rad, J4310_TWO_PI); /* 每帧反馈均归一化到 -π~π 后使用 */
     motor->position_tracking_valid = true;
     motor->last_raw_position_rad = raw_position_rad;
     motor->feedback.speed_rad_s = J4310_UintToFloat(speed, -J4310_SPEED_MAX, J4310_SPEED_MAX, 12U);
@@ -474,7 +281,6 @@ bool J4310_OnFrame(j4310_t *motor,
     motor->feedback.received = true;
     motor->feedback.age_cycles = 0U;
     motor->offline_latched = false;
-    j4310_feedback_sequence++;
 
     if (J4310_IsFaultState(motor->feedback.state))
     {
@@ -496,84 +302,40 @@ bool J4310_OnFrame(j4310_t *motor,
     }
     if (motor->fault_recovery_pending)
     {
-        if (motor->feedback.state == J4310_STATE_ENABLED)
-        {
-            motor->fault_recovery_pending = false;
-        }
-        else
-        {
+        if (motor->feedback.state != J4310_STATE_ENABLED)
             return true;
-        }
+        motor->fault_recovery_pending = false;
     }
-    if ((motor->feedback.state == 0U) && !motor->startup_hold_pending)
-    {
+    if (motor->feedback.state == 0U && !motor->startup_hold_pending)
         J4310_RequestEnable(motor);
-    }
-    if (motor->startup_hold_pending && (motor->feedback.state == J4310_STATE_ENABLED) &&
-        motor->mode != J4310_MODE_DAMPING)
+    if (J4310_CanStartHold(motor))
     {
-        /* 上吸盘上电后保持 MIT，并从当前反馈位置规划到 0 度启动位置。 */
-        motor->mode = J4310_MODE_MIT;
-        motor->target_position_rad = J4310_StartupPositionRad(motor);
-        motor->target_speed_rad_s = 0.0f;
-        motor->trajectory_start_rad = motor->feedback.position_rad;
-        motor->reference_position_rad = motor->feedback.position_rad;
-        motor->reference_speed_rad_s = motor->feedback.speed_rad_s;
-        motor->trajectory_pending = fabsf(motor->feedback.position_rad - motor->target_position_rad) > J4310_TRAJECTORY_EPSILON_RAD;
-        motor->trajectory_active = false;
-        motor->target_torque_nm = 0.0f;
-        motor->startup_hold_active = true;
+        J4310_StartHold(motor);
         motor->recovery_trajectory = false;
-        motor->startup_hold_pending = false;
     }
     return true;
 }
 
-void J4310_BuildEnable(const j4310_t *motor,
-                       can_frame_t *frame)
+void J4310_BuildEnable(const j4310_t *motor, can_frame_t *frame)
 {
     J4310_BuildSpecial(motor, J4310_ENABLE_COMMAND, frame);
 }
 
-void J4310_BuildDisable(const j4310_t *motor,
-                        can_frame_t *frame)
+void J4310_BuildDisable(const j4310_t *motor, can_frame_t *frame)
 {
     J4310_BuildSpecial(motor, J4310_DISABLE_COMMAND, frame);
 }
 
-void J4310_BuildMit(const j4310_t *motor,
-                    float position_rad,
-                    float speed_rad_s,
-                    float kp, float kd,
-                    float torque_nm,
-                    can_frame_t *frame)
+void J4310_BuildMit(const j4310_t *motor, float position_rad, float speed_rad_s,
+                    float kp, float kd, float torque_nm, can_frame_t *frame)
 {
-    float applied_kp;
-    float applied_kd;
-    float protocol_position_rad = position_rad;
-    uint16_t position;
-    uint16_t speed;
-    uint16_t kp_raw;
-    uint16_t kd_raw;
-    uint16_t torque;
+    uint16_t position = J4310_FloatToUint(position_rad, -J4310_POSITION_MAX, J4310_POSITION_MAX, 16U);
+    uint16_t speed = J4310_FloatToUint(speed_rad_s, -J4310_SPEED_MAX, J4310_SPEED_MAX, 12U);
+    uint16_t kp_raw = J4310_FloatToUint(kp, 0.0f, J4310_KP_MAX, 12U);
+    uint16_t kd_raw = J4310_FloatToUint(kd, 0.0f, J4310_KD_MAX, 12U);
+    uint16_t torque = J4310_FloatToUint(torque_nm, -J4310_TORQUE_MAX, J4310_TORQUE_MAX, 12U);
 
-    position = J4310_FloatToUint(protocol_position_rad, -J4310_POSITION_MAX, J4310_POSITION_MAX,
-                                 16U);
-    speed = J4310_FloatToUint(speed_rad_s, -J4310_SPEED_MAX, J4310_SPEED_MAX,
-                              12U);
-    kp_raw = J4310_FloatToUint(kp, 0.0f, J4310_KP_MAX, 12U);
-    kd_raw = J4310_FloatToUint(kd, 0.0f, J4310_KD_MAX, 12U);
-    torque = J4310_FloatToUint(torque_nm, -J4310_TORQUE_MAX, J4310_TORQUE_MAX,
-                               12U);
-
-    applied_kp = kp;
-    applied_kd = kd;
-    kp_raw = J4310_FloatToUint(applied_kp, 0.0f, J4310_KP_MAX, 12U);
-    kd_raw = J4310_FloatToUint(applied_kd, 0.0f, J4310_KD_MAX, 12U);
-    memset(frame, 0, sizeof(*frame));
-    frame->hfdcan = motor->hcan;
-    frame->id = J4310_GetControlId(motor);
-    frame->length = 8U;
+    J4310_InitFrame(motor, frame);
     frame->data[0] = (uint8_t)(position >> 8U);
     frame->data[1] = (uint8_t)position;
     frame->data[2] = (uint8_t)(speed >> 4U);
@@ -584,47 +346,44 @@ void J4310_BuildMit(const j4310_t *motor,
     frame->data[7] = (uint8_t)torque;
 }
 
-static float J4310_PlanSpeed(j4310_t *motor, float target, uint32_t now)
+static void J4310_BuildVelocity(j4310_t *motor, uint32_t now, can_frame_t *frame)
 {
-    float dt = motor->speed_planner_valid ? (float)(uint32_t)(now - motor->speed_planner_tick) * 0.001f : 0.0f;
-
-    if (!motor->speed_planner_valid || (dt > J4310_SPEED_PLANNER_RESEED_SEC))
-    {
-        Trapezoid_Reset(&motor->speed_planner, motor->feedback.speed_rad_s);
-        dt = 0.0f;
-    }
-    else if (dt > J4310_SPEED_PLANNER_MAX_DT_SEC)
-    {
-        dt = J4310_SPEED_PLANNER_MAX_DT_SEC;
-    }
-    motor->speed_planner_tick = now;
-    motor->speed_planner_valid = true;
-    motor->speed_planner.a_acc = j4310_speed_max_acceleration_rad_s2;
-    motor->speed_planner.a_dec = j4310_speed_max_acceleration_rad_s2;
-
-    return Trapezoid_Update(&motor->speed_planner, target, dt);
+    float speed_rad_s = Motor_PlanSpeed(&motor->speed_planner, &motor->speed_planner_valid,
+                                       &motor->speed_planner_tick, now, motor->feedback.speed_rad_s,
+                                       motor->target_speed_rad_s, j4310_speed_max_acceleration_rad_s2,
+                                       J4310_SPEED_PLANNER_RESEED_SEC, J4310_SPEED_PLANNER_MAX_DT_SEC);
+    J4310_InitFrame(motor, frame);
+    /* 控制器和电机均采用小端浮点格式。 */
+    memcpy(frame->data, &speed_rad_s, sizeof(speed_rad_s));
 }
 
-static void J4310_BuildVelocity(const j4310_t *motor, float speed_rad_s, can_frame_t *frame)
+static void J4310_ResetCascade(j4310_t *motor)
 {
-    float protocol_speed_rad_s = speed_rad_s;
-    uint32_t raw;
-
-    memcpy(&raw, &protocol_speed_rad_s, sizeof(raw));
-    memset(frame, 0, sizeof(*frame));
-    frame->hfdcan = motor->hcan;
-    frame->id = motor->motor_id + J4310_SPEED_ID_OFFSET;
-    frame->length = 8U;
-    frame->data[0] = (uint8_t)(raw & 0xFFU);
-    frame->data[1] = (uint8_t)((raw >> 8) & 0xFFU);
-    frame->data[2] = (uint8_t)((raw >> 16) & 0xFFU);
-    frame->data[3] = (uint8_t)((raw >> 24) & 0xFFU);
+    PID_Reset(&motor->cascade_position_pid);
+    PID_Reset(&motor->cascade_speed_pid);
 }
 
-bool J4310_BuildControlFrame(j4310_t *motor,
-                             float additional_torque_nm,
-                             uint32_t now,
-                             can_frame_t *frame)
+static float J4310_PositionTorque(j4310_t *motor, uint32_t now)
+{
+    float dt = (now - motor->cascade_tick) * 0.001f;
+    motor->cascade_tick = now;
+    if (dt <= 0.0f || dt > 0.02f)
+        dt = J4310_CASCADE_PERIOD_S;
+    if (!motor->cascade_configured)
+    {
+        PID_Init(&motor->cascade_position_pid, J4310_POSITION_PID_KP, J4310_POSITION_PID_KI,
+                 J4310_POSITION_PID_KD, J4310_POSITION_SPEED_LIMIT, J4310_POSITION_PID_I_LIMIT);
+        PID_Init(&motor->cascade_speed_pid, J4310_SPEED_PID_KP, J4310_SPEED_PID_KI,
+                 J4310_SPEED_PID_KD, J4310_TORQUE_LIMIT, J4310_SPEED_PID_I_LIMIT);
+        motor->cascade_configured = true;
+    }
+    J4310_ServicePositionTrajectory(motor, now);
+    float speed_ref = PID_Calc(&motor->cascade_position_pid, motor->reference_position_rad,
+                               motor->feedback.position_rad, dt);
+    return PID_Calc(&motor->cascade_speed_pid, speed_ref, motor->feedback.speed_rad_s, dt);
+}
+
+bool J4310_BuildControlFrame(j4310_t *motor, float additional_torque_nm, uint32_t now, can_frame_t *frame)
 {
     if (!motor || !frame)
         return false;
@@ -634,8 +393,7 @@ bool J4310_BuildControlFrame(j4310_t *motor,
         if (motor->feedback.received &&
             fabsf(motor->last_raw_position_rad) <= J4310_ZERO_POSITION_TOLERANCE_RAD)
         {
-            motor->trajectory_pending = false;
-            motor->trajectory_active = false;
+            J4310_CancelTrajectory(motor);
             motor->set_zero_position_request = 0U;
             motor->zero_command_sent = false;
             return false;
@@ -647,27 +405,13 @@ bool J4310_BuildControlFrame(j4310_t *motor,
     if (motor->fault_active)
     {
         if (motor->fault_disable_sent)
-        {
             return false;
-        }
         J4310_BuildDisable(motor, frame);
         motor->fault_disable_sent = true;
         return true;
     }
 
-    if (motor->fault_recovery_pending)
-    {
-        if (motor->startup_enable_countdown > 0U)
-        {
-            motor->startup_enable_countdown--;
-            return false;
-        }
-        J4310_BuildEnable(motor, frame);
-        motor->startup_enable_countdown = J4310_STARTUP_ENABLE_RETRY_CYCLES - 1U;
-        return true;
-    }
-
-    if (motor->startup_hold_pending)
+    if (motor->fault_recovery_pending || motor->startup_hold_pending)
     {
         if (motor->startup_enable_countdown > 0U)
         {
@@ -680,53 +424,31 @@ bool J4310_BuildControlFrame(j4310_t *motor,
         return true;
     }
 
-    if (motor->mode == J4310_MODE_STOP)
+    float kd = 0.0f;
+    switch (motor->mode)
     {
-
-        J4310_BuildMit(motor, motor->feedback.position_rad, 0.0f, 0.0f, 0.0f, 0.0f, frame);
+    case J4310_MODE_SPEED:
+        J4310_BuildVelocity(motor, now, frame);
         return true;
-    }
-
-    if (motor->mode == J4310_MODE_SPEED)
-    {
-        J4310_BuildVelocity(motor, J4310_PlanSpeed(motor, motor->target_speed_rad_s, now), frame);
+    case J4310_MODE_MIT:
+        J4310_ServicePositionTrajectory(motor, now);
+        J4310_BuildMit(motor, motor->direction * motor->reference_position_rad,
+                       motor->direction * motor->reference_speed_rad_s, motor->mit_kp, motor->mit_kd,
+                       motor->direction * motor->target_torque_nm, frame);
         return true;
-    }
-
-    if (motor->mode == J4310_MODE_POSITION)
-    {
-        float dt = (now - motor->cascade_tick) * 0.001f, speed_ref, tq;
-        motor->cascade_tick = now;
-        if (dt <= 0 || dt > 0.02f)
-            dt = J4310_CASCADE_PERIOD_S;
-        if (!motor->cascade_configured)
-        {
-            PID_Init(&motor->cascade_position_pid, J4310_POSITION_PID_KP, J4310_POSITION_PID_KI, J4310_POSITION_PID_KD,
-                     J4310_POSITION_SPEED_LIMIT, J4310_POSITION_PID_I_LIMIT);
-            PID_Init(&motor->cascade_speed_pid, J4310_SPEED_PID_KP, J4310_SPEED_PID_KI, J4310_SPEED_PID_KD,
-                     J4310_TORQUE_LIMIT, J4310_SPEED_PID_I_LIMIT);
-            motor->cascade_configured = true;
-        }
-        J4310_ServicePositionTrajectory(motor, now);
-        speed_ref =
-            PID_Calc(&motor->cascade_position_pid, motor->reference_position_rad, motor->feedback.position_rad, dt);
-        tq = PID_Calc(&motor->cascade_speed_pid, speed_ref, motor->feedback.speed_rad_s, dt) + additional_torque_nm;
-        J4310_BuildMit(motor, motor->feedback.position_rad, 0, 0, 0, tq, frame);
-    }
-    else if (motor->mode == J4310_MODE_DAMPING)
-        J4310_BuildMit(motor, motor->feedback.position_rad, 0, 0, J4310_DAMPING_KD, additional_torque_nm, frame);
-    else if (motor->mode == J4310_MODE_MIT)
-    {
-        J4310_ServicePositionTrajectory(motor, now);
-        J4310_BuildMit(motor,
-                       (float)motor->direction * motor->reference_position_rad,
-                       (float)motor->direction * motor->reference_speed_rad_s,
-                       motor->mit_kp, motor->mit_kd,
-                       (float)motor->direction * motor->target_torque_nm,
-                       frame);
-    }
-    else
+    case J4310_MODE_STOP:
+        additional_torque_nm = 0.0f;
+        break;
+    case J4310_MODE_DAMPING:
+        kd = J4310_DAMPING_KD;
+        break;
+    case J4310_MODE_POSITION:
+        additional_torque_nm += J4310_PositionTorque(motor, now);
+        break;
+    default:
         return false;
+    }
+    J4310_BuildMit(motor, motor->feedback.position_rad, 0.0f, 0.0f, kd, additional_torque_nm, frame);
     return true;
 }
 
@@ -741,8 +463,7 @@ void J4310_SetTargetBasic(j4310_t *motor, j4310_mode_t mode, float target)
     }
     if (motor->mode != mode)
     {
-        PID_Reset(&motor->cascade_position_pid);
-        PID_Reset(&motor->cascade_speed_pid);
+        J4310_ResetCascade(motor);
         motor->cascade_tick = HAL_GetTick();
     }
     if (mode == J4310_MODE_POSITION)
@@ -758,8 +479,7 @@ void J4310_SetTargetBasic(j4310_t *motor, j4310_mode_t mode, float target)
     else
     {
         motor->target_speed_rad_s = mode == J4310_MODE_SPEED ? target : 0;
-        motor->trajectory_pending = false;
-        motor->trajectory_active = false;
+        J4310_CancelTrajectory(motor);
         motor->startup_hold_active = false;
     }
     motor->target_torque_nm = 0;
@@ -770,23 +490,19 @@ void J4310_SetTargetMIT(j4310_t *motor, j4310_mode_t mode, float tau_nm, float o
 {
     if (!motor || mode != J4310_MODE_MIT || !isfinite(tau_nm) || !isfinite(output_degrees))
         return;
-    if (tau_nm > J4310_TORQUE_LIMIT)
-        tau_nm = J4310_TORQUE_LIMIT;
-    else if (tau_nm < -J4310_TORQUE_LIMIT)
-        tau_nm = -J4310_TORQUE_LIMIT;
+    tau_nm = Motor_Clamp(tau_nm, -J4310_TORQUE_LIMIT, J4310_TORQUE_LIMIT);
     if (motor->target_sink)
     {
         motor->target_sink(motor, mode, tau_nm, output_degrees);
         return;
     }
-    if (motor->motor_id == 6U && motor->startup_hold_pending)
+    if (motor->motor_id == J4310_UCUP_ID && motor->startup_hold_pending)
         output_degrees = J4310_UCUP_STARTUP_POSITION_DEG;
-    if (fabsf(output_degrees * J4310_DEG_TO_RAD) > J4310_POSITION_MAX)
-        return;
     float position_target = output_degrees * J4310_DEG_TO_RAD;
+    if (fabsf(position_target) > J4310_POSITION_MAX)
+        return;
     bool mode_changed = motor->mode != J4310_MODE_MIT;
-    if (mode_changed || motor->recovery_trajectory ||
-        fabsf(position_target - motor->target_position_rad) > J4310_TRAJECTORY_EPSILON_RAD)
+    if (mode_changed || fabsf(position_target - motor->target_position_rad) > J4310_TRAJECTORY_EPSILON_RAD)
     {
         motor->target_position_rad = position_target;
         motor->trajectory_pending = true;
@@ -797,8 +513,7 @@ void J4310_SetTargetMIT(j4310_t *motor, j4310_mode_t mode, float tau_nm, float o
     if (mode_changed)
     {
         motor->startup_hold_active = true;
-        PID_Reset(&motor->cascade_position_pid);
-        PID_Reset(&motor->cascade_speed_pid);
+        J4310_ResetCascade(motor);
     }
 }
 
@@ -816,22 +531,9 @@ void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now)
         motor->startup_hold_pending = false;
         motor->startup_hold_active = false;
     }
-    if (motor->feedback.received && motor->feedback.state == J4310_STATE_ENABLED &&
-        motor->startup_hold_pending && motor->set_zero_position_request == 0U &&
-        motor->mode != J4310_MODE_DAMPING)
-    {
-        motor->mode = J4310_MODE_MIT;
-        motor->target_position_rad = J4310_StartupPositionRad(motor);
-        motor->target_speed_rad_s = 0.0f;
-        motor->trajectory_start_rad = motor->feedback.position_rad;
-        motor->reference_position_rad = motor->feedback.position_rad;
-        motor->reference_speed_rad_s = motor->feedback.speed_rad_s;
-        motor->trajectory_pending = fabsf(motor->feedback.position_rad - motor->target_position_rad) > J4310_TRAJECTORY_EPSILON_RAD;
-        motor->trajectory_active = false;
-        motor->target_torque_nm = 0.0f;
-        motor->startup_hold_active = true;
-        motor->startup_hold_pending = false;
-    }
+    if (motor->feedback.received && motor->set_zero_position_request == 0U && J4310_CanStartHold(motor))
+        J4310_StartHold(motor);
+
     bool disable_sent = motor->fault_disable_sent;
     uint8_t enable_countdown = motor->startup_enable_countdown;
     if (J4310_BuildControlFrame(motor, additional_torque_nm, now, &frame) && !BspCan_Send(&frame))
@@ -840,5 +542,3 @@ void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now)
         motor->startup_enable_countdown = enable_countdown;
     }
 }
-
-

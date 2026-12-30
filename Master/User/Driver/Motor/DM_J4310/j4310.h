@@ -1,4 +1,3 @@
-
 #ifndef J4310_H
 #define J4310_H
 
@@ -27,19 +26,30 @@
 #define J4310_SPEED_ID_OFFSET 0x200U
 #define J4310_TRAJECTORY_PERIOD_MS 1U
 #define J4310_TRAJECTORY_EPSILON_RAD 0.0001f
+#define J4310_UCUP_ID 6U
 #define J4310_UCUP_STARTUP_POSITION_DEG 0.0f
 #define J4310_FEEDBACK_TIMEOUT_CYCLES 20U
 
+#define J4310_POSITION_PID_KP 4.0f
+#define J4310_POSITION_PID_KI 0.0f
+#define J4310_POSITION_PID_KD 0.0f
+#define J4310_POSITION_PID_I_LIMIT 0.0f
+#define J4310_POSITION_SPEED_LIMIT 20.9440f
+#define J4310_SPEED_PID_KP 1.0f
+#define J4310_SPEED_PID_KI 0.1f
+#define J4310_SPEED_PID_KD 0.0f
+#define J4310_SPEED_PID_I_LIMIT 1.0f
+#define J4310_CASCADE_PERIOD_S 0.002f
+#define J4310_MIT_POSITION_KP 20.0f
+#define J4310_MIT_VELOCITY_KD 1.0f
+#define J4310_DAMPING_KD 2.0f
+
 typedef struct
 {
-    bool enabled;
-    bool started;
-    float base_kp;
-    float base_kd;
-    float applied_kp;
-    float applied_kd;
-    float previous_error;
-    float previous_abs_error;
+    bool enabled, started;
+    float base_kp, base_kd;
+    float applied_kp, applied_kd;
+    float previous_error, previous_abs_error;
     float convergence_rate;
 } j4310_online_mit_state_t;
 
@@ -55,12 +65,9 @@ typedef enum
 typedef struct
 {
     uint16_t age_cycles;
-    float position_rad;
-    float speed_rad_s;
-    float torque_nm;
+    float position_rad, speed_rad_s, torque_nm;
     uint8_t state;
-    uint8_t mos_temperature;
-    uint8_t rotor_temperature;
+    uint8_t mos_temperature, rotor_temperature;
     bool received;
 } j4310_feedback_t;
 
@@ -77,34 +84,26 @@ typedef struct
     uint16_t master_id;
     int direction;
     j4310_mode_t mode;
-    float target_position_rad;
-    float target_speed_rad_s;
-    float reference_position_rad;
-    float reference_speed_rad_s;
-    float trajectory_time_s;
-    float trajectory_start_rad;
+    float target_position_rad, target_speed_rad_s;
+    float reference_position_rad, reference_speed_rad_s;
+    float trajectory_time_s, trajectory_start_rad;
     float trajectory_k0;
-    uint32_t trajectory_started_at;
-    uint32_t trajectory_duration_ms;
+    uint32_t trajectory_started_at, trajectory_duration_ms;
     float target_torque_nm;
-    float kp;
-    float kd;
+    float kp, kd;
+
     j4310_feedback_t feedback;
     float last_raw_position_rad;
     uint8_t startup_enable_countdown;
-    bool position_tracking_valid;
-    bool offline_latched;
-    bool fault_active;
-    bool fault_disable_sent;
-    bool fault_recovery_pending;
-    bool trajectory_pending;
-    bool trajectory_active;
-    bool trajectory_bypass;
+    bool position_tracking_valid, offline_latched;
+    bool fault_active, fault_disable_sent, fault_recovery_pending;
+    bool trajectory_pending, trajectory_active, trajectory_bypass;
+
     trapezoid_t speed_planner;
     uint32_t speed_planner_tick;
     bool speed_planner_valid;
-    bool startup_hold_pending;
-    bool startup_hold_active;
+
+    bool startup_hold_pending, startup_hold_active;
     bool recovery_trajectory;
     volatile uint8_t set_zero_position_request;
     bool zero_command_sent;
@@ -112,84 +111,28 @@ typedef struct
 
 extern volatile float j4310_trajectory_max_speed_rad_s;
 extern volatile float j4310_trajectory_max_acceleration_rad_s2;
-
 extern volatile float j4310_speed_max_acceleration_rad_s2;
-
 
 HAL_StatusTypeDef J4310_Init(j4310_t *motor, FDCAN_HandleTypeDef *hcan,
                              uint8_t motor_id, uint16_t master_id, int direction);
-
 void J4310_SetMode(j4310_t *motor, j4310_mode_t mode);
-
-void J4310_SetTargetMode(j4310_t *motor, j4310_mode_t mode,
-                         float target,
-                         float speed_rad_s, float kp,
-                         float kd, float torque_nm);
-
+void J4310_SetTargetMode(j4310_t *motor, j4310_mode_t mode, float target,
+                         float speed_rad_s, float kp, float kd, float torque_nm);
 bool J4310_Stop(j4310_t *motor);
-
 void J4310_RequestEnable(j4310_t *motor);
-
 void J4310_SetTargetBasic(j4310_t *motor, j4310_mode_t mode, float target);
-
-void J4310_SetMitTarget(j4310_t *motor,
-                        float position_degrees,
-                        float speed_rad_s,
-                        float kp,
-                        float kd,
-                        float torque_nm);
-
-void J4310_SetPositionDegrees(j4310_t *motor,
-                              float degrees,
-                              float kp,
-                              float kd,
-                              float torque_nm);
-
-bool J4310_OnFrame(j4310_t *motor,
-                   const can_frame_t *frame);
-
-void J4310_GetPositionDegrees(const j4310_t *motor,
-                              volatile float *position_degrees);
-
-void J4310_BuildEnable(const j4310_t *motor,
-                       can_frame_t *frame);
-
-void J4310_BuildDisable(const j4310_t *motor,
-                        can_frame_t *frame);
-
-void J4310_BuildMit(const j4310_t *motor,
-                    float position_rad,
-                    float speed_rad_s,
-                    float kp, float kd,
-                    float torque_nm,
-                    can_frame_t *frame);
-
-void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now);
-bool J4310_BuildControlFrame(j4310_t *motor,
-                             float additional_torque_nm,
-                             uint32_t now,
-                             can_frame_t *frame);
-
 void J4310_SetTargetMIT(j4310_t *motor, j4310_mode_t mode, float tau_nm, float output_degrees);
+void J4310_SetMitTarget(j4310_t *motor, float position_degrees,
+                        float speed_rad_s, float kp, float kd, float torque_nm);
+void J4310_SetPositionDegrees(j4310_t *motor, float degrees, float kp, float kd, float torque_nm);
+bool J4310_OnFrame(j4310_t *motor, const can_frame_t *frame);
+void J4310_GetPositionDegrees(const j4310_t *motor, volatile float *position_degrees);
+void J4310_BuildEnable(const j4310_t *motor, can_frame_t *frame);
+void J4310_BuildDisable(const j4310_t *motor, can_frame_t *frame);
+void J4310_BuildMit(const j4310_t *motor, float position_rad,
+                    float speed_rad_s, float kp, float kd, float torque_nm, can_frame_t *frame);
+void J4310_Service(j4310_t *motor, float additional_torque_nm, uint32_t now);
+bool J4310_BuildControlFrame(j4310_t *motor, float additional_torque_nm, uint32_t now, can_frame_t *frame);
+
 #define J4310_TARGET_SELECT(_1, _2, _3, _4, NAME, ...) NAME
-
-#define J4310_POSITION_PID_KP 4.0f
-#define J4310_POSITION_PID_KI 0.0f
-#define J4310_POSITION_PID_KD 0.0f
-#define J4310_POSITION_PID_I_LIMIT 0.0f
-#define J4310_POSITION_SPEED_LIMIT 20.9440f
-#define J4310_SPEED_PID_KP 1.0f
-#define J4310_SPEED_PID_KI 0.1f
-#define J4310_SPEED_PID_KD 0.0f
-#define J4310_SPEED_PID_I_LIMIT 1.0f
-#define J4310_CASCADE_PERIOD_S 0.002f
-#define J4310_MIT_POSITION_KP 20.0f
-#define J4310_MIT_VELOCITY_KD 1.0f
-#define J4310_DAMPING_KD 2.0f
-
 #endif
-
-
-
-
-

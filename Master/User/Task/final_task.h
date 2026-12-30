@@ -1,29 +1,68 @@
 #ifndef FINAL_TASK_H
 #define FINAL_TASK_H /* 与 FINAL_TASK_H 对应的控制或状态参数 */
 
+#include <stdbool.h>
+#include <stdint.h>
 #include "cmsis_os2.h"
 #include "status_task.h"
 #include "../Mechanism/Upper/arm_config.h"
 #include "../Mechanism/Upper/cup_config.h"
 
-typedef enum { PD11_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_stage_e;
-typedef enum { PD12_FIRST_PRESS = 0U /* 第一次 PD12 按键 */, PD12_SECOND_PRESS /* 第二次 PD12 按键 */ } pd12_stage_e;
-typedef enum { PD13_FIRST_PRESS = 0U /* 第一次 PD13 按键 */, PD13_SECOND_PRESS /* 第二次 PD13 按键 */ } pd13_stage_e;
-typedef enum { PD15_FIRST_PRESS = 0U /* PD15 按键 */ } pd15_stage_e;
+typedef enum
+{
+    CUP_PREP_IDLE,
+    CUP_PREP_WAIT_PATH,
+    CUP_PREP_WAIT_POSE,
+    CUP_PREP_WAIT_YAW,
+    CUP_PREP_WAIT_PRESS,
+    CUP_PREP_WAIT_UPPER,
+    CUP_PREP_WAIT_LOWER
+} cup_prepare_e;
+
+typedef struct
+{
+    const volatile float *left;
+    const volatile float *right;
+    uint32_t start_tick;
+    bool running;
+} pose_timer_t;
+
+/* 每条机械臂独立推进视觉抓取和回收流程。 */
+typedef enum
+{
+    SKY_WAIT_FRAME = 0U,
+    SKY_ROTATE,
+    SKY_WAIT_IK,
+    SKY_APPROACH,
+    SKY_DESCEND,
+    SKY_RETURN_SHOULDER,
+    SKY_RETURN_JOINTS,
+    SKY_DONE
+} final_sky_stage_e;
+
+typedef struct
+{
+    uint32_t rx_ms;
+    uint32_t sequence;
+    uint32_t deadline; /* 当前阶段截止时间 */
+    uint32_t start_tick; /* 稳定性检测或下降动作的起始时间 */
+    float stable_xyz[3];
+    float target[3];
+    float yaw_deg;
+    final_sky_stage_e stage;
+    bool stable_valid;
+} final_sky_arm_t;
+
 typedef enum { PD10_1_FIRST_PRESS = 0U /* 第一次 PD10 按键 */, PD10_1_SECOND_PRESS /* 第二次 PD10 按键 */ } pd10_1_stage_e;
 typedef enum { PD11_1_FIRST_PRESS = 0U /* 第一次 PD11 按键 */, PD11_1_SECOND_PRESS /* 第二次 PD11 按键 */ } pd11_1_stage_e;
-typedef enum { PA11_FIRST_PRESS = 0U, PA11_SECOND_PRESS } pa11_stage_e;
-typedef enum { PA8_FIRST_PRESS = 0U, PA8_SECOND_PRESS } pa8_stage_e;
 typedef enum
 {
     FINAL_FIRST_FLOW_IDLE = 0U,
     FINAL_FIRST_FLOW_PATH1,
     FINAL_FIRST_FLOW_PREPARE1,
     FINAL_FIRST_FLOW_WAIT_SECOND,
-    FINAL_FIRST_FLOW_WAIT_SECOND2,
-    FINAL_FIRST_FLOW_MOTOR1,
-    FINAL_FIRST_FLOW_PD14_WAIT,
-    FINAL_FIRST_FLOW_PD14_CHECK
+    FINAL_FIRST_FLOW_PD14_CHECK,
+    FINAL_FIRST_FLOW_START
 } final_first_flow_e;
 
 
@@ -81,7 +120,12 @@ typedef enum
     PD13_FLOW_PLACE2, /* PD13 后续 放置阶段 */
     PD13_FLOW_PLACE3, /* PD13 后续 放置后阶段 */
     PD13_FLOW_RETURN_ZERO_AND_PATH2, /* PD13 后续 返回路径阶段 */
-    PD13_FLOW_WAIT_PD14 /* 等待右臂到达回收姿态 */
+    PD13_FLOW_WAIT_PD14, /* 等待右臂到达回收姿态 */
+    PD13_FLOW_RIGHT_DELAY,
+    PD13_FLOW_RIGHT_PULSE,
+    PD13_FLOW_LEFT_DELAY,
+    PD13_FLOW_LEFT_PULSE,
+    PD13_FLOW_SHOULDER_LEAD
 } pd13_flow_e;
 
 typedef enum 
@@ -108,25 +152,26 @@ typedef enum
     PD15_FLOW_WAIT_L2_DOWN, /* 等待下阶梯完成 */
     PD15_FLOW_PE0, /* 执行 PE0 */
     PD15_FLOW_PE5,
-    PD15_FLOW_BACK
+    PD15_FLOW_BACK,
+    PD15_FLOW_WAIT_ELBOW
 } pd15_flow_e;
 
 typedef enum
 {
-    PA11_FLOW_IDLE = 0U,
-    PA11_FLOW_MOTOR1,
-    PA11_FLOW_HOLD1,
-    PA11_FLOW_PATH2,
-    PA11_FLOW_PATH3,
-    PA11_FLOW_PATH4,
-    PA11_FLOW_PATH5,
-    PA11_FLOW_CATCH2_WAIT,
-    PA11_FLOW_CATCH2_WAIT2,
-    PA11_FLOW_CATCH2,
-    PA11_FLOW_CATCH3_WAIT,
-    PA11_FLOW_CATCH3,
-    PA11_FLOW_RETURN
-} pa11_flow_e;
+    PA_L2_FLOW_IDLE = 0U,
+    PA_L2_FLOW_MOTOR1,
+    PA_L2_FLOW_HOLD1,
+    PA_L2_FLOW_PATH2,
+    PA_L2_FLOW_PATH3,
+    PA_L2_FLOW_PATH4,
+    PA_L2_FLOW_PATH5,
+    PA_L2_FLOW_CATCH2_WAIT,
+    PA_L2_FLOW_CATCH2_WAIT2,
+    PA_L2_FLOW_CATCH2,
+    PA_L2_FLOW_CATCH3_WAIT,
+    PA_L2_FLOW_CATCH3,
+    PA_L2_FLOW_RETURN
+} pa_l2_flow_e;
 
 typedef enum
 {
@@ -144,23 +189,6 @@ typedef enum
     PA12_FLOW_RETURN_RIGHT,
     PA12_FLOW_DONE
 } pa12_flow_e;
-
-typedef enum
-{
-    PA8_FLOW_IDLE = 0U,
-    PA8_FLOW_MOTOR1,
-    PA8_FLOW_HOLD1,
-    PA8_FLOW_PATH2,
-    PA8_FLOW_PATH3,
-    PA8_FLOW_PATH4,
-    PA8_FLOW_PATH5,
-    PA8_FLOW_CATCH2_WAIT,
-    PA8_FLOW_CATCH2_WAIT2,
-    PA8_FLOW_CATCH2,
-    PA8_FLOW_CATCH3_WAIT,
-    PA8_FLOW_CATCH3,
-    PA8_FLOW_RETURN
-} pa8_flow_e;
 
 typedef enum
 {
@@ -200,12 +228,6 @@ typedef enum
     PD11_1_FLOW_HOLD2,
     PD11_1_FLOW_RETURN /* 返回初始位置阶段 */
 } pd11_1_flow_e;
-
-typedef enum
-{
-    PA8_1_FLOW_IDLE = 0U
-} pa8_1_flow_e;
-
 
 enum { AUTO_KEY_NONE = 0U /* 无自动按键 */, AUTO_KEY_PD10 = 10U /* PD10 自动按键 */, AUTO_KEY_PD11 = 11U /* PD11 自动按键 */, AUTO_KEY_PD12 = 12U /* PD12 自动按键 */, AUTO_KEY_PD13 = 13U /* PD13 自动按键 */, AUTO_KEY_PD14 = 14U /* PD14 自动按键 */, AUTO_KEY_PD15 = 15U /* PD15 自动按键 */, AUTO_KEY_PA8 = 18U /* PA8 自动按键 */, AUTO_KEY_PA11 = 19U /* PA11 自动按键 */, AUTO_KEY_PA12 = 20U /* PA12 自动按键 */ };
 

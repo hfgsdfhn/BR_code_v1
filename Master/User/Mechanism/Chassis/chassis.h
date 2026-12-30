@@ -4,6 +4,8 @@
 #include "remote.h"
 #include "stdint.h"
 
+#define CHASSIS_WHEEL_JOG_SPEED_MPS 0.5f
+#define CHASSIS_USE_IMU 1
 #define CHASSIS_JOYSTICK_MAX_LINEAR_MPS       1.5f
 #define CHASSIS_JOYSTICK_MAX_LINEAR_MPS_slow       0.4f
 #define CHASSIS_SHOULDER_MAX_ANGULAR_RAD_S    2.0f
