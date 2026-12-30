@@ -15,7 +15,6 @@ dji_motor_t M3508[4];
 static const int8_t m2006_dir[4] = { -1,  -1,  1,  1 };
 static const int8_t m3508_dir[4] = { 1, -1,  1, -1 };
 float debug_target;
-static void Calc_Height_Sync_Comp(dji_motor_t *motors[4], float target_height[4], float comp_out[4], float k_sync);
 float pid_use(pid_t *pid, float kp, float ki, float kd, float target, float feedback);
 
 float limit_abs(float value, float max)
@@ -128,26 +127,10 @@ void My_Loop(void)
         float w_ref, w_cur;
         float whl_out[4];
         
-        float sync_comp[4]; // 存放同步补偿速度
-
         /* 重力补偿参数 */
         static const float grav_comp_target[4] = { 5500.0f, 3200.0f, 1300.0f, 7000.0f }; 
         static const float grav_deadband_mm    = 10.0f;    
         static const float grav_full_mm        = 30.0f;  
-
-        /* ================= 新增：调用封装函数计算同步补偿 ================= */
-        static const float K_sync = 0.0f;  
-
-        // 构建结构体指针数组，指向 M3508 的 4 个电机
-        dji_motor_t *leg_motors[4] = { &M3508[0], &M3508[1], &M3508[2], &M3508[3] };
-        float target_height_enc[4];
-        for(int i = 0; i < 4; i++) {
-            // 把目标高度(mm)转成脉冲数
-            target_height_enc[i] = leg_height_mm[i] / encoder_to_mm; 
-        }
-        // 调用函数计算补偿
-        Calc_Height_Sync_Comp(leg_motors, target_height_enc, sync_comp, K_sync);
-
 
         /* ================= PID 计算（for 循环） ================= */
         for (int i = 0; i < 4; i++)
@@ -157,10 +140,6 @@ void My_Loop(void)
             h_cur = M3508[i].total_encoder; // 这里直接用结构体里的值
             v_ref = pid_use(&leg_position_pid[i], PID_K[0][0], PID_K[0][1],
                             PID_K[0][2], h_ref, h_cur);
-
-            /* --- 使用同步补偿 --- */
-            // 如果 sync_comp[i] > 0 (腿偏短跑慢了)，减去它相当于给正的加速指令
-            v_ref += sync_comp[i]; 
 
             /* 腿部速度环 */
             v_cur = M3508[i].speed_rpm; // 结构体里的速度反馈
@@ -270,29 +249,4 @@ float pid_use(pid_t *pid, float kp, float ki, float kd, float target, float feed
         PID_Reset(pid); 
     }
     return PID_Calc(pid, target, feedback);
-}
-
-static void Calc_Height_Sync_Comp(dji_motor_t *motors[4], float target_height[4], float comp_out[4], float k_sync)
-{
-    float err_sum = 0.0f;
-    float err_avg = 0.0f;
-    float err[4] = {0}; // 保存每条腿的误差
-
-    // 1. 计算每条腿的 当前位置 - 目标位置 的差值，并累加
-    for (int i = 0; i < 4; i++)
-    {
-        err[i] = target_height[i] - motors[i]->total_encoder;
-        err_sum += err[i];
-    }
-
-    // 2. 求这 4 个差值的平均值
-    err_avg = err_sum / 4.0f;
-
-    // 3. 计算每条腿的补偿速度（加入死区过滤）
-    for (int i = 0; i < 4; i++)
-    {
-        float sync_err = err[i] - err_avg; 
-    
-            comp_out[i] = k_sync * sync_err; 
-    }
 }

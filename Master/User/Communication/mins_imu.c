@@ -16,7 +16,6 @@
 #define MINS_IMU_COMMAND_OUTPUT_RATE    0x0CU   //设置自动输出频率 发送
 
 
-#define YAW_BIAS 180.0f
 mins_imu_t g_imu;
 
 static uint8_t Mins_Imu_RxFrame[MINS_IMU_FRAME_EULER_SIZE];

@@ -6,6 +6,8 @@
 #include "bsp_uart.h"
 
 
+#define YAW_BIAS 180.0f
+
 typedef struct
 {
     float pitch;
@@ -22,9 +24,6 @@ typedef struct
     uint8_t yaw_last_valid;
     uint32_t update_count;
 } mins_imu_t;
-
-void Mins_Imu_Init(mins_imu_t *imu, bsp_uart_t *uart);
-void Mins_Imu_RequestEuler(mins_imu_t *imu);
 
 void Mins_Imu_OnRx(const uint8_t *data, uint16_t len);
 float Mins_Imu_GetContinuousYaw(void);

@@ -20,12 +20,8 @@ typedef struct
     float dt35_right; /* 测距传感器对应方向距离 */
     float dt35_front; /* 测距传感器对应方向距离 */
     remote_t remote; /* 遥控器输入数据 */
-    chassis_speed_t target_speed; /* 底盘目标速度 */
-    chassis_speed_t current_speed; /* 底盘当前速度 */
-    chassis_pos_t pos; /* 结构体字段运行参数 */
-    chassis_to_status_t chassis_status; /* 对应任务消息数据 */
-    float target_yaw; /* 底盘目标或当前航向角 */
-    float current_yaw; /* 底盘目标或当前航向角 */
+    chassis_ctrl_t chassis_ctrl;
+    path_status_t path_status; /* 对应任务消息数据 */
     float stp23l_up_distance_cm; /* STP-23L 升降距离参数 */
     float stp23l_down_distance_cm; /* STP-23L 升降距离参数 */
     uint8_t upper_load;
@@ -34,21 +30,15 @@ typedef struct
 
 uint8_t Status_GetSnapshot(status_common_t *snapshot);
 
-struct send_to_chassis_t
+typedef struct
 {
     float dt35_right; /* 测距传感器对应方向距离 */
     float dt35_front; /* 测距传感器对应方向距离 */
     remote_t remote; /* 遥控器输入数据 */
-    chassis_speed_t target_speed; /* 底盘目标速度 */
-    chassis_speed_t current_speed; /* 底盘当前速度 */
-    chassis_pos_t pos; /* 结构体字段运行参数 */
-    float leg_wheel_speed; /* 底盘支腿动作状态 */
-    float target_yaw; /* 底盘目标或当前航向角 */
-    float current_yaw; /* 底盘目标或当前航向角 */
-    uint8_t leg_up_flag; /* 底盘支腿动作状态 */
-    uint8_t leg_back_flag; /* 底盘支腿动作状态 */
-    uint8_t chassis_emmergency_stop; /* 底盘急停状态 */
-};
+    chassis_ctrl_t chassis_ctrl;
+    uint8_t leg_up_flag; 
+    uint8_t leg_back_flag; 
+} send_to_chassis_t;
 
 typedef struct
 {
@@ -126,7 +116,6 @@ extern status_common_t common; /* 与 common 对应的控制或状态参数 */
 
 void Status_InitGpio(void);
 void Status_ApplyGpio(void);
-void Queue_Init(void);
 void Send_to_Chassis(void);
 void Send_to_Arm(void);
 void Send_to_Climb(void);
