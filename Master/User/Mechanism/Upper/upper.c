@@ -1,4 +1,4 @@
-﻿/* 两份配置中的参数只在本编译单元定义一次。 */
+/* 两份配置中的参数只在本编译单元定义一次。 */
 #define UPPER_CONFIG_IMPLEMENTATION
 #include "arm_config.h"
 #include "cup_config.h"
@@ -516,19 +516,6 @@ void Upper_OnFrame(upper_t *upper, const can_frame_t *frame)
     }
 }
 
-/* 同一关节模式对应的两种驱动指令。 */
-static const struct
-{
-    rs_mode_t rs;
-    j4310_mode_t dm;
-} driver_mode[] = {
-    [ARM_MODE_STOP] = {RS_MODE_STOP, J4310_MODE_STOP},
-    [ARM_MODE_DAMPING] = {RS_MODE_DAMPING, J4310_MODE_DAMPING},
-    [ARM_MODE_SPEED] = {RS_MODE_SPEED, J4310_MODE_SPEED},
-    [ARM_MODE_POSITION] = {RS_MODE_POSITION, J4310_MODE_POSITION},
-    [ARM_MODE_MIT] = {RS_MODE_MIT, J4310_MODE_MIT}
-};
-
 /* 超过触发温度进入保护，所有测点低于恢复温度后才解除。 */
 /* 任一有效测点可触发保护，解除时要求所有受监测电机反馈有效。 */
 static bool Upper_TemperatureCondition(unsigned a, bool cooling, uint32_t now)
@@ -613,46 +600,6 @@ static void Upper_SetRecoveryTrajectory(unsigned a, bool active)
         if (active && m->M2006->trajectory_enabled)
             m->M2006->trajectory_pending = true;
     }
-}
-
-/* 所有关节共用使能和阻尼判断，驱动层负责各自的模式切换。 */
-static void Upper_ApplyJoint(unsigned a, arm_joint_t j, bool enabled, float tau)
-{
-    const bool returning = arm_temp_phase[a] == ARM_TEMP_RETURN;
-    arm_mode_t mode = enabled ? (returning ? ARM_MODE_MIT : arm_mode[a][j]) : ARM_MODE_DAMPING;
-    float target = 0.0f;
-    if (enabled)
-    {
-        float logical = Upper_ClampJointTarget(a, j, returning ? arm_pose_pd11[a][j] : arm_target[a][j]);
-        target = BR_JointToMotorDeg(a, j, Upper_ApplyFeedbackLimit(a, j, logical), upper_feedback_angle_offset[a][j]);
-    }
-    if (j == ARM_JOINT_ROOT && a == ARM_LARM_INDEX)
-    {
-        M2006_SetTargetDeferred(motors[a].M2006, enabled ? M2006_MODE_POSITION : M2006_MODE_DAMPING, target);
-        return;
-    }
-    if ((unsigned)mode >= sizeof(driver_mode) / sizeof(driver_mode[0]))
-        mode = ARM_MODE_STOP;
-    rs_motor_t *rs = Upper_RsJoint(a, j);
-    if (j == ARM_JOINT_ROOT)
-        tau = mode == ARM_MODE_MIT && !returning ? br_mit_tau[a][j] : 0.0f;
-    else if (enabled && rs != NULL)
-    {
-        tau = BR_JointToMotorTorque(j, tau);
-        rs->tau_ff_nm = tau;
-    }
-
-    if (mode == ARM_MODE_MIT)
-    {
-        if (rs != NULL)
-            RS_SetTargetMIT(rs, driver_mode[mode].rs, tau, target);
-        else
-            J4310_SetTargetMIT(motors[a].J4310, driver_mode[mode].dm, tau, target);
-    }
-    else if (rs != NULL)
-        RS_SetTargetBasic(rs, driver_mode[mode].rs, target);
-    else
-        J4310_SetTargetBasic(motors[a].J4310, driver_mode[mode].dm, target);
 }
 
 static bool Upper_UpdateFeedback(unsigned a, float q_deg[BR_ARM_DOF])
@@ -747,17 +694,63 @@ static void Upper_ServiceArm(unsigned a, bool control_requested, float dt, uint3
         memset(state.tau_nm, 0, sizeof(state.tau_nm));
     else if (!protected_arm)
         Upper_ApplyManualTorque(a, state.tau_nm);
-    /* 等待锁定末端时，旋转关节仍可独立跟随目标。 */
-    bool hold = arm_ik_enable[a] && arm_ik_hold_requested[a] && !protected_arm;
-    for (unsigned j = 0; j < ARM_JOINT_COUNT; ++j)
-        Upper_ApplyJoint(a, j, enabled[j] && !damping && (!hold || j == ARM_JOINT_ROTATION), state.tau_nm[j]);
 
-    RS_Service(&m->RS00[0]);
-    RS_Service(&m->RS00[1]);
-    RS_Service(m->RS05);
-    J4310_Service(m->J4310, state.tau_nm[ARM_JOINT_WRIST], now);
-    if (a == ARM_RARM_INDEX)
-        RS_Service(m->RS01);
+    /* 按原总线发送顺序逐轴设置目标并执行驱动。 */
+    static const arm_joint_t order[] = {
+        ARM_JOINT_SHOULDER, ARM_JOINT_ELBOW, ARM_JOINT_ROTATION, ARM_JOINT_WRIST, ARM_JOINT_ROOT
+    };
+    const bool hold = arm_ik_enable[a] && arm_ik_hold_requested[a] && !protected_arm;
+    const bool returning = phase == ARM_TEMP_RETURN;
+    for (unsigned i = 0; i < ARM_JOINT_COUNT; ++i)
+    {
+        const arm_joint_t j = order[i];
+        const bool active = enabled[j] && !damping && (!hold || j == ARM_JOINT_ROTATION);
+        arm_mode_t mode = ARM_MODE_DAMPING;
+        float motor_deg = 0.0f;
+        if (active)
+        {
+            mode = returning ? ARM_MODE_MIT : arm_mode[a][j];
+            if ((unsigned)mode > ARM_MODE_MIT)
+                mode = ARM_MODE_STOP;
+            float joint_deg = returning ? arm_pose_pd11[a][j] : arm_target[a][j];
+            joint_deg = Upper_ClampJointTarget(a, j, joint_deg);
+            joint_deg = Upper_ApplyFeedbackLimit(a, j, joint_deg);
+            motor_deg = BR_JointToMotorDeg(a, j, joint_deg, upper_feedback_angle_offset[a][j]);
+        }
+
+        /* 左根部阻尼目标为零速，计算出的电流由吸盘任务合帧发送。 */
+        if (j == ARM_JOINT_ROOT && a == ARM_LARM_INDEX)
+        {
+            M2006_SetTargetDeferred(m->M2006, active ? M2006_MODE_POSITION : M2006_MODE_DAMPING, motor_deg);
+            upper_larm_command_current = M2006_Calc(m->M2006, dt);
+            upper_larm_command_tick = now;
+            continue;
+        }
+
+        /* 两侧腕部单独设置目标并发送。 */
+        if (j == ARM_JOINT_WRIST)
+        {
+            if (mode == ARM_MODE_MIT)
+                J4310_SetTargetMIT(m->J4310, J4310_MODE_MIT, state.tau_nm[j], motor_deg);
+            else
+                J4310_SetTargetBasic(m->J4310, (j4310_mode_t)mode, motor_deg);
+            J4310_Service(m->J4310, state.tau_nm[j], now);
+            continue;
+        }
+
+        /* 肩、肘、旋转轴和右根部使用同一套驱动。 */
+        rs_motor_t *rs = Upper_RsJoint(a, j);
+        if (mode == ARM_MODE_MIT)
+        {
+            float tau = BR_JointToMotorTorque(j, state.tau_nm[j]);
+            if (j == ARM_JOINT_ROOT)
+                tau = returning ? 0.0f : br_mit_tau[a][j];
+            RS_SetTargetMIT(rs, RS_MODE_MIT, tau, motor_deg);
+        }
+        else
+            RS_SetTargetBasic(rs, (rs_mode_t)mode, motor_deg);
+        RS_Service(rs);
+    }
 
     memcpy((void *)upper_state.board[a].gravity_tau_nm, state.tau_nm, sizeof(state.tau_nm));
     for (unsigned zero_joint = 0U; zero_joint < ARM_JOINT_COUNT; zero_joint++)
@@ -788,6 +781,4 @@ void Upper_Service(uint32_t now)
     }
     for (a = 0; a < 2U; ++a)
         Upper_ServiceArm(a, control_requested, dt, now);
-    upper_larm_command_current = M2006_Calc(motors[ARM_LARM_INDEX].M2006, dt);
-    upper_larm_command_tick = now;
 }
