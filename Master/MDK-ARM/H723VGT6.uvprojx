@@ -1189,16 +1189,6 @@
           <GroupName>Mechanism</GroupName>
           <Files>
             <File>
-              <FileName>robot.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\User\mechanism\Robot\robot.c</FilePath>
-            </File>
-            <File>
-              <FileName>robot.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\User\mechanism\Robot\robot.h</FilePath>
-            </File>
-            <File>
               <FileName>upper.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\mechanism\Upper\upper.c</FilePath>
